@@ -4,7 +4,9 @@ import { formatPrice } from "@/lib/domain/rates-management";
 import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { clearPriceRangeAction, createManualBlockAction, deleteManualBlockAction, setPriceRangeAction } from "@/app/app/calendar/actions";
+import { clearPriceRangeAction, createCalendarBookingAction, createManualBlockAction, deleteManualBlockAction, setPriceRangeAction, type CalendarBookingState } from "@/app/app/calendar/actions";
+import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
+import { METHOD_LABEL } from "@/lib/domain/bookings";
 import type { FormState } from "@/app/app/site/_lib/form-state";
 import { calendarMonth, blockStyle, monthLabel, rangeTotal, shortDateLabel, visibleMonths, type CalendarBlock } from "@/lib/domain/calendar";
 import { calendarKeyboardDate, selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
@@ -20,7 +22,7 @@ const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 const INVALID_END = "Elige una salida posterior, sin noches ocupadas y de hasta 366 noches.";
 
-export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "PEN", library = null, today = "", secrets = null }: {
+export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "PEN", library = null, today = "", secrets = null, canRegister = false }: {
   /** First visible month. SD-1135: the calendar shows it and the next one, and `blocks`/`prices` cover both. */
   month: string; unit: { id: string; name: string; active: boolean }; blocks: CalendarBlock[];
   prices?: Record<string, number | null>; currency?: "PEN" | "USD";
@@ -28,13 +30,15 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
   library?: { templates: Template[]; house: HouseInfo } | null; today?: string;
   /** Wi-Fi password and door code, sent ONLY for the blocks inside their window; `configured` says whether they exist at all. */
   secrets?: { byBlock: Record<string, Pick<HouseInfo, "wifiPassword" | "doorCode">>; configured: { wifi_clave: boolean; codigo_puerta: boolean } } | null;
+  /** SD-1137: only the owner can register a booking from the calendar (the database enforces it too). */
+  canRegister?: boolean;
 }) {
   const router = useRouter();
   const [navigating, navigate] = useTransition();
   // SD-1135: the selection survives month navigation, so a stay can start in one month and end in the next.
   const [selection, setSelection] = useState<CalendarSelection>(null);
   const [detail, setDetail] = useState<CalendarBlock | null>(null);
-  const [rangeAction, setRangeAction] = useState<"block" | "price" | null>(null);
+  const [rangeAction, setRangeAction] = useState<"block" | "price" | "booking" | null>(null);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [focused, setFocused] = useState<string | null>(null);
@@ -94,7 +98,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
     } else choose(next, next === selection);
   }
 
-  function openAction(action: "block" | "price") {
+  function openAction(action: "block" | "price" | "booking") {
     setDetail(null);
     setRangeAction(action);
     setOpen(true);
@@ -221,7 +225,8 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
       </div>
       <div className="flex flex-wrap gap-2">
         {selection.end && <>
-          <Button className="min-h-11" onClick={() => openAction("block")}>Bloquear fechas</Button>
+          {canRegister && <Button className="min-h-11" onClick={() => openAction("booking")}>Registrar reserva</Button>}
+          <Button variant={canRegister ? "outline" : "default"} className="min-h-11" onClick={() => openAction("block")}>Bloquear fechas</Button>
           <Button variant="outline" className="min-h-11" onClick={() => openAction("price")}>Cambiar precio</Button>
         </>}
         <Button variant="ghost" className="min-h-11" onClick={cancelSelection}>Cancelar</Button>
@@ -232,9 +237,9 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus.current?.focus(); }}
           className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:max-h-dvh sm:w-96 sm:rounded-none sm:p-6">
-          <Dialog.Title ref={dialogTitle} tabIndex={-1} className="text-lg font-semibold outline-none">{detail ? "Ver detalle" : rangeAction === "price" ? "Cambiar precio" : "Bloquear fechas"}</Dialog.Title>
-          <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name} · {detail ? blockStyle(detail).label : rangeAction === "price" ? "Precio por rango" : "Bloqueo manual"}</Dialog.Description>
-          {detail ? <BlockDetail block={detail} unitName={unit.name} library={library} today={today} secrets={secrets} onDeleted={() => finish("Bloqueo eliminado.")} /> : selection?.end ? rangeAction === "price" ? <PriceRangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} onBack={closeDialog} onSaved={(cleared) => finish(cleared ? "Se restauró la tarifa normal para el rango." : "Precio actualizado.")} /> : rangeAction === "block" ? <RangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} onBack={closeDialog} onSaved={() => finish("Bloqueo creado.")} /> : null : null}
+          <Dialog.Title ref={dialogTitle} tabIndex={-1} className="text-lg font-semibold outline-none">{detail ? "Ver detalle" : rangeAction === "booking" ? "Registrar reserva" : rangeAction === "price" ? "Cambiar precio" : "Bloquear fechas"}</Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name} · {detail ? blockStyle(detail).label : rangeAction === "booking" ? "Reserva directa" : rangeAction === "price" ? "Precio por rango" : "Bloqueo manual"}</Dialog.Description>
+          {detail ? <BlockDetail block={detail} unitName={unit.name} library={library} today={today} secrets={secrets} onDeleted={() => finish("Bloqueo eliminado.")} /> : selection?.end ? rangeAction === "booking" && canRegister ? <BookingForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} suggested={total} onBack={closeDialog} onSaved={(text) => finish(text)} /> : rangeAction === "price" ? <PriceRangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} onBack={closeDialog} onSaved={(cleared) => finish(cleared ? "Se restauró la tarifa normal para el rango." : "Precio actualizado.")} /> : rangeAction === "block" ? <RangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} onBack={closeDialog} onSaved={() => finish("Bloqueo creado.")} /> : null : null}
           <Dialog.Close asChild><Button type="button" variant="outline" className="mt-4 min-h-11 w-full">Cerrar</Button></Dialog.Close>
         </Dialog.Content>
       </Dialog.Portal>
@@ -352,4 +357,116 @@ function BlockDetail({ block, unitName, library, today, secrets, onDeleted }: {
       })} />
     </> : <p className="text-sm text-muted-foreground">Solo lectura. Este bloque se gestiona desde su reserva o calendario de origen.</p>}
   </div>;
+}
+
+const FIELD = `h-11 w-full rounded-md border bg-background px-3 ${FOCUS}`;
+
+/**
+ * SD-1137: register a booking for the selected dates. Everything but the party size is optional. The system prices the stay on the
+ * server; the total field only carries a price the owner AGREED (ADR 0020). `suggested` is a display-only sum of the nightly prices.
+ * Submitted with onSubmit (not `action=`) so a rejected save keeps everything the owner typed.
+ */
+function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved }: {
+  unitId: string; start: string; end: string; currency: "PEN" | "USD"; suggested: number | null; onBack: () => void; onSaved: (message: string) => void;
+}) {
+  const id = useId();
+  const [paymentId] = useState(() => crypto.randomUUID());
+  const [state, setState] = useState<CalendarBookingState | null>(null);
+  const [pending, startTransition] = useTransition();
+  const fieldErrors = (name: string) => (state && !state.ok ? state.fields?.[name] : undefined)?.map((e) => <p key={e} role="alert" className="text-xs text-destructive">Revisa este dato.</p>);
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    startTransition(async () => {
+      try {
+        const result = await createCalendarBookingAction(null, data);
+        setState(result);
+        if (result.ok) onSaved(result.message);
+      } catch {
+        setState({ ok: false, error: "No se pudo registrar la reserva. Inténtalo de nuevo." });
+      }
+    });
+  }
+  return <form onSubmit={submit} className="mt-5 space-y-4" aria-busy={pending}>
+    <input type="hidden" name="unitId" value={unitId} />
+    <input type="hidden" name="checkIn" value={start} />
+    <input type="hidden" name="checkOut" value={end} />
+    <input type="hidden" name="lang" value="es" />
+    <input type="hidden" name="paymentId" value={paymentId} />
+    <div><p>{shortDateLabel(start)} → {shortDateLabel(end)}</p><p className="font-semibold">{daysBetween(start, end)} noches · salida libre</p></div>
+    <fieldset disabled={pending} className="space-y-4">
+      <div className="space-y-2">
+        <label htmlFor={`${id}-guests`} className="block text-sm font-medium">Huéspedes</label>
+        <input id={`${id}-guests`} name="guests" type="number" inputMode="numeric" min={1} max={50} defaultValue={2} required className={FIELD} />
+        {fieldErrors("guests")}
+      </div>
+      <div className="space-y-2">
+        <label htmlFor={`${id}-name`} className="block text-sm font-medium">Nombre (opcional)</label>
+        <input id={`${id}-name`} name="name" autoComplete="off" maxLength={200} className={FIELD} />
+        {fieldErrors("name")}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <label htmlFor={`${id}-phone`} className="block text-sm font-medium">Teléfono (opcional)</label>
+          <input id={`${id}-phone`} name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={30} className={FIELD} />
+          {fieldErrors("phone")}
+        </div>
+        <div className="space-y-2">
+          <label htmlFor={`${id}-email`} className="block text-sm font-medium">Correo (opcional)</label>
+          <input id={`${id}-email`} name="email" type="email" inputMode="email" autoComplete="off" maxLength={254} className={FIELD} />
+          {fieldErrors("email")}
+        </div>
+      </div>
+      <div className="space-y-2">
+        <label htmlFor={`${id}-total`} className="block text-sm font-medium">Precio total acordado ({currency}, opcional)</label>
+        <input id={`${id}-total`} name="agreedTotal" inputMode="decimal" maxLength={10} placeholder={suggested !== null ? (suggested / 100).toFixed(2) : "0.00"} className={FIELD} aria-describedby={`${id}-total-help`} />
+        <p id={`${id}-total-help`} className="text-xs text-muted-foreground">
+          {suggested !== null ? `Con tus tarifas el sistema calcula ${formatPrice(suggested, currency)}.` : "El sistema calculará el precio con tus tarifas."} Déjalo vacío para usar ese precio o escribe el que acordaron con el huésped.
+        </p>
+        {fieldErrors("agreedTotal")}
+      </div>
+      <div className="space-y-3 rounded-lg border p-3">
+        <p className="text-sm font-medium">¿Ya pagó algo? (opcional)</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label htmlFor={`${id}-paid`} className="block text-sm font-medium">Monto ({currency})</label>
+            <input id={`${id}-paid`} name="paid" inputMode="decimal" maxLength={10} placeholder="0.00" className={FIELD} />
+            {fieldErrors("paid")}
+          </div>
+          <div className="space-y-2">
+            <label htmlFor={`${id}-method`} className="block text-sm font-medium">Cómo pagó</label>
+            <select id={`${id}-method`} name="method" defaultValue="" className={FIELD}>
+              <option value="">—</option>
+              {MANUAL_METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
+            </select>
+            {fieldErrors("method")}
+          </div>
+        </div>
+        <div className="space-y-2">
+          <label htmlFor={`${id}-ref`} className="block text-sm font-medium">Referencia (opcional)</label>
+          <input id={`${id}-ref`} name="reference" maxLength={200} className={FIELD} />
+        </div>
+        {currency === "USD" && <div className="space-y-2">
+          <label htmlFor={`${id}-fx`} className="block text-sm font-medium">Tipo de cambio (S/ por 1 USD, opcional)</label>
+          <input id={`${id}-fx`} name="fxRate" inputMode="decimal" maxLength={8} className={FIELD} />
+          <p className="text-xs text-muted-foreground">Si lo dejas vacío se usa el último tipo de cambio que registraste.</p>
+          {fieldErrors("fxRate")}
+        </div>}
+        <p className="text-xs text-muted-foreground">El pago queda registrado como ingreso en Finanzas.</p>
+      </div>
+      <div className="space-y-2">
+        <label htmlFor={`${id}-note`} className="block text-sm font-medium">Nota (opcional)</label>
+        <textarea id={`${id}-note`} name="note" maxLength={500} rows={3} className={`w-full rounded-md border p-3 ${FOCUS}`} />
+        {fieldErrors("note")}
+      </div>
+      <div className="space-y-2">
+        <label htmlFor={`${id}-remind`} className="block text-sm font-medium">Recordarme el día (opcional)</label>
+        <input id={`${id}-remind`} name="remindOn" type="date" className={FIELD} />
+        {fieldErrors("remindOn")}
+      </div>
+    </fieldset>
+    {state && !state.ok && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
+    <Button type="submit" disabled={pending} className="min-h-11 w-full">{pending ? "Guardando…" : "Registrar reserva"}</Button>
+    <Button type="button" variant="ghost" disabled={pending} className="min-h-11 w-full" onClick={onBack}>Volver al calendario</Button>
+  </form>;
 }

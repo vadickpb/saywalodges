@@ -6,6 +6,8 @@ import { createManualBlock, deleteManualBlock, getCalendarContext, CALENDAR_ERRO
 import { manualBlockSchema } from "@/lib/domain/calendar";
 import { clearPriceRangeSchema, priceRangeSchema } from "@/lib/domain/price-ranges";
 import { clearPriceRange, setPriceRange } from "@/lib/dal/rates";
+import { createCalendarBooking, getBookingsContext } from "@/lib/dal/bookings";
+import { calendarBookingError, calendarBookingSchema } from "@/lib/domain/calendar-booking";
 import { readText, type FormState } from "@/app/app/site/_lib/form-state";
 
 export async function createManualBlockAction(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -51,4 +53,27 @@ export async function clearPriceRangeAction(_previous: FormState, formData: Form
   revalidatePath("/app/calendar");
   revalidatePath("/app/rates");
   return { ok: true, savedAt: Date.now() };
+}
+
+// SD-1137: register a booking for the selected dates. Owner only; the form sends text, the schema turns it into cents and the database
+// prices the stay, so the only amount that can come from here is the total the owner agreed (ADR 0020).
+export type CalendarBookingState = { ok: true; message: string } | { ok: false; error: string; fields?: Record<string, string[] | undefined> };
+
+export async function createCalendarBookingAction(_previous: CalendarBookingState | null, formData: FormData): Promise<CalendarBookingState> {
+  const parsed = calendarBookingSchema.safeParse(readText(formData, [
+    "unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang", "agreedTotal", "paid", "method", "reference", "fxRate", "paymentId", "note", "remindOn",
+  ]));
+  if (!parsed.success) return { ok: false, error: "Revisa los datos marcados.", fields: parsed.error.flatten().fieldErrors };
+  try {
+    const ctx = await getBookingsContext();
+    if (!ctx) return { ok: false, error: "No tienes una propiedad activa." };
+    const result = await createCalendarBooking(ctx, parsed.data);
+    if (!result.ok) return { ok: false, error: result.error };
+    revalidatePath("/app/calendar");
+    revalidatePath("/app/bookings");
+    return { ok: true, message: result.paidCents > 0 ? "Reserva registrada con su pago." : "Reserva registrada." };
+  } catch {
+    // The DAL already logged a closed machine code. Never forward the thrown message.
+    return { ok: false, error: calendarBookingError(undefined) };
+  }
 }

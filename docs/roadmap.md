@@ -2162,13 +2162,18 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
 - **Alcance**: cada estadía como barra continua con el nombre del huésped y el color del canal; rango elegido como banda continua; fines de
   semana diferenciados; precio por noche más legible; leyenda compacta.
 
-### [ ] SD-1137 · feat(calendar): register a booking from the calendar
+### [x] SD-1137 · feat(calendar): register a booking from the calendar
 `M` · Depende: SD-1135 · Review: `R` + seguridad (BD, dinero)
 - **Alcance**: tercera acción «Registrar reserva» en la barra de selección. Todo opcional salvo las fechas: nombre, personas, teléfono, correo,
   canal, notas, «recordarme el día…» y **cuánto pagó** (efectivo, Yape, Plin, transferencia → pago en Finanzas).
 - **Precio**: el servidor calcula y muestra el precio según las tarifas; el dueño puede cambiarlo por un precio acordado (decisión del dueño,
   2026-12-11). Excepción a «nunca aceptar montos del cliente» solo para el dueño autenticado: ADR nuevo, RPC transaccional `owner` que guarda
   el precio calculado y el acordado. El correo deja de ser obligatorio en la reserva manual.
+- **Hecho**: RPC `create_calendar_booking` (solo dueño; ADR [0020](adr/0020-owner-agreed-price.md)): la reserva nace `confirmed` y sin caducidad, con
+  `quoted_total_cents` (calculado) y `total_cents` (acordado); sin correo no hay fila de huésped (`bookings.guest_id` admite nulo, el nombre queda en
+  `guest_name`) y no se encola ningún correo al huésped; el pago inicial pasa por `record_manual_payment` (ingreso en Finanzas) y nombre, personas,
+  teléfono, nota y recordatorio por `save_stay_details`. pgTAP `0051`, Vitest (esquema, DAL) y Playwright (`e2e/calendar.spec.ts`).
+- **Fuera de alcance**: el canal de la reserva (siempre «directo»); la reserva manual de `/app/bookings/nueva` sigue pidiendo correo.
 
 ### [ ] SD-1138 · feat(email): daily owner digest
 `S` · Depende: SD-1137 · Review: `R`

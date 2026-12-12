@@ -9,6 +9,7 @@ import {
   manualActionError, manualBookingResultSchema, manualPaymentResultSchema, PRICING_ERROR_MESSAGE, snapshotDiffers,
   type ManualBookingInput, type ManualPaymentInput,
 } from "@/lib/domain/manual-booking";
+import { calendarBookingError, calendarBookingPricingError, calendarBookingResultSchema, type CalendarBookingInput } from "@/lib/domain/calendar-booking";
 
 // Bookings management (SD-406). Everything goes through the owner's own session: reads are limited by RLS (members of the active
 // organization) and the three actions are SECURITY DEFINER RPCs that re-check membership and state. The service role is not used.
@@ -38,7 +39,7 @@ export type BookingRow = {
   hasVoucherToReview: boolean;
 };
 
-const BOOKING_COLUMNS = "id, status, check_in, check_out, guests, currency, total_cents, deposit_cents, expires_at, created_at, unit_id, guest_id";
+const BOOKING_COLUMNS = "id, status, check_in, check_out, guests, currency, total_cents, deposit_cents, expires_at, created_at, unit_id, guest_id, guest_name";
 // PostgREST answers 416 when the requested page starts past the last row (a stale bookmark, or a filter that just emptied the list).
 const OUT_OF_RANGE = "PGRST103";
 const fail = (where: string, code: string | undefined): never => {
@@ -68,11 +69,12 @@ export async function listBookings(ctx: Context, query: BookingQuery): Promise<{
   const bookings = data ?? [];
   if (bookings.length === 0) return { rows: [], total: count ?? 0 };
 
-  const guestIds = [...new Set(bookings.map((b) => b.guest_id))];
+  // SD-1137: a booking registered from the calendar may have no guest row (no e-mail); its typed name is on the booking.
+  const guestIds = [...new Set(bookings.flatMap((b) => (b.guest_id ? [b.guest_id] : [])))];
   const unitIds = [...new Set(bookings.map((b) => b.unit_id))];
   const ids = bookings.map((b) => b.id);
   const [guests, units, reviews] = await Promise.all([
-    supabase.from("guests").select("id, name").eq("org_id", orgId).in("id", guestIds),
+    guestIds.length > 0 ? supabase.from("guests").select("id, name").eq("org_id", orgId).in("id", guestIds) : Promise.resolve({ data: [], error: null }),
     supabase.from("units").select("id, name").eq("org_id", orgId).in("id", unitIds),
     supabase.from("payments").select("booking_id").eq("org_id", orgId).eq("status", "pending_review").in("booking_id", ids),
   ]);
@@ -88,7 +90,7 @@ export async function listBookings(ctx: Context, query: BookingQuery): Promise<{
     rows: bookings.map((b) => ({
       id: b.id, status: b.status, checkIn: b.check_in, checkOut: b.check_out, guests: b.guests, currency: b.currency,
       totalCents: b.total_cents, depositCents: b.deposit_cents, expiresAt: b.expires_at, createdAt: b.created_at,
-      unitName: unitName.get(b.unit_id) ?? "—", guestName: guestName.get(b.guest_id) ?? "—", hasVoucherToReview: toReview.has(b.id),
+      unitName: unitName.get(b.unit_id) ?? "—", guestName: (b.guest_id ? guestName.get(b.guest_id) : undefined) ?? b.guest_name ?? "—", hasVoucherToReview: toReview.has(b.id),
     })),
   };
 }
@@ -134,12 +136,12 @@ export type BookingDetail = Omit<BookingRow, "hasVoucherToReview" | "guestName">
 export async function getBookingDetail(ctx: Context, bookingId: string): Promise<BookingDetail | null> {
   const { supabase, orgId } = ctx;
   const booking = await supabase.from("bookings")
-    .select(`${BOOKING_COLUMNS}, confirmed_at, cancelled_at, cancel_reason, guest_name, guest_phone`).eq("org_id", orgId).eq("id", bookingId).maybeSingle();
+    .select(`${BOOKING_COLUMNS}, confirmed_at, cancelled_at, cancel_reason, guest_phone`).eq("org_id", orgId).eq("id", bookingId).maybeSingle();
   if (booking.error) fail("detail", booking.error.code);
   const b = booking.data;
   if (!b) return null;
   const [guest, unit, payments] = await Promise.all([
-    supabase.from("guests").select("name, email, phone").eq("org_id", orgId).eq("id", b.guest_id).maybeSingle(),
+    b.guest_id ? supabase.from("guests").select("name, email, phone").eq("org_id", orgId).eq("id", b.guest_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     supabase.from("units").select("name").eq("org_id", orgId).eq("id", b.unit_id).maybeSingle(),
     supabase.from("payments").select("id, status, method, amount_cents, currency, reference, voucher_path, reject_reason, created_at, reviewed_at")
       .eq("org_id", orgId).eq("booking_id", b.id).order("created_at", { ascending: false }),
@@ -155,7 +157,7 @@ export async function getBookingDetail(ctx: Context, bookingId: string): Promise
     id: b.id, status: b.status, checkIn: b.check_in, checkOut: b.check_out, guests: b.guests, currency: b.currency,
     totalCents: b.total_cents, depositCents: b.deposit_cents, expiresAt: b.expires_at, createdAt: b.created_at,
     unitName: unit.data?.name ?? "—", confirmedAt: b.confirmed_at, cancelledAt: b.cancelled_at, cancelReason: b.cancel_reason,
-    guest: { name: guest.data?.name ?? "—", email: guest.data?.email ?? "", phone: guest.data?.phone ?? null },
+    guest: { name: guest.data?.name ?? b.guest_name ?? "—", email: guest.data?.email ?? "", phone: guest.data?.phone ?? null },
     guestSnapshot: {
       name: b.guest_name, phone: b.guest_phone,
       differs: guest.data ? snapshotDiffers({ name: b.guest_name, phone: b.guest_phone }, guest.data) : false,
@@ -213,6 +215,33 @@ export async function createManualBooking(ctx: Context, input: ManualBookingInpu
   }
   if (!parsed.data.ok) return { ok: false, error: PRICING_ERROR_MESSAGE[parsed.data.error] ?? manualActionError("booking", undefined) };
   return { ok: true, bookingId: parsed.data.booking_id };
+}
+
+/**
+ * SD-1137: a booking registered from the calendar. Owner only (the RPC enforces it; `isOwner` just fails fast). The database prices the
+ * stay; `agreedTotal` is the only amount accepted and it is the owner's agreed total (ADR 0020), kept next to the calculated price.
+ */
+export async function createCalendarBooking(ctx: Context, input: CalendarBookingInput): Promise<ManualResult<{ bookingId: string; totalCents: number; paidCents: number; currency: "PEN" | "USD" }>> {
+  if (!ctx.isOwner) return { ok: false, error: calendarBookingError("42501") };
+  const { data, error } = await ctx.supabase.rpc("create_calendar_booking", {
+    p_org_id: ctx.orgId, p_unit_id: input.unitId, p_check_in: input.checkIn, p_check_out: input.checkOut, p_guests: input.guests,
+    p_guest_name: input.name ?? undefined, p_guest_email: input.email ?? undefined, p_guest_phone: input.phone ?? undefined, p_lang: input.lang,
+    p_agreed_total_cents: input.agreedTotal ?? undefined,
+    p_paid_cents: input.paid ?? undefined, p_payment_method: input.method ?? undefined, p_payment_reference: input.reference ?? undefined,
+    p_fx_rate_pen: input.fxRate ?? undefined, p_payment_id: input.paymentId,
+    p_note: input.note ?? undefined, p_remind_on: input.remindOn ?? undefined,
+  });
+  if (error) {
+    log("warn", "bookings.calendar_booking_failed", { code: error.code ?? "UNKNOWN", outcome: "create" });
+    return { ok: false, error: calendarBookingError(error.code) };
+  }
+  const parsed = calendarBookingResultSchema.safeParse(data);
+  if (!parsed.success) {
+    log("error", "bookings.calendar_booking_failed", { code: "INVALID_RESPONSE", outcome: "create" });
+    return { ok: false, error: calendarBookingError(undefined) };
+  }
+  if (!parsed.data.ok) return { ok: false, error: calendarBookingPricingError(parsed.data.error) };
+  return { ok: true, bookingId: parsed.data.booking_id, totalCents: parsed.data.total_cents, paidCents: parsed.data.paid_cents, currency: parsed.data.currency };
 }
 
 export async function recordManualPayment(ctx: Context, input: ManualPaymentInput): Promise<ManualResult<{ replayed: boolean }>> {

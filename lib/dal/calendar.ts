@@ -114,14 +114,14 @@ async function attachStayDetails(supabase: Context["supabase"], orgId: string, b
   if (bookingIds.length > 0) {
     const { data, error } = await supabase.from("bookings").select("id, guest_name, guest_phone, guests, email_lang, guest_id").eq("org_id", orgId).in("id", bookingIds);
     if (error) console.error("readCalendar bookings failed:", error.code);
-    const guestIds = [...new Set((data ?? []).map((b) => b.guest_id))];
+    const guestIds = [...new Set((data ?? []).flatMap((b) => (b.guest_id ? [b.guest_id] : [])))];
     const names = new Map<string, string>();
     if (guestIds.length > 0) {
       const guests = await supabase.from("guests").select("id, name").eq("org_id", orgId).in("id", guestIds);
       for (const g of guests.data ?? []) names.set(g.id, g.name);
     }
     for (const b of data ?? []) {
-      defaults.set(stayMapKey({ bookingId: b.id }), { ...EMPTY_STAY, name: b.guest_name ?? names.get(b.guest_id) ?? null, phone: b.guest_phone, party: b.guests, lang: b.email_lang === "en" ? "en" : "es" });
+      defaults.set(stayMapKey({ bookingId: b.id }), { ...EMPTY_STAY, name: b.guest_name ?? (b.guest_id ? names.get(b.guest_id) : undefined) ?? null, phone: b.guest_phone, party: b.guests, lang: b.email_lang === "en" ? "en" : "es" });
     }
   }
   for (const block of withKey) {

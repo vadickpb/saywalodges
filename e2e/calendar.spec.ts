@@ -42,3 +42,42 @@ test("owner blocks 31 Dec → 2 Jan across a month change", async ({ page, stay 
   expect(error).toBeNull();
   expect(data).toEqual({ period: `[${start},${end})`, source: "manual" });
 });
+
+// SD-1137: the owner registers a stay from the selected dates with an agreed price and a first payment; the database keeps both prices.
+test("owner registers a booking from the calendar with an agreed price and a payment", async ({ page, stay }) => {
+  await page.goto("http://app.localhost:3410/login");
+  await page.getByLabel("Email", { exact: true }).fill("owner@saywalodges.com");
+  await page.getByLabel("Password", { exact: true }).fill("devpassword123");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/app(?:\/.*)?$/);
+
+  await page.goto(`http://app.localhost:3410/app/calendar?${new URLSearchParams({ month: stay.checkIn.slice(0, 7), unit: stay.unitId })}`);
+  const bar = page.getByRole("region", { name: "Fechas seleccionadas" });
+  // Retry the first tap until the client calendar is hydrated and reacts.
+  await expect(async () => {
+    await page.locator(`[data-date="${stay.checkIn}"]`).click();
+    await expect(bar).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.locator(`[data-date="${stay.checkOut}"]`).click();
+  await expect(bar.getByText("2 noches")).toBeVisible();
+  await bar.getByRole("button", { name: "Registrar reserva", exact: true }).click();
+
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nombre (opcional)").fill("Ana E2E");
+  await dialog.getByLabel(/^Precio total acordado/).fill("300");
+  await dialog.getByLabel(/^Monto/).fill("100");
+  await dialog.getByLabel("Cómo pagó").selectOption("cash");
+  const fx = dialog.getByLabel(/^Tipo de cambio/);
+  if (await fx.count()) await fx.fill("3.75");
+  await dialog.getByRole("button", { name: "Registrar reserva", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
+
+  const stack = localBookingStack();
+  const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const booking = await admin.from("bookings").select("id, status, total_cents, quoted_total_cents, guest_id, guest_name, expires_at").eq("unit_id", stay.unitId).single();
+  expect(booking.error).toBeNull();
+  // The system priced 2 nights x 220.00; the owner agreed 300.00; no guest row without an e-mail; confirmed, so it never expires.
+  expect(booking.data).toMatchObject({ status: "confirmed", total_cents: 30000, quoted_total_cents: 44000, guest_id: null, guest_name: "Ana E2E", expires_at: null });
+  const payment = await admin.from("payments").select("status, amount_cents").eq("booking_id", booking.data!.id).single();
+  expect(payment.data).toEqual({ status: "approved", amount_cents: 10000 });
+});
