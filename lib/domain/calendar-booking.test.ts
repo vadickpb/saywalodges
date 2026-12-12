@@ -3,7 +3,7 @@ import { calendarBookingError, calendarBookingPricingError, calendarBookingResul
 
 const base = {
   unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", checkIn: "2026-12-31", checkOut: "2027-01-02", guests: "2", lang: "es",
-  paymentId: "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c11",
+  bookingId: "9b2f7c3e-0c1d-4a55-9a42-6b1d3c4e5f60", paymentId: "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c11",
   name: "", email: "", phone: "", agreedTotal: "", paid: "", method: "", reference: "", fxRate: "", note: "", remindOn: "",
 };
 
@@ -25,6 +25,11 @@ describe("calendar booking input", () => {
     const parsed = calendarBookingSchema.parse({ ...base, name: "  Ana Pérez ", email: " Ana@Example.COM ", phone: "+51 999 111 222", agreedTotal: "250", paid: "100,50", method: "yape", fxRate: "3,75", remindOn: "2026-12-30" });
     expect(parsed).toMatchObject({ name: "Ana Pérez", email: "ana@example.com", agreedTotal: 25000, paid: 10050, method: "yape", fxRate: 3.75, remindOn: "2026-12-30" });
   });
+  it("matches the database limits: 90 nights, 1 000 000.00 and paid within the agreed total", () => {
+    expect(calendarBookingSchema.safeParse({ ...base, checkOut: "2027-03-31" }).success).toBe(true); // 90 nights
+    expect(calendarBookingSchema.safeParse({ ...base, agreedTotal: "1000000" }).success).toBe(true);
+    expect(calendarBookingSchema.safeParse({ ...base, agreedTotal: "100", paid: "100", method: "cash" }).success).toBe(true);
+  });
   it("keeps a zero agreed total (a free stay) distinct from 'not set'", () => {
     expect(calendarBookingSchema.parse({ ...base, agreedTotal: "0" }).agreedTotal).toBe(0);
     expect(calendarBookingSchema.parse({ ...base, agreedTotal: "" }).agreedTotal).toBeNull();
@@ -38,7 +43,8 @@ describe("calendar booking input", () => {
     for (const bad of [
       { checkOut: "2026-12-31" }, { checkOut: "2026-12-30" }, { checkIn: "31/12/2026" }, { guests: "0" }, { guests: "51" }, { email: "nope" },
       { phone: "abc" }, { agreedTotal: "-1" }, { agreedTotal: "1e3" }, { paid: "0" }, { fxRate: "0" }, { fxRate: "150" }, { name: "Ana\u202Eevil" },
-      { note: "x".repeat(501) }, { unitId: "not-a-uuid" }, { paymentId: "" }, { lang: "fr" },
+      { note: "x".repeat(501) }, { unitId: "not-a-uuid" }, { paymentId: "" }, { bookingId: "" }, { lang: "fr" },
+      { checkOut: "2027-04-01" }, { agreedTotal: "1000000.01" }, { agreedTotal: "100", paid: "100.01", method: "cash" },
     ]) expect(calendarBookingSchema.safeParse({ ...base, ...bad }).success, JSON.stringify(bad)).toBe(false);
   });
   it("never has a field the client could use to send a price for the system to trust", () => {

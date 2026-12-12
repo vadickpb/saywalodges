@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { daysBetween } from "./dates";
 import { MANUAL_METHODS, PRICING_ERROR_MESSAGE, parseMoneyToCents } from "./manual-booking";
 
 // A booking registered from the owner calendar (SD-1137, ADR 0020). Pure: input validation, money parsing and error mapping.
@@ -9,6 +10,10 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u20
 const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
 const optionalText = (max: number) =>
   z.preprocess(blankToNull, z.string().trim().max(max).refine((v) => !CONTROL.test(v.replace(/[\n\r\t]/g, " ")), "invalid").nullable());
+
+/** Same bounds as the database (create_calendar_booking): a stay of up to 90 nights and an agreed total of up to 1 000 000.00. */
+export const MAX_CALENDAR_BOOKING_NIGHTS = 90;
+export const MAX_AGREED_TOTAL_CENTS = 100_000_000;
 
 /** "0", "250", "250.5", "250,50" → cents. Unlike a payment, an agreed total may be zero (a free stay). Anything else is null. */
 export function parseAgreedTotalToCents(value: string): number | null {
@@ -29,7 +34,7 @@ export const calendarBookingSchema = z.object({
   // Blank = "let the system price it". A value = the total the owner agreed with the guest.
   agreedTotal: z.preprocess(blankToNull, z.string().transform((v, ctx) => {
     const cents = parseAgreedTotalToCents(v);
-    if (cents === null) ctx.addIssue({ code: "custom", message: "amount" });
+    if (cents === null || cents > MAX_AGREED_TOTAL_CENTS) ctx.addIssue({ code: "custom", message: "amount" });
     return cents ?? 0;
   }).nullable()),
   paid: z.preprocess(blankToNull, z.string().transform((v, ctx) => {
@@ -44,18 +49,20 @@ export const calendarBookingSchema = z.object({
     if (!/^\d{1,2}(?:[.,]\d{1,4})?$/.test(v) || !(n > 0 && n < 100)) ctx.addIssue({ code: "custom", message: "fx" });
     return n;
   }).nullable()),
-  // One id per form: a double click or a retry replays the payment instead of charging twice.
+  // One id per form for the booking and one for its payment: a retry after a lost answer replays instead of duplicating or charging twice.
+  bookingId: z.uuid(),
   paymentId: z.uuid(),
   note: optionalText(500),
   remindOn: z.preprocess(blankToNull, z.iso.date().nullable()),
-}).refine((v) => v.checkOut > v.checkIn, { path: ["checkOut"], message: "dates" })
+}).refine((v) => v.checkOut > v.checkIn && daysBetween(v.checkIn, v.checkOut) <= MAX_CALENDAR_BOOKING_NIGHTS, { path: ["checkOut"], message: "dates" })
+  .refine((v) => v.paid === null || v.agreedTotal === null || v.paid <= v.agreedTotal, { path: ["paid"], message: "paid" })
   .refine((v) => v.paid === null || v.method !== null, { path: ["method"], message: "method" });
 export type CalendarBookingInput = z.output<typeof calendarBookingSchema>;
 
 export const calendarBookingResultSchema = z.union([
   z.object({
     ok: z.literal(true), booking_id: z.uuid(), total_cents: z.number().int(), quoted_total_cents: z.number().int(),
-    paid_cents: z.number().int(), currency: z.enum(["PEN", "USD"]),
+    paid_cents: z.number().int(), currency: z.enum(["PEN", "USD"]), replayed: z.boolean().optional(),
   }),
   z.object({ ok: z.literal(false), error: z.string().max(40) }),
 ]);
@@ -68,7 +75,7 @@ export function calendarBookingError(code: string | undefined): string {
     case "23P01":
       return "Esas fechas ya están ocupadas en esa unidad. Actualiza el calendario.";
     case "22023":
-      return "Revisa los datos: fechas desde ayer, hasta 90 noches, correo válido, que lo pagado no supere el total y, si cobras en dólares, el tipo de cambio.";
+      return "Revisa los datos: fechas desde ayer, hasta 90 noches, correo válido, que lo pagado no supere el total y, si es tu primer cobro en dólares, el tipo de cambio.";
     default:
       return "No se pudo registrar la reserva. Inténtalo de nuevo en unos minutos.";
   }

@@ -61,7 +61,7 @@ export type CalendarBookingState = { ok: true; message: string } | { ok: false; 
 
 export async function createCalendarBookingAction(_previous: CalendarBookingState | null, formData: FormData): Promise<CalendarBookingState> {
   const parsed = calendarBookingSchema.safeParse(readText(formData, [
-    "unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang", "agreedTotal", "paid", "method", "reference", "fxRate", "paymentId", "note", "remindOn",
+    "unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang", "agreedTotal", "paid", "method", "reference", "fxRate", "bookingId", "paymentId", "note", "remindOn",
   ]));
   if (!parsed.success) return { ok: false, error: "Revisa los datos marcados.", fields: parsed.error.flatten().fieldErrors };
   try {

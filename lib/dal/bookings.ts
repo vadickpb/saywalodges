@@ -229,7 +229,7 @@ export async function createCalendarBooking(ctx: Context, input: CalendarBooking
     p_agreed_total_cents: input.agreedTotal ?? undefined,
     p_paid_cents: input.paid ?? undefined, p_payment_method: input.method ?? undefined, p_payment_reference: input.reference ?? undefined,
     p_fx_rate_pen: input.fxRate ?? undefined, p_payment_id: input.paymentId,
-    p_note: input.note ?? undefined, p_remind_on: input.remindOn ?? undefined,
+    p_note: input.note ?? undefined, p_remind_on: input.remindOn ?? undefined, p_booking_id: input.bookingId,
   });
   if (error) {
     log("warn", "bookings.calendar_booking_failed", { code: error.code ?? "UNKNOWN", outcome: "create" });

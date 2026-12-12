@@ -53,6 +53,12 @@ select is((select string_agg(event || ':' || coalesce(outcome, '-'), ',' order b
   where booking_id = (select (v->>'booking_id')::uuid from res where k = 'min')), 'arrival:skipped,owner_booking:skipped,received:skipped',
   'no e-mail is queued for a stay the owner typed in, and none for a guest without e-mail');
 select is((select count(*)::int from public.payments where booking_id = (select (v->>'booking_id')::uuid from res where k = 'min')), 0, 'no payment was invented');
+select is((select created_by::text from public.bookings where id = (select (v->>'booking_id')::uuid from res where k = 'min')), 'a3b45db1-7c15-4528-a4ba-be625665fb6d',
+  'the booking records who registered it');
+select throws_ok($$update public.bookings set quoted_total_cents = 1 where id = (select (v->>'booking_id')::uuid from res where k = 'min')$$,
+  '55000', 'booking terms are immutable', 'the calculated price cannot be rewritten afterwards');
+select throws_ok($$update public.bookings set created_by = null where id = (select (v->>'booking_id')::uuid from res where k = 'min')$$,
+  '55000', 'booking terms are immutable', 'nor can the author');
 
 -- ─── The owner: agreed price, guest, first payment, note and reminder ───────
 set local role authenticated;
@@ -84,6 +90,36 @@ select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab7
   '23P01', null, 'taken dates are refused by the exclusion constraint');
 select throws_ok(format($f$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(30), pg_temp.d(32), 2, 'Repetido', null, null, 'es', null, 5000, 'cash', null, null, %L)$f$,
   (select v #>> '{}' from res where k = 'pid')), '22023', 'payment id already used', 'a payment that fails AFTER the booking was inserted aborts the whole call');
+-- Replay: the same form sent again after a lost answer returns the stored booking instead of failing against its own dates.
+set local role authenticated;
+select lives_ok($$insert into res select 'r1', public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(40), pg_temp.d(42), 2, 'Replay', null, null, 'es', 15000, 15000, 'cash', null, 3.75, null, null, null, 'ee113700-0000-4000-8000-0000000000a1')$$,
+  'a booking registered with its own booking id and paid in full (exactly the agreed total)');
+select lives_ok($$insert into res select 'r2', public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(40), pg_temp.d(42), 2, 'Replay', null, null, 'es', 15000, 15000, 'cash', null, 3.75, null, null, null, 'ee113700-0000-4000-8000-0000000000a1')$$,
+  'sending the same form again does not fail with taken dates');
+reset role;
+select is((select v->>'replayed' || '|' || (v->>'booking_id') || '|' || (v->>'total_cents') || '|' || (v->>'paid_cents') from res where k = 'r2'),
+  'true|ee113700-0000-4000-8000-0000000000a1|15000|15000', 'it answers with the stored booking and what was paid');
+select is((select count(*)::int from public.bookings where id = 'ee113700-0000-4000-8000-0000000000a1'), 1, 'and no second booking exists');
+select is((select count(*)::int from public.payments where booking_id = 'ee113700-0000-4000-8000-0000000000a1'), 1, 'nor a second payment');
+select set_config('request.jwt.claims', '{"sub":"bd6a1c86-01e2-40a4-ba79-4e28b373e880"}', true);
+set local role authenticated;
+select throws_ok($$select public.create_calendar_booking('ff24bacc-47d2-40bc-9210-f860e98892fd', 'ee204001-0000-4000-8000-000000000002', pg_temp.d(40), pg_temp.d(42), 2, null, null, null, 'es', null, null, null, null, null, null, null, null, 'ee113700-0000-4000-8000-0000000000a1')$$,
+  '22023', 'invalid input', 'a booking id that belongs to another organization is refused, never replayed to this one');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"a3b45db1-7c15-4528-a4ba-be625665fb6d"}', true);
+set local role authenticated;
+select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(50), pg_temp.d(52), 2, null, null, null, 'es', 0, 100, 'cash')$$,
+  '22023', 'payment exceeds the total', 'a free stay (agreed total 0) cannot be paid');
+select lives_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(50), pg_temp.d(52), 2, null, null, null, 'es', 0)$$,
+  'a free stay with no payment is fine');
+select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(60), pg_temp.d(62), 2, null, null, null, 'es', 100000001)$$,
+  '22023', 'invalid input', 'an agreed total above 1 000 000.00 is refused');
+select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(70), pg_temp.d(161), 2)$$,
+  '22023', 'invalid input', 'more than 90 nights is refused');
+select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(20), pg_temp.d(22), 2, null, null, null, 'es', null, null, null, null, null, null, 'nota ' || chr(8238) || 'invisible')$$,
+  '22023', 'invalid input', 'bidirectional control characters in the note are refused by the database itself');
+select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(20), pg_temp.d(22), 2, null, null, null, 'es', 1000, 100, 'cash', 'ref ' || chr(8203))$$,
+  '22023', 'invalid input', 'and so are they in the payment reference');
 select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(20), pg_temp.d(22), 2, null, 'not-an-email')$$,
   '22023', 'invalid input', 'a malformed e-mail is refused');
 select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113700-0000-4000-8000-000000000001', pg_temp.d(20), pg_temp.d(22), 2, null, null, null, 'es', -1)$$,

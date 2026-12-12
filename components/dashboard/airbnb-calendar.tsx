@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { clearPriceRangeAction, createCalendarBookingAction, createManualBlockAction, deleteManualBlockAction, setPriceRangeAction, type CalendarBookingState } from "@/app/app/calendar/actions";
 import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
+import { MAX_CALENDAR_BOOKING_NIGHTS } from "@/lib/domain/calendar-booking";
 import { METHOD_LABEL } from "@/lib/domain/bookings";
 import type { FormState } from "@/app/app/site/_lib/form-state";
 import { calendarMonth, blockStyle, monthLabel, rangeTotal, shortDateLabel, visibleMonths, type CalendarBlock } from "@/lib/domain/calendar";
@@ -220,12 +221,13 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
         {selection.end ? <>
           <p className="font-semibold">{shortDateLabel(selection.start)} → {shortDateLabel(selection.end)} · {nights} {nights === 1 ? "noche" : "noches"}</p>
           <p className="text-muted-foreground">{total !== null ? `${formatPrice(total, currency)} según tus tarifas · ` : ""}salida libre</p>
+          {canRegister && nights > MAX_CALENDAR_BOOKING_NIGHTS && <p className="text-muted-foreground">Para registrar una reserva elige hasta {MAX_CALENDAR_BOOKING_NIGHTS} noches; puedes bloquear más.</p>}
           {unverified && <p className="text-muted-foreground">Parte del rango está fuera de los meses visibles: la disponibilidad se confirma al guardar.</p>}
         </> : <p><span className="font-semibold">Llegada: {shortDateLabel(selection.start)}.</span> Ahora toca la salida{message ? `. ${message}` : ", puedes pasar al mes siguiente."}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
         {selection.end && <>
-          {canRegister && <Button className="min-h-11" onClick={() => openAction("booking")}>Registrar reserva</Button>}
+          {canRegister && nights <= MAX_CALENDAR_BOOKING_NIGHTS && <Button className="min-h-11" onClick={() => openAction("booking")}>Registrar reserva</Button>}
           <Button variant={canRegister ? "outline" : "default"} className="min-h-11" onClick={() => openAction("block")}>Bloquear fechas</Button>
           <Button variant="outline" className="min-h-11" onClick={() => openAction("price")}>Cambiar precio</Button>
         </>}
@@ -370,6 +372,7 @@ function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved 
   unitId: string; start: string; end: string; currency: "PEN" | "USD"; suggested: number | null; onBack: () => void; onSaved: (message: string) => void;
 }) {
   const id = useId();
+  const [bookingId] = useState(() => crypto.randomUUID());
   const [paymentId] = useState(() => crypto.randomUUID());
   const [state, setState] = useState<CalendarBookingState | null>(null);
   const [pending, startTransition] = useTransition();
@@ -392,6 +395,7 @@ function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved 
     <input type="hidden" name="checkIn" value={start} />
     <input type="hidden" name="checkOut" value={end} />
     <input type="hidden" name="lang" value="es" />
+    <input type="hidden" name="bookingId" value={bookingId} />
     <input type="hidden" name="paymentId" value={paymentId} />
     <div><p>{shortDateLabel(start)} → {shortDateLabel(end)}</p><p className="font-semibold">{daysBetween(start, end)} noches · salida libre</p></div>
     <fieldset disabled={pending} className="space-y-4">
@@ -449,7 +453,7 @@ function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved 
         {currency === "USD" && <div className="space-y-2">
           <label htmlFor={`${id}-fx`} className="block text-sm font-medium">Tipo de cambio (S/ por 1 USD, opcional)</label>
           <input id={`${id}-fx`} name="fxRate" inputMode="decimal" maxLength={8} className={FIELD} />
-          <p className="text-xs text-muted-foreground">Si lo dejas vacío se usa el último tipo de cambio que registraste.</p>
+          <p className="text-xs text-muted-foreground">Si lo dejas vacío se usa el último que registraste; en tu primer cobro en dólares es obligatorio.</p>
           {fieldErrors("fxRate")}
         </div>}
         <p className="text-xs text-muted-foreground">El pago queda registrado como ingreso en Finanzas.</p>

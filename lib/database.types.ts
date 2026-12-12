@@ -245,6 +245,7 @@ isOneToOne: true
           check_out: string;
           confirmed_at: string | null;
           created_at: string;
+          created_by: string | null;
           currency: Database["public"]["Enums"]["currency_code"];
           deposit_cents: number;
           email_lang: string;
@@ -272,6 +273,7 @@ isOneToOne: true
           check_out: string;
           confirmed_at?: string | null;
           created_at?: string;
+          created_by?: string | null;
           currency: Database["public"]["Enums"]["currency_code"];
           deposit_cents: number;
           email_lang?: string;
@@ -296,6 +298,7 @@ isOneToOne: true
           check_out?: string;
           confirmed_at?: string | null;
           created_at?: string;
+          created_by?: string | null;
           currency?: Database["public"]["Enums"]["currency_code"];
           deposit_cents?: number;
           email_lang?: string;
@@ -2566,6 +2569,7 @@ isOneToOne: true
       create_calendar_booking: {
         Args: {
           p_agreed_total_cents?: number;
+          p_booking_id?: string;
           p_check_in: string;
           p_check_out: string;
           p_fx_rate_pen?: number;

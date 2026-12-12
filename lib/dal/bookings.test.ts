@@ -124,7 +124,7 @@ describe("actions", () => {
 describe("createCalendarBooking (SD-1137)", () => {
   const input = calendarBookingSchema.parse({
     unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", checkIn: "2026-12-31", checkOut: "2027-01-02", guests: "2", lang: "es",
-    paymentId: "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c11", name: "Ana", email: "", phone: "", agreedTotal: "250", paid: "100", method: "yape",
+    bookingId: "9b2f7c3e-0c1d-4a55-9a42-6b1d3c4e5f60", paymentId: "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c11", name: "Ana", email: "", phone: "", agreedTotal: "250", paid: "100", method: "yape",
     reference: "", fxRate: "", note: "", remindOn: "",
   });
   const answer = { ok: true, booking_id: "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c12", total_cents: 25000, quoted_total_cents: 30000, paid_cents: 10000, currency: "PEN" };
@@ -133,7 +133,7 @@ describe("createCalendarBooking (SD-1137)", () => {
     const result = await createCalendarBooking(f.ctx, input);
     expect(result).toEqual({ ok: true, bookingId: answer.booking_id, totalCents: 25000, paidCents: 10000, currency: "PEN" });
     expect(f.rpc).toHaveBeenCalledWith("create_calendar_booking", expect.objectContaining({
-      p_org_id: ORG, p_unit_id: input.unitId, p_guest_name: "Ana", p_guest_email: undefined, p_agreed_total_cents: 25000, p_paid_cents: 10000, p_payment_method: "yape", p_payment_id: input.paymentId,
+      p_org_id: ORG, p_unit_id: input.unitId, p_guest_name: "Ana", p_guest_email: undefined, p_agreed_total_cents: 25000, p_paid_cents: 10000, p_payment_method: "yape", p_payment_id: input.paymentId, p_booking_id: input.bookingId,
     }));
   });
   it("does not call the database for staff", async () => {

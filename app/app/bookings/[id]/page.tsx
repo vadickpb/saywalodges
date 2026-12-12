@@ -62,7 +62,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
           <div>
             <h3 className="font-medium">Huésped</h3>
             <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
-              <dt className="text-muted-foreground">Correo</dt><dd>{b.guest.email}</dd>
+              <dt className="text-muted-foreground">Correo</dt><dd>{b.guest.email || "—"}</dd>
               <dt className="text-muted-foreground">Celular</dt><dd>{b.guest.phone ?? "—"}</dd>
             </dl>
           </div>
