@@ -17,21 +17,24 @@ test("owner blocks 31 Dec → 2 Jan across a month change", async ({ page, stay 
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/app(?:\/.*)?$/);
 
+  const bar = page.getByRole("region", { name: "Fechas seleccionadas" });
   // November + December are visible: tap the arrival, then move one month forward.
   await page.goto(`http://app.localhost:3410/app/calendar?${new URLSearchParams({ month: `${year}-11`, unit: stay.unitId })}`);
-  await page.locator(`[data-date="${start}"]`).click();
-  await expect(page.getByText("Llegada: 31 dic.")).toBeVisible();
+  // Retry the first tap until the client calendar is hydrated and reacts.
+  await expect(async () => {
+    await page.locator(`[data-date="${start}"]`).click();
+    await expect(bar.getByText("Llegada: 31 dic.")).toBeVisible({ timeout: 1_000 });
+  }).toPass();
   await page.getByRole("button", { name: "Mes siguiente", exact: true }).click();
   await expect(page.locator(`[data-date="${end}"]`)).toBeVisible();
   // The arrival survived the navigation.
-  await expect(page.getByText("Llegada: 31 dic.")).toBeVisible();
+  await expect(bar.getByText("Llegada: 31 dic.")).toBeVisible();
   await page.locator(`[data-date="${end}"]`).click();
 
-  const bar = page.getByLabel("Fechas seleccionadas");
   await expect(bar.getByText("31 dic → 2 ene · 2 noches")).toBeVisible();
   await bar.getByRole("button", { name: "Bloquear fechas", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
-  await expect(page.getByText("Bloqueo creado.")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Bloqueo creado." })).toBeVisible();
 
   const stack = localBookingStack();
   const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });

@@ -46,6 +46,13 @@ describe("authenticated calendar reads", () => {
     await readCalendar(f.ctx, "2026-12", "u1", 2);
     expect(f.calls).toContainEqual({ method: "overlaps", args: ["period", "[2026-12-01,2027-02-01)"] });
   });
+  it("clamps the number of months read to 1..3", async () => {
+    for (const [months, period] of [[0, "[2026-12-01,2027-01-01)"], [Number.NaN, "[2026-12-01,2027-01-01)"], [12, "[2026-12-01,2027-03-01)"]] as const) {
+      const f = fake([{ data: [unit], error: null }, { data: [], error: null }]);
+      await readCalendar(f.ctx, "2026-12", "u1", months);
+      expect(f.calls).toContainEqual({ method: "overlaps", args: ["period", period] });
+    }
+  });
   it("rejects foreign units before reading blocks", async () => {
     const f = fake([{ data: [unit], error: null }]);
     expect((await readCalendar(f.ctx, "2027-02", "foreign")).invalidUnit).toBe(true);

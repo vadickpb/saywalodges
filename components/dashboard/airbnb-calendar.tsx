@@ -65,12 +65,14 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
     if (open && rangeAction) dialogTitle.current?.focus();
   }, [open, rangeAction]);
 
-  function changeMonth(target: string | null) {
-    if (!target || navigating) return;
+  /** Returns whether a navigation actually started. */
+  function changeMonth(target: string | null): boolean {
+    if (!target || navigating) return false;
     // The selection is kept on purpose (SD-1135); only an in-progress drag is dropped.
     setPreview(null);
     drag.current = null;
     navigate(() => router.push(`/app/calendar?${new URLSearchParams({ month: target, unit: unit.id })}`, { scroll: false }));
+    return true;
   }
 
   function choose(next: CalendarSelection, rejected: boolean) {
@@ -121,13 +123,20 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
   const highlighted = preview ?? selection;
   const nights = selection?.end ? daysBetween(selection.start, selection.end) : 0;
   const total = selection?.end ? rangeTotal(prices, selection.start, selection.end) : null;
+  // Occupied nights are only known for the visible months; outside them the server decides when saving.
+  const unverified = !!selection?.end && (selection.start < first.start || selection.end > months[months.length - 1].dates.at(-1)!);
+  const status = selection
+    ? selection.end
+      ? `${shortDateLabel(selection.start)} → ${shortDateLabel(selection.end)} · ${nights} ${nights === 1 ? "noche" : "noches"}`
+      : `Llegada: ${shortDateLabel(selection.start)}. Ahora toca la salida${message ? `. ${message}` : ", puedes pasar al mes siguiente."}`
+    : message || "Selecciona las fechas para bloquear noches o cambiar el precio.";
   return <section aria-label={`Calendario de ${unit.name}`} className="min-w-0 space-y-4">
     <h3 className="font-semibold">{unit.name}{unit.active ? "" : " (inactiva)"}</h3>
     <nav aria-label="Navegación mensual" className="flex items-center justify-between gap-2">
       <Button variant="outline" className="min-h-11 min-w-11" disabled={!first.previous || navigating} aria-label="Mes anterior" onClick={() => changeMonth(first.previous)}>←</Button>
       <div className="flex flex-wrap items-center justify-center gap-2">
         <h2 className="font-semibold capitalize" aria-live="polite">{months.map((m) => monthLabel(m.month)).join(" – ")}</h2>
-        {todayMonth && todayMonth !== month && <Button variant="ghost" className="min-h-11" disabled={navigating} onClick={() => changeMonth(todayMonth)}>Hoy</Button>}
+        {todayMonth && !months.some((m) => m.month === todayMonth) && <Button variant="ghost" className="min-h-11" disabled={navigating} onClick={() => changeMonth(todayMonth)}>Hoy</Button>}
       </div>
       <Button variant="outline" className="min-h-11 min-w-11" disabled={!first.next || navigating} aria-label="Mes siguiente" onClick={() => changeMonth(first.next)}>→</Button>
     </nav>
@@ -171,7 +180,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
                 setFocused(target);
                 const targetMonth = monthOf(target);
                 if (months.some((v) => v.month === targetMonth)) grid.current?.querySelector<HTMLButtonElement>(`[data-date="${target}"]`)?.focus();
-                else { requestedFocus.current = target; changeMonth(target > date ? first.next : targetMonth); }
+                else if (changeMonth(target > date ? first.next : targetMonth)) requestedFocus.current = target;
               }}
               onPointerDown={(event) => {
                 suppressClick.current = false;
@@ -200,11 +209,14 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
         </div>
       </div>)}
     </div>
-    {selection ? <div aria-label="Fechas seleccionadas" className="sticky bottom-16 z-30 flex flex-col gap-3 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between md:bottom-4">
-      <div role="status" className="min-w-0 text-sm">
+    {/* One persistent live region, so screen readers announce every change of the selection. */}
+    <p role="status" className={selection ? "sr-only" : "text-sm"}>{status}</p>
+    {selection && <div role="region" aria-label="Fechas seleccionadas" className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex flex-col gap-3 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between md:bottom-4">
+      <div aria-hidden="true" className="min-w-0 text-sm">
         {selection.end ? <>
           <p className="font-semibold">{shortDateLabel(selection.start)} → {shortDateLabel(selection.end)} · {nights} {nights === 1 ? "noche" : "noches"}</p>
           <p className="text-muted-foreground">{total !== null ? `${formatPrice(total, currency)} según tus tarifas · ` : ""}salida libre</p>
+          {unverified && <p className="text-muted-foreground">Parte del rango está fuera de los meses visibles: la disponibilidad se confirma al guardar.</p>}
         </> : <p><span className="font-semibold">Llegada: {shortDateLabel(selection.start)}.</span> Ahora toca la salida{message ? `. ${message}` : ", puedes pasar al mes siguiente."}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -214,7 +226,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
         </>}
         <Button variant="ghost" className="min-h-11" onClick={cancelSelection}>Cancelar</Button>
       </div>
-    </div> : <p role="status" className="text-sm">{message || "Selecciona las fechas para bloquear noches o cambiar el precio."}</p>}
+    </div>}
     <Dialog.Root open={open} onOpenChange={(value) => { if (!value) closeDialog(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
