@@ -123,16 +123,19 @@ async function attachStayDetails(supabase: Context["supabase"], orgId: string, b
     }
     // SD-1136: what has been paid, for the stay panel. A failure only hides the money, never the occupied dates.
     const paid = new Map<string, number>();
+    let paymentsRead = true;
     const payments = await supabase.from("payments").select("booking_id, amount_cents").eq("org_id", orgId).eq("status", "approved").in("booking_id", bookingIds);
-    if (payments.error) console.error("readCalendar payments failed:", payments.error.code);
+    if (payments.error) { console.error("readCalendar payments failed:", payments.error.code); paymentsRead = false; }
     for (const p of payments.data ?? []) paid.set(p.booking_id, (paid.get(p.booking_id) ?? 0) + p.amount_cents);
+    // One summary per booking, shared by ALL its blocks (a combined unit has one block per part).
+    const summaries = new Map<string, NonNullable<CalendarBlock["booking"]>>();
     for (const b of data ?? []) {
-      const block = blocks.find((x) => x.stayKey?.kind === "booking" && x.stayKey.bookingId === b.id);
-      if (block) block.booking = {
+      summaries.set(b.id, {
         id: b.id, status: b.status, currency: b.currency, totalCents: b.total_cents, quotedTotalCents: b.quoted_total_cents,
-        paidCents: paid.get(b.id) ?? 0, email: b.guest_id ? emails.get(b.guest_id) ?? null : null,
-      };
+        paidCents: paymentsRead ? paid.get(b.id) ?? 0 : null, email: b.guest_id ? emails.get(b.guest_id) ?? null : null,
+      });
     }
+    for (const block of blocks) if (block.stayKey?.kind === "booking") block.booking = summaries.get(block.stayKey.bookingId) ?? null;
     for (const b of data ?? []) {
       defaults.set(stayMapKey({ bookingId: b.id }), { ...EMPTY_STAY, name: b.guest_name ?? (b.guest_id ? names.get(b.guest_id) : undefined) ?? null, phone: b.guest_phone, party: b.guests, lang: b.email_lang === "en" ? "en" : "es" });
     }

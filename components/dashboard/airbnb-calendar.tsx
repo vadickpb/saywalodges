@@ -40,7 +40,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
   // SD-1135: the selection survives month navigation, so a stay can start in one month and end in the next.
   const [selection, setSelection] = useState<CalendarSelection>(null);
   const [detail, setDetail] = useState<CalendarBlock | null>(null);
-  const [rangeAction, setRangeAction] = useState<"block" | "price" | "booking" | null>(null);
+  const [rangeAction, setRangeAction] = useState<RangeTab | null>(null);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [focused, setFocused] = useState<string | null>(null);
@@ -67,9 +67,10 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
     }
   });
 
+  // Focus the title when the panel opens, not on every tab change (that would pull the keyboard out of the tab list).
   useEffect(() => {
-    if (open && rangeAction) dialogTitle.current?.focus();
-  }, [open, rangeAction]);
+    if (open) dialogTitle.current?.focus();
+  }, [open]);
 
   /** Returns whether a navigation actually started. */
   function changeMonth(target: string | null): boolean {
@@ -100,7 +101,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
     } else choose(next, next === selection);
   }
 
-  function openAction(action: "block" | "price" | "booking") {
+  function openAction(action: RangeTab) {
     setDetail(null);
     setRangeAction(action);
     setOpen(true);
@@ -217,7 +218,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
             const label = firstName(bar.block.stay?.name ?? null) ?? (bar.block.source === "manual" ? "Bloqueado" : style.label);
             return <span key={`${bar.block.id}-${weekIndex}`} aria-hidden="true" title={`${label} · ${bar.block.start} → ${bar.block.end}`}
               style={{ left: `${(bar.left / 7) * 100}%`, width: `${((bar.right - bar.left) / 7) * 100}%` }}
-              className={`pointer-events-none absolute bottom-6 z-20 flex h-7 items-center truncate px-2.5 text-xs font-semibold shadow-sm ${style.bar} ${bar.opensHere ? "rounded-l-full" : ""} ${bar.closesHere ? "rounded-r-full" : ""}`}>{label}</span>;
+              className={`pointer-events-none absolute bottom-6 z-20 flex h-7 items-center truncate px-2.5 text-xs font-semibold shadow-sm ${style.bar} ${bar.opensHere ? "rounded-l-full" : ""} ${bar.closesHere ? "rounded-r-full" : ""}`}><span className="truncate">{label}</span></span>;
           })}
           </div>)}
         </div>
@@ -252,9 +253,11 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
           <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name}{!detail && selection?.end ? ` · ${nights} ${nights === 1 ? "noche" : "noches"} · salida libre` : ""}</Dialog.Description>
           {detail ? <BlockDetail block={detail} unitName={unit.name} library={library} today={today} secrets={secrets} onDeleted={() => finish("Bloqueo eliminado.")} /> : selection?.end ? <>
             <RangeTabs active={rangeAction ?? (canRegister ? "booking" : "block")} canRegister={canRegister && nights <= MAX_CALENDAR_BOOKING_NIGHTS} onChange={setRangeAction} />
+            <div role="tabpanel" id={panelId} aria-labelledby={tabId(rangeAction ?? (canRegister ? "booking" : "block"))}>
             {(rangeAction ?? (canRegister ? "booking" : "block")) === "booking" && canRegister ? <BookingForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} suggested={total} onBack={closeDialog} onSaved={(text) => finish(text)} />
               : rangeAction === "price" ? <PriceRangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} onBack={closeDialog} onSaved={(cleared) => finish(cleared ? "Se restauró la tarifa normal para el rango." : "Precio actualizado.")} />
               : <RangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} onBack={closeDialog} onSaved={() => finish("Bloqueo creado.")} />}
+            </div>
           </> : null}
           <Dialog.Close asChild><Button type="button" variant="outline" className="mt-4 min-h-11 w-full">Cerrar</Button></Dialog.Close>
         </Dialog.Content>
@@ -484,11 +487,24 @@ function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved 
   </form>;
 }
 
-/** SD-1136: the Airbnb-style tabs of the selection panel. */
-function RangeTabs({ active, canRegister, onChange }: { active: "block" | "price" | "booking"; canRegister: boolean; onChange: (tab: "block" | "price" | "booking") => void }) {
-  const tabs = [...(canRegister ? [["booking", "Reserva"] as const] : []), ["block", "Bloquear"] as const, ["price", "Precio"] as const];
+type RangeTab = "block" | "price" | "booking";
+const tabId = (key: RangeTab) => `range-tab-${key}`;
+const panelId = "range-tabpanel";
+
+/** SD-1136: the Airbnb-style tabs of the selection panel (WAI-ARIA tabs: arrows move and select, one tab stop, a labelled panel). */
+function RangeTabs({ active, canRegister, onChange }: { active: RangeTab; canRegister: boolean; onChange: (tab: RangeTab) => void }) {
+  const tabs: [RangeTab, string][] = [...(canRegister ? [["booking", "Reserva"] as [RangeTab, string]] : []), ["block", "Bloquear"], ["price", "Precio"]];
+  function move(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const target = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : delta ? (index + delta + tabs.length) % tabs.length : -1;
+    if (target < 0) return;
+    event.preventDefault();
+    onChange(tabs[target][0]);
+    requestAnimationFrame(() => document.getElementById(tabId(tabs[target][0]))?.focus());
+  }
   return <div role="tablist" aria-label="Qué quieres hacer con estas fechas" className="mt-4 grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-muted p-1">
-    {tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={active === key} onClick={() => onChange(key)}
+    {tabs.map(([key, label], index) => <button key={key} id={tabId(key)} type="button" role="tab" aria-selected={active === key} aria-controls={panelId} tabIndex={active === key ? 0 : -1}
+      onClick={() => onChange(key)} onKeyDown={(event) => move(event, index)}
       className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${FOCUS} ${active === key ? "bg-background shadow-sm" : "text-muted-foreground"}`}>{label}</button>)}
   </div>;
 }
@@ -505,7 +521,8 @@ function StaySummary({ block }: { block: CalendarBlock }) {
   const whatsapp = whatsappChatUrl(phone);
   const airbnb = airbnbReservationUrl(block.stay?.refCode ?? null);
   const money = (cents: number) => (booking ? formatPrice(cents, booking.currency) : "");
-  const balance = booking ? Math.max(booking.totalCents - booking.paidCents, 0) : 0;
+  const paidKnown = booking !== null && booking.paidCents !== null;
+  const balance = booking && booking.paidCents !== null ? Math.max(booking.totalCents - booking.paidCents, 0) : 0;
   const LINK = `rounded-full border px-3 py-1.5 text-sm font-medium ${FOCUS}`;
   return <section aria-label="Resumen de la estadía" className="space-y-3">
     <div className="flex flex-wrap items-center gap-2">
@@ -527,8 +544,11 @@ function StaySummary({ block }: { block: CalendarBlock }) {
     </div>}
     {booking && <dl className="space-y-1 rounded-xl border p-3 text-sm">
       <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="font-medium">{money(booking.totalCents)}</dd></div>
-      <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Pagado</dt><dd className="font-medium">{money(booking.paidCents)}</dd></div>
-      <div className="flex justify-between gap-3 border-t pt-1 font-semibold"><dt>Saldo</dt><dd>{balance > 0 ? money(balance) : "Pagado completo"}</dd></div>
+      {paidKnown && booking.paidCents !== null && <>
+        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Pagado</dt><dd className="font-medium">{money(booking.paidCents)}</dd></div>
+        <div className="flex justify-between gap-3 border-t pt-1 font-semibold"><dt>Saldo</dt><dd>{balance > 0 ? money(balance) : "Pagado completo"}</dd></div>
+      </>}
+      {!paidKnown && <p className="text-xs text-muted-foreground">No se pudieron leer los pagos; revísalos en la reserva.</p>}
       {booking.quotedTotalCents !== null && booking.quotedTotalCents !== booking.totalCents && <p className="pt-1 text-xs text-muted-foreground">Tarifa del sistema: {money(booking.quotedTotalCents)}. Acordaste {money(booking.totalCents)}.</p>}
     </dl>}
     {booking && <Link href={`/app/bookings/${booking.id}`} className={`inline-block ${LINK}`}>Ver reserva completa y pagos</Link>}

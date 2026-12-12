@@ -26,7 +26,7 @@ export type CalendarBlock = DateRange & {
 };
 export type CalendarBooking = {
   id: string; status: "pending_payment" | "confirmed" | "cancelled" | "expired"; currency: "PEN" | "USD";
-  totalCents: number; quotedTotalCents: number | null; paidCents: number; email: string | null;
+  totalCents: number; quotedTotalCents: number | null; /** null when payments could not be read: never show a balance then. */ paidCents: number | null; email: string | null;
 };
 
 // SD-301 has no channel metadata yet. Never infer channels from notes, UUIDs or external UIDs.
