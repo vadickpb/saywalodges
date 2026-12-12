@@ -1,8 +1,7 @@
 import "server-only";
 import { requireActiveOrg } from "./organizations";
 import { createClient } from "@/lib/supabase/server";
-import { parseCalendarPeriod, type CalendarBlock, type CalendarChannel, type ManualBlockInput } from "@/lib/domain/calendar";
-import { monthBounds } from "@/lib/domain/dates";
+import { parseCalendarPeriod, visiblePeriod, type CalendarBlock, type CalendarChannel, type ManualBlockInput } from "@/lib/domain/calendar";
 import { EMPTY_STAY, type StayDetails } from "@/lib/domain/stay-details";
 import { readStayDetails, stayMapKey } from "@/lib/dal/stay-details";
 
@@ -22,7 +21,8 @@ export async function getCalendarContext() {
 }
 type Context = NonNullable<Awaited<ReturnType<typeof getCalendarContext>>>;
 
-export async function readCalendar(ctx: Context, month: string, unitId?: string) {
+/** Blocks intersecting `months` consecutive months from `month` (SD-1135: two, so a stay can be picked across a month boundary). */
+export async function readCalendar(ctx: Context, month: string, unitId?: string, months = 1) {
   const { supabase, orgId, propertyId } = ctx;
   const { data: units, error } = await supabase.from("units").select("id, name, active")
     .eq("org_id", orgId).eq("property_id", propertyId).order("created_at").order("id");
@@ -31,8 +31,7 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string)
     throw new Error(CALENDAR_ERROR);
   }
   if (unitId && !units.some((unit) => unit.id === unitId)) return { units, blocks: [], invalidUnit: true };
-  const bounds = monthBounds(month);
-  const period = bounds.endExclusive ? `[${bounds.start},${bounds.endExclusive})` : `[${bounds.start},9999-12-31]`;
+  const period = visiblePeriod(month, Math.min(Math.max(Math.trunc(months), 1), 3));
   const blocks: CalendarBlock[] = [];
   const feedOfBlock = new Map<string, string>();
   // PostgREST caps a response at 1000 rows. Read all pages; never silently show occupied days as free.

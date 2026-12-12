@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { clearPriceRangeAction, createManualBlockAction, deleteManualBlockAction, setPriceRangeAction } from "@/app/app/calendar/actions";
 import type { FormState } from "@/app/app/site/_lib/form-state";
-import { calendarMonth, blockStyle, type CalendarBlock } from "@/lib/domain/calendar";
+import { calendarMonth, blockStyle, monthLabel, rangeTotal, shortDateLabel, visibleMonths, type CalendarBlock } from "@/lib/domain/calendar";
 import { calendarKeyboardDate, selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
 import { rangeContains } from "@/lib/domain/availability";
 import { daysBetween, monthOf } from "@/lib/domain/dates";
@@ -18,8 +18,10 @@ import type { HouseInfo, Template } from "@/lib/domain/message-templates";
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const INVALID_END = "Elige una salida posterior, sin noches ocupadas y de hasta 366 noches.";
 
 export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "PEN", library = null, today = "", secrets = null }: {
+  /** First visible month. SD-1135: the calendar shows it and the next one, and `blocks`/`prices` cover both. */
   month: string; unit: { id: string; name: string; active: boolean }; blocks: CalendarBlock[];
   prices?: Record<string, number | null>; currency?: "PEN" | "USD";
   /** SD-1130: the message library, so a stay can show its messages ready to send. Null hides that section. */
@@ -29,6 +31,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
 }) {
   const router = useRouter();
   const [navigating, navigate] = useTransition();
+  // SD-1135: the selection survives month navigation, so a stay can start in one month and end in the next.
   const [selection, setSelection] = useState<CalendarSelection>(null);
   const [detail, setDetail] = useState<CalendarBlock | null>(null);
   const [rangeAction, setRangeAction] = useState<"block" | "price" | null>(null);
@@ -44,15 +47,19 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
   const suppressClick = useRef(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const helpId = useId();
-  const bounds = calendarMonth(month);
-  const tabDate = focused && bounds.dates.includes(focused) ? focused : bounds.start;
+  const months = visibleMonths(month).map((m) => ({ month: m, ...calendarMonth(m) }));
+  const first = months[0];
+  const visibleDates = months.flatMap((m) => m.dates);
+  const tabDate = focused && visibleDates.includes(focused) ? focused : first.start;
+  const todayMonth = today ? monthOf(today) : null;
 
   useEffect(() => {
-    if (requestedFocus.current?.startsWith(`${month}-`)) {
-      grid.current?.querySelector<HTMLButtonElement>(`[data-date="${requestedFocus.current}"]`)?.focus();
+    const target = requestedFocus.current;
+    if (target && months.some((m) => m.month === monthOf(target))) {
+      grid.current?.querySelector<HTMLButtonElement>(`[data-date="${target}"]`)?.focus();
       requestedFocus.current = null;
     }
-  }, [month]);
+  });
 
   useEffect(() => {
     if (open && rangeAction) dialogTitle.current?.focus();
@@ -60,24 +67,21 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
 
   function changeMonth(target: string | null) {
     if (!target || navigating) return;
-    setSelection(null);
-    setMessage("");
+    // The selection is kept on purpose (SD-1135); only an in-progress drag is dropped.
     setPreview(null);
     drag.current = null;
     navigate(() => router.push(`/app/calendar?${new URLSearchParams({ month: target, unit: unit.id })}`, { scroll: false }));
   }
 
+  function choose(next: CalendarSelection, rejected: boolean) {
+    setSelection(next);
+    setMessage(rejected ? INVALID_END : "");
+  }
+
   function activate(date: string, button: HTMLButtonElement) {
     returnFocus.current = button;
     const next = selectCalendarDate(selection, date, blocks);
-    if (next?.end && next !== selection) {
-      setSelection(next);
-      setDetail(null);
-      setRangeAction(null);
-      setMessage("");
-      setOpen(true);
-      return;
-    }
+    if (next?.end && next !== selection) return choose(next, false);
     const block = blocks.find((item) => rangeContains(item, date));
     if (block) {
       setDetail(block);
@@ -85,122 +89,145 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
       setRangeAction(null);
       setMessage("");
       setOpen(true);
-    } else {
-      setSelection(next);
-      setMessage(next === selection ? "Elige una salida posterior, sin noches ocupadas y de hasta 366 noches." : `Inicio: ${date}. Elige la fecha de salida.`);
-    }
+    } else choose(next, next === selection);
   }
 
-  function close() {
+  function openAction(action: "block" | "price") {
+    setDetail(null);
+    setRangeAction(action);
+    setOpen(true);
+  }
+
+  /** Closing the panel keeps the selected dates, so the owner can pick another action. */
+  function closeDialog() {
     setOpen(false);
-    setSelection(null);
     setDetail(null);
     setRangeAction(null);
     setPreview(null);
   }
 
+  function finish(text: string) {
+    closeDialog();
+    setSelection(null);
+    setMessage(text);
+  }
+
+  function cancelSelection() {
+    setSelection(null);
+    setPreview(null);
+    setMessage("Selección cancelada.");
+  }
+
   const highlighted = preview ?? selection;
+  const nights = selection?.end ? daysBetween(selection.start, selection.end) : 0;
+  const total = selection?.end ? rangeTotal(prices, selection.start, selection.end) : null;
   return <section aria-label={`Calendario de ${unit.name}`} className="min-w-0 space-y-4">
     <h3 className="font-semibold">{unit.name}{unit.active ? "" : " (inactiva)"}</h3>
     <nav aria-label="Navegación mensual" className="flex items-center justify-between gap-2">
-      <Button variant="outline" className="min-h-11 min-w-11" disabled={!bounds.previous || navigating} aria-label="Mes anterior" onClick={() => changeMonth(bounds.previous)}>←</Button>
-      <h2 className="font-semibold" aria-live="polite">{month}</h2>
-      <Button variant="outline" className="min-h-11 min-w-11" disabled={!bounds.next || navigating} aria-label="Mes siguiente" onClick={() => changeMonth(bounds.next)}>→</Button>
-    </nav>
-    <p id={helpId} className="text-sm text-muted-foreground">Toca inicio y salida; en escritorio también puedes arrastrar. Usa las flechas para moverte, Enter para elegir y Esc para cancelar. Toca una noche ocupada para ver detalle. La salida queda libre.</p>
-    <div className="overflow-x-auto pb-1">
-      <div ref={grid} role="group" aria-label={`Días de ${month}`} aria-describedby={helpId} aria-busy={navigating}
-        className="grid min-w-[308px] touch-pan-y grid-cols-7 select-none gap-y-1"
-        onTouchStart={(event) => { const point = event.touches[0]; touch.current = event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null; }}
-        onTouchMove={(event) => { if (event.touches.length !== 1) touch.current = null; }}
-        onTouchEnd={(event) => {
-          const origin = touch.current;
-          touch.current = null;
-          const point = event.changedTouches[0];
-          if (!origin || !point) return;
-          const dx = point.clientX - origin.x;
-          const dy = point.clientY - origin.y;
-          if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) changeMonth(dx < 0 ? bounds.next : bounds.previous);
-        }}
-        onTouchCancel={() => { touch.current = null; }}
-        onPointerLeave={() => { drag.current = null; setPreview(null); }}
-        onPointerCancel={() => { drag.current = null; setPreview(null); }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") { setSelection(null); setPreview(null); setMessage("Selección cancelada."); }
-        }}>
-        {WEEKDAYS.map((day) => <span key={day} className="py-2 text-center text-xs font-semibold" aria-hidden="true">{day}</span>)}
-        {Array.from({ length: bounds.offset }, (_, i) => <span key={`pad-${i}`} aria-hidden="true" />)}
-        {bounds.dates.map((date) => {
-          const block = blocks.find((item) => rangeContains(item, date));
-          const source = block ? blockStyle(block) : null;
-          const selected = !!highlighted && (date === highlighted.start || (highlighted.end !== null && date > highlighted.start && date <= highlighted.end));
-          const departure = highlighted?.end === date;
-          const guest = block ? firstName(block.stay?.name ?? null) : null; // SD-1129: who is staying, at a glance
-          return <button key={date} type="button" data-date={date} tabIndex={date === tabDate ? 0 : -1}
-            aria-pressed={selected}
-            aria-label={`${date}: ${source ? `${source.label}${guest ? `, ${guest}` : ""}. Ver detalle` : typeof prices[date] === "number" ? `Libre, ${formatPrice(prices[date], currency)} por noche` : "Libre"}${departure ? ". Salida libre del rango seleccionado" : ""}`}
-            className={`relative flex min-h-20 min-w-11 flex-col items-center justify-center rounded-lg border text-sm sm:min-h-28 ${FOCUS} ${source?.className ?? "bg-background"} ${selected ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
-            onFocus={() => setFocused(date)}
-            onKeyDown={(event) => {
-              const target = calendarKeyboardDate(date, event.key);
-              if (!target) return;
-              event.preventDefault();
-              setFocused(target);
-              if (monthOf(target) !== month) { requestedFocus.current = target; changeMonth(monthOf(target)); }
-              else grid.current?.querySelector<HTMLButtonElement>(`[data-date="${target}"]`)?.focus();
-            }}
-            onPointerDown={(event) => {
-              suppressClick.current = false;
-              if (event.pointerType === "mouse" && event.button === 0 && !block) drag.current = date;
-            }}
-            onPointerEnter={(event) => {
-              if (event.pointerType !== "mouse" || !drag.current || event.buttons !== 1) return;
-              setPreview(selectCalendarDate({ start: drag.current, end: null }, date, blocks));
-            }}
-            onPointerUp={(event) => {
-              const anchor = drag.current;
-              drag.current = null;
-              setPreview(null);
-              if (!anchor || anchor === date || event.pointerType !== "mouse") return;
-              suppressClick.current = true;
-              const next = selectCalendarDate({ start: anchor, end: null }, date, blocks);
-              if (next?.end) { setSelection(next); setDetail(null); setRangeAction(null); returnFocus.current = event.currentTarget; setMessage(""); setOpen(true); }
-              else { setSelection(next); setMessage("Elige una salida posterior, sin noches ocupadas y de hasta 366 noches."); }
-            }}
-            onClick={(event) => { if (suppressClick.current && event.detail > 0) { suppressClick.current = false; return; } suppressClick.current = false; activate(date, event.currentTarget); }}>
-            <time dateTime={date} className="font-semibold" aria-hidden="true">{Number(date.slice(-2))}</time>
-            <span className="text-xs" aria-hidden="true">{departure ? "Salida" : source?.short ?? "·"}</span>
-            <span data-slot="nightly-price" className={`h-3 w-full truncate px-0.5 text-[11px] ${guest ? "font-medium" : "text-muted-foreground"}`} aria-hidden="true">{guest ?? (typeof prices[date] === "number" && !block ? formatPrice(prices[date], currency) : "")}</span>
-          </button>;
-        })}
+      <Button variant="outline" className="min-h-11 min-w-11" disabled={!first.previous || navigating} aria-label="Mes anterior" onClick={() => changeMonth(first.previous)}>←</Button>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <h2 className="font-semibold capitalize" aria-live="polite">{months.map((m) => monthLabel(m.month)).join(" – ")}</h2>
+        {todayMonth && todayMonth !== month && <Button variant="ghost" className="min-h-11" disabled={navigating} onClick={() => changeMonth(todayMonth)}>Hoy</Button>}
       </div>
+      <Button variant="outline" className="min-h-11 min-w-11" disabled={!first.next || navigating} aria-label="Mes siguiente" onClick={() => changeMonth(first.next)}>→</Button>
+    </nav>
+    <p id={helpId} className="text-sm text-muted-foreground">Toca la llegada y luego la salida, aunque sea en otro mes; en escritorio también puedes arrastrar. Usa las flechas para moverte, Enter para elegir y Esc para cancelar. Toca una noche ocupada para ver detalle. La salida queda libre.</p>
+    <div ref={grid} aria-busy={navigating} className="grid touch-pan-y select-none gap-6 lg:grid-cols-2"
+      onTouchStart={(event) => { const point = event.touches[0]; touch.current = event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null; }}
+      onTouchMove={(event) => { if (event.touches.length !== 1) touch.current = null; }}
+      onTouchEnd={(event) => {
+        const origin = touch.current;
+        touch.current = null;
+        const point = event.changedTouches[0];
+        if (!origin || !point) return;
+        const dx = point.clientX - origin.x;
+        const dy = point.clientY - origin.y;
+        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) changeMonth(dx < 0 ? first.next : first.previous);
+      }}
+      onTouchCancel={() => { touch.current = null; }}
+      onPointerLeave={() => { drag.current = null; setPreview(null); }}
+      onPointerCancel={() => { drag.current = null; setPreview(null); }}
+      onKeyDown={(event) => { if (event.key === "Escape") cancelSelection(); }}>
+      {months.map((m) => <div key={m.month} className="min-w-0 overflow-x-auto pb-1">
+        <h4 className="mb-2 text-center text-sm font-semibold capitalize">{monthLabel(m.month)}</h4>
+        <div role="group" aria-label={`Días de ${monthLabel(m.month)}`} aria-describedby={helpId} className="grid min-w-[308px] grid-cols-7 gap-y-1">
+          {WEEKDAYS.map((day) => <span key={day} className="py-2 text-center text-xs font-semibold" aria-hidden="true">{day}</span>)}
+          {Array.from({ length: m.offset }, (_, i) => <span key={`pad-${i}`} aria-hidden="true" />)}
+          {m.dates.map((date) => {
+            const block = blocks.find((item) => rangeContains(item, date));
+            const source = block ? blockStyle(block) : null;
+            const selected = !!highlighted && (date === highlighted.start || (highlighted.end !== null && date > highlighted.start && date <= highlighted.end));
+            const departure = highlighted?.end === date;
+            const guest = block ? firstName(block.stay?.name ?? null) : null; // SD-1129: who is staying, at a glance
+            return <button key={date} type="button" data-date={date} tabIndex={date === tabDate ? 0 : -1}
+              aria-pressed={selected}
+              aria-label={`${date}: ${source ? `${source.label}${guest ? `, ${guest}` : ""}. Ver detalle` : typeof prices[date] === "number" ? `Libre, ${formatPrice(prices[date], currency)} por noche` : "Libre"}${departure ? ". Salida libre del rango seleccionado" : ""}`}
+              className={`relative flex min-h-20 min-w-11 flex-col items-center justify-center rounded-lg border text-sm sm:min-h-24 ${FOCUS} ${source?.className ?? "bg-background"} ${selected ? "z-10 ring-2 ring-foreground ring-inset" : ""} ${date === today ? "font-bold underline decoration-2 underline-offset-4" : ""}`}
+              onFocus={() => setFocused(date)}
+              onKeyDown={(event) => {
+                const target = calendarKeyboardDate(date, event.key);
+                if (!target) return;
+                event.preventDefault();
+                setFocused(target);
+                const targetMonth = monthOf(target);
+                if (months.some((v) => v.month === targetMonth)) grid.current?.querySelector<HTMLButtonElement>(`[data-date="${target}"]`)?.focus();
+                else { requestedFocus.current = target; changeMonth(target > date ? first.next : targetMonth); }
+              }}
+              onPointerDown={(event) => {
+                suppressClick.current = false;
+                if (event.pointerType === "mouse" && event.button === 0 && !block) drag.current = date;
+              }}
+              onPointerEnter={(event) => {
+                if (event.pointerType !== "mouse" || !drag.current || event.buttons !== 1) return;
+                setPreview(selectCalendarDate({ start: drag.current, end: null }, date, blocks));
+              }}
+              onPointerUp={(event) => {
+                const anchor = drag.current;
+                drag.current = null;
+                setPreview(null);
+                if (!anchor || anchor === date || event.pointerType !== "mouse") return;
+                suppressClick.current = true;
+                returnFocus.current = event.currentTarget;
+                const next = selectCalendarDate({ start: anchor, end: null }, date, blocks);
+                choose(next, !next?.end);
+              }}
+              onClick={(event) => { if (suppressClick.current && event.detail > 0) { suppressClick.current = false; return; } suppressClick.current = false; activate(date, event.currentTarget); }}>
+              <time dateTime={date} className="font-semibold" aria-hidden="true">{Number(date.slice(-2))}</time>
+              <span className="text-xs" aria-hidden="true">{departure ? "Salida" : source?.short ?? "·"}</span>
+              <span data-slot="nightly-price" className={`h-3 w-full truncate px-0.5 text-[11px] ${guest ? "font-medium" : "text-muted-foreground"}`} aria-hidden="true">{guest ?? (typeof prices[date] === "number" && !block ? formatPrice(prices[date], currency) : "")}</span>
+            </button>;
+          })}
+        </div>
+      </div>)}
     </div>
-    <p role="status" className="text-sm">{message || (selection && !selection.end ? `Inicio: ${selection.start}. Elige la fecha de salida.` : "Selecciona las fechas para bloquear noches.")}</p>
-    {selection && !open && <Button variant="outline" className="min-h-11" onClick={() => { setSelection(null); setMessage("Selección cancelada."); }}>Cancelar selección</Button>}
-    <Dialog.Root open={open} onOpenChange={(value) => { if (!value) close(); }}>
+    {selection ? <div aria-label="Fechas seleccionadas" className="sticky bottom-16 z-30 flex flex-col gap-3 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between md:bottom-4">
+      <div role="status" className="min-w-0 text-sm">
+        {selection.end ? <>
+          <p className="font-semibold">{shortDateLabel(selection.start)} → {shortDateLabel(selection.end)} · {nights} {nights === 1 ? "noche" : "noches"}</p>
+          <p className="text-muted-foreground">{total !== null ? `${formatPrice(total, currency)} según tus tarifas · ` : ""}salida libre</p>
+        </> : <p><span className="font-semibold">Llegada: {shortDateLabel(selection.start)}.</span> Ahora toca la salida{message ? `. ${message}` : ", puedes pasar al mes siguiente."}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {selection.end && <>
+          <Button className="min-h-11" onClick={() => openAction("block")}>Bloquear fechas</Button>
+          <Button variant="outline" className="min-h-11" onClick={() => openAction("price")}>Cambiar precio</Button>
+        </>}
+        <Button variant="ghost" className="min-h-11" onClick={cancelSelection}>Cancelar</Button>
+      </div>
+    </div> : <p role="status" className="text-sm">{message || "Selecciona las fechas para bloquear noches o cambiar el precio."}</p>}
+    <Dialog.Root open={open} onOpenChange={(value) => { if (!value) closeDialog(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus.current?.focus(); }}
           className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:max-h-dvh sm:w-96 sm:rounded-none sm:p-6">
-          <Dialog.Title ref={dialogTitle} tabIndex={-1} className="text-lg font-semibold outline-none">{detail ? "Ver detalle" : rangeAction === "block" ? "Bloquear fechas" : rangeAction === "price" ? "Cambiar precio" : "Acciones para las fechas"}</Dialog.Title>
-          <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name} · {detail ? blockStyle(detail).label : rangeAction === "price" ? "Precio por rango" : rangeAction === "block" ? "Bloqueo manual" : "Rango seleccionado"}</Dialog.Description>
-          {detail ? <BlockDetail block={detail} unitName={unit.name} library={library} today={today} secrets={secrets} onDeleted={() => { setMessage("Bloqueo eliminado."); close(); }} /> : selection?.end ? rangeAction === "block" ? <RangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} onBack={() => setRangeAction(null)} onSaved={() => { setMessage("Bloqueo creado."); close(); }} /> : rangeAction === "price" ? <PriceRangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} onBack={() => setRangeAction(null)} onSaved={(cleared) => { setMessage(cleared ? "Se restauró la tarifa normal para el rango." : "Precio actualizado."); close(); }} /> : <RangeActions start={selection.start} end={selection.end} onChoose={setRangeAction} /> : null}
+          <Dialog.Title ref={dialogTitle} tabIndex={-1} className="text-lg font-semibold outline-none">{detail ? "Ver detalle" : rangeAction === "price" ? "Cambiar precio" : "Bloquear fechas"}</Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name} · {detail ? blockStyle(detail).label : rangeAction === "price" ? "Precio por rango" : "Bloqueo manual"}</Dialog.Description>
+          {detail ? <BlockDetail block={detail} unitName={unit.name} library={library} today={today} secrets={secrets} onDeleted={() => finish("Bloqueo eliminado.")} /> : selection?.end ? rangeAction === "price" ? <PriceRangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} onBack={closeDialog} onSaved={(cleared) => finish(cleared ? "Se restauró la tarifa normal para el rango." : "Precio actualizado.")} /> : rangeAction === "block" ? <RangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} onBack={closeDialog} onSaved={() => finish("Bloqueo creado.")} /> : null : null}
           <Dialog.Close asChild><Button type="button" variant="outline" className="mt-4 min-h-11 w-full">Cerrar</Button></Dialog.Close>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   </section>;
-}
-
-function RangeActions({ start, end, onChoose }: { start: string; end: string; onChoose: (action: "block" | "price") => void }) {
-  return <div className="mt-5 space-y-4">
-    <p>{start} → {end}</p>
-    <p className="font-semibold">{daysBetween(start, end)} noches · salida libre</p>
-    <div className="grid gap-3">
-      <Button type="button" className="min-h-11 w-full" onClick={() => onChoose("block")}>Bloquear fechas</Button>
-      <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => onChoose("price")}>Cambiar precio</Button>
-    </div>
-  </div>;
 }
 
 function RangeForm({ unitId, start, end, onBack, onSaved }: { unitId: string; start: string; end: string; onBack: () => void; onSaved: () => void }) {
@@ -225,7 +252,7 @@ function RangeForm({ unitId, start, end, onBack, onSaved }: { unitId: string; st
     <textarea id={noteId} name="note" defaultValue={state.values?.note} maxLength={500} rows={3} className={`w-full rounded-md border p-3 ${FOCUS}`} />
     {(state.formError || state.errors) && <div role="alert" className="text-sm text-destructive">{state.formError}{Object.values(state.errors ?? {}).flat().map((error, index) => <p key={index}>{error}</p>)}</div>}
     <Button type="submit" disabled={pending} className="min-h-11 w-full">{pending ? "Guardando…" : "Bloquear fechas"}</Button>
-    <Button type="button" variant="ghost" disabled={pending} className="min-h-11 w-full" onClick={onBack}>Volver a las acciones</Button>
+    <Button type="button" variant="ghost" disabled={pending} className="min-h-11 w-full" onClick={onBack}>Volver al calendario</Button>
   </form>;
 }
 
@@ -284,7 +311,7 @@ function PriceRangeForm({ unitId, start, end, currency, onBack, onSaved }: {
       {(clearState.formError || clearState.errors) && <div role="alert" className="text-sm text-destructive">{clearState.formError}{Object.values(clearState.errors ?? {}).flat().map((error, index) => <p key={index}>{error}</p>)}</div>}
     </form>
     <ConfirmDialog open={confirmClear} onOpenChange={setConfirmClear} title="¿Quitar el cambio de precio?" description={`${start} → ${end}. Estas fechas volverán a usar su tarifa normal o de temporada.`} confirmLabel="Quitar cambio" cancelLabel="Cancelar" destructive onConfirm={() => clearForm.current?.requestSubmit()} />
-    <Button type="button" variant="ghost" disabled={pending || clearing} className="min-h-11 w-full" onClick={onBack}>Volver a las acciones</Button>
+    <Button type="button" variant="ghost" disabled={pending || clearing} className="min-h-11 w-full" onClick={onBack}>Volver al calendario</Button>
   </div>;
 }
 

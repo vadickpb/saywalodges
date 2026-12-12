@@ -61,3 +61,48 @@ export function calendarMonth(month: IsoMonth) {
     next: bounds.endExclusive ? monthOf(bounds.endExclusive) : null,
   };
 }
+
+// SD-1135: the owner calendar shows consecutive months so a stay can cross a month boundary (31 dic → 2 ene).
+export const VISIBLE_MONTHS = 2;
+
+/** `count` consecutive months starting at `month`; stops at the end of the supported calendar. */
+export function visibleMonths(month: IsoMonth, count: number = VISIBLE_MONTHS): IsoMonth[] {
+  const months: IsoMonth[] = [month];
+  while (months.length < count) {
+    const next = calendarMonth(months[months.length - 1]).next;
+    if (!next) break;
+    months.push(next);
+  }
+  return months;
+}
+
+/** The `[start, end)` period covered by `count` months from `month`, as a Postgres daterange literal. */
+export function visiblePeriod(month: IsoMonth, count: number = VISIBLE_MONTHS): string {
+  const months = visibleMonths(month, count);
+  const last = monthBounds(months[months.length - 1]);
+  const start = monthBounds(month).start;
+  return last.endExclusive ? `[${start},${last.endExclusive})` : `[${start},9999-12-31]`;
+}
+
+const MONTH_NAMES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** "2026-12" → "diciembre 2026". Fixed table: never depends on the host locale. */
+export function monthLabel(month: IsoMonth): string {
+  return `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${Number(month.slice(0, 4))}`;
+}
+
+/** "2026-12-31" → "31 dic". */
+export function shortDateLabel(date: string): string {
+  return `${Number(date.slice(8, 10))} ${MONTH_NAMES[Number(date.slice(5, 7)) - 1].slice(0, 3)}`;
+}
+
+/** Display-only sum of the nightly prices of `[start, end)`; null when any night has no known price. */
+export function rangeTotal(prices: Readonly<Record<string, number | null>>, start: string, end: string): number | null {
+  let total = 0;
+  for (let date = start; date < end; date = addDays(date, 1)) {
+    const price = prices[date];
+    if (typeof price !== "number") return null;
+    total += price;
+  }
+  return total;
+}
