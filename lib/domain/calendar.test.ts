@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal } from "./calendar";
+import { calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
 const input = { unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", start: "2027-12-31", end: "2028-01-02", note: "  Mantenimiento  " };
 describe("manual calendar input", () => {
   it("accepts year crossings and trims optional notes", () => {
@@ -66,5 +66,51 @@ describe("visible months (SD-1135)", () => {
     expect(rangeTotal(prices, "2026-12-31", "2027-01-02")).toBe(65000);
     expect(rangeTotal(prices, "2026-12-31", "2027-01-03")).toBeNull();
     expect(rangeTotal({}, "2026-12-31", "2027-01-01")).toBeNull();
+  });
+});
+
+describe("Airbnb-style weeks and bars (SD-1136)", () => {
+  const stay = (start: string, end: string, id = "b"): CalendarBlock => ({ id, unitId: "u", start, end, source: "booking", note: null, derived: false });
+  it("lays a month out in Monday-first weeks padded with nulls", () => {
+    const weeks = monthWeeks("2026-12"); // 1 Dec 2026 is a Tuesday
+    expect(weeks.every((w) => w.length === 7)).toBe(true);
+    expect(weeks[0]).toEqual([null, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
+    expect(weeks.at(-1)?.[3]).toBe("2026-12-31");
+    expect(weeks.flat().filter(Boolean)).toHaveLength(31);
+  });
+  it("draws a stay from the middle of arrival to the middle of departure", () => {
+    const week = monthWeeks("2026-12")[1]; // Mon 7 .. Sun 13
+    expect(weekBars([stay("2026-12-08", "2026-12-10")], week)).toEqual([expect.objectContaining({ left: 1.5, right: 3.5, opensHere: true, closesHere: true })]);
+  });
+  it("splits a stay that crosses a week and keeps the loose end open", () => {
+    const weeks = monthWeeks("2026-12");
+    const block = stay("2026-12-12", "2026-12-16");
+    expect(weekBars([block], weeks[1])).toEqual([expect.objectContaining({ left: 5.5, right: 7, opensHere: true, closesHere: false })]);
+    expect(weekBars([block], weeks[2])).toEqual([expect.objectContaining({ left: 0, right: 2.5, opensHere: false, closesHere: true })]);
+  });
+  it("shows the departure half-day when the departure falls on the first column", () => {
+    const weeks = monthWeeks("2026-12");
+    expect(weekBars([stay("2026-12-11", "2026-12-14")], weeks[2])).toEqual([expect.objectContaining({ left: 0, right: 0.5, closesHere: true })]);
+    expect(weekBars([stay("2026-12-01", "2026-12-07")], weeks[1])).toEqual([expect.objectContaining({ left: 0, right: 0.5 })]);
+  });
+  it("clips to the days of the month and ignores stays outside the week", () => {
+    const weeks = monthWeeks("2026-12");
+    const last = weeks.at(-1) ?? [];
+    expect(weekBars([stay("2026-12-30", "2027-01-03")], last)).toEqual([expect.objectContaining({ left: 2.5, right: 4, opensHere: true, closesHere: false })]);
+    expect(weekBars([stay("2027-01-10", "2027-01-12")], last)).toEqual([]);
+    expect(weekBars([stay("2026-11-01", "2026-11-05")], weeks[1])).toEqual([]);
+    expect(weekBars([], weeks[1])).toEqual([]);
+  });
+  it("continues a stay that began in the previous month", () => {
+    const first = monthWeeks("2027-01")[0]; // Fri 1 Jan 2027 is column 4
+    expect(weekBars([stay("2026-12-30", "2027-01-03")], first)).toEqual([expect.objectContaining({ left: 4, right: 6.5, opensHere: false, closesHere: true })]);
+  });
+});
+
+describe("compact nightly price (SD-1136)", () => {
+  it("shows whole units with the currency symbol", () => {
+    expect(compactPrice(22000, "USD")).toBe("$220");
+    expect(compactPrice(18050, "PEN")).toBe("S/181");
+    expect(compactPrice(123456700, "PEN")).toBe("S/1,234,567");
   });
 });

@@ -2157,10 +2157,15 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
   conserva las fechas. Sin cambios de BD: el exclusion constraint sigue siendo la única autoridad de disponibilidad.
 - **Hecho**: Vitest (meses visibles, etiquetas, total, DAL de dos meses) y Playwright `e2e/calendar.spec.ts` (31 dic → 2 ene cambiando de mes).
 
-### [ ] SD-1136 · feat(calendar): calendar redesign
+### [x] SD-1136 · feat(calendar): Airbnb-style calendar and stay panel
 `M` · Depende: SD-1135 · Review: `R`
 - **Alcance**: cada estadía como barra continua con el nombre del huésped y el color del canal; rango elegido como banda continua; fines de
   semana diferenciados; precio por noche más legible; leyenda compacta.
+- **Hecho**: cada semana es una fila y cada estadía una sola barra (de la mitad del día de llegada a la mitad del de salida) con el nombre del huésped y el
+  color del canal; el día de hoy en círculo, días pasados atenuados, rango elegido sombreado y precio compacto (`$220`). Al tocar una estadía, ficha con
+  estado, fechas, huéspedes, contacto (WhatsApp, llamar, correo, Airbnb), total, pagado y saldo, tarifa del sistema frente a la acordada y enlace a la
+  reserva. Al elegir fechas, un solo panel con pestañas **Reserva | Bloquear | Precio**. Sin cambios de BD. Vitest (semanas, barras, precio compacto,
+  enlace de WhatsApp) y Playwright (`e2e/calendar.spec.ts`: barra con nombre y ficha con saldo).
 
 ### [x] SD-1137 · feat(calendar): register a booking from the calendar
 `M` · Depende: SD-1135 · Review: `R` + seguridad (BD, dinero)

@@ -2,6 +2,7 @@
 
 import { formatPrice } from "@/lib/domain/rates-management";
 import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { clearPriceRangeAction, createCalendarBookingAction, createManualBlockAction, deleteManualBlockAction, setPriceRangeAction, type CalendarBookingState } from "@/app/app/calendar/actions";
@@ -9,14 +10,14 @@ import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
 import { MAX_CALENDAR_BOOKING_NIGHTS } from "@/lib/domain/calendar-booking";
 import { METHOD_LABEL } from "@/lib/domain/bookings";
 import type { FormState } from "@/app/app/site/_lib/form-state";
-import { calendarMonth, blockStyle, monthLabel, rangeTotal, shortDateLabel, visibleMonths, type CalendarBlock } from "@/lib/domain/calendar";
+import { BOOKING_STATUS_LABEL, calendarMonth, compactPrice, blockStyle, monthLabel, monthWeeks, rangeTotal, shortDateLabel, visibleMonths, weekBars, type CalendarBlock } from "@/lib/domain/calendar";
 import { calendarKeyboardDate, selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
 import { rangeContains } from "@/lib/domain/availability";
 import { daysBetween, monthOf } from "@/lib/domain/dates";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { StayDetailsCard } from "@/components/dashboard/stay-details-card";
-import { firstName } from "@/lib/domain/stay-details";
+import { airbnbReservationUrl, firstName, whatsappChatUrl } from "@/lib/domain/stay-details";
 import type { HouseInfo, Template } from "@/lib/domain/message-templates";
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
@@ -39,7 +40,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
   // SD-1135: the selection survives month navigation, so a stay can start in one month and end in the next.
   const [selection, setSelection] = useState<CalendarSelection>(null);
   const [detail, setDetail] = useState<CalendarBlock | null>(null);
-  const [rangeAction, setRangeAction] = useState<"block" | "price" | "booking" | null>(null);
+  const [rangeAction, setRangeAction] = useState<RangeTab | null>(null);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [focused, setFocused] = useState<string | null>(null);
@@ -52,7 +53,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
   const suppressClick = useRef(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const helpId = useId();
-  const months = visibleMonths(month).map((m) => ({ month: m, ...calendarMonth(m) }));
+  const months = visibleMonths(month).map((m) => ({ month: m, ...calendarMonth(m), weeks: monthWeeks(m) }));
   const first = months[0];
   const visibleDates = months.flatMap((m) => m.dates);
   const tabDate = focused && visibleDates.includes(focused) ? focused : first.start;
@@ -66,9 +67,10 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
     }
   });
 
+  // Focus the title when the panel opens, not on every tab change (that would pull the keyboard out of the tab list).
   useEffect(() => {
-    if (open && rangeAction) dialogTitle.current?.focus();
-  }, [open, rangeAction]);
+    if (open) dialogTitle.current?.focus();
+  }, [open]);
 
   /** Returns whether a navigation actually started. */
   function changeMonth(target: string | null): boolean {
@@ -99,7 +101,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
     } else choose(next, next === selection);
   }
 
-  function openAction(action: "block" | "price" | "booking") {
+  function openAction(action: RangeTab) {
     setDetail(null);
     setRangeAction(action);
     setOpen(true);
@@ -164,10 +166,11 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
       onKeyDown={(event) => { if (event.key === "Escape") cancelSelection(); }}>
       {months.map((m) => <div key={m.month} className="min-w-0 overflow-x-auto pb-1">
         <h4 className="mb-2 text-center text-sm font-semibold capitalize">{monthLabel(m.month)}</h4>
-        <div role="group" aria-label={`Días de ${monthLabel(m.month)}`} aria-describedby={helpId} className="grid min-w-[308px] grid-cols-7 gap-y-1">
-          {WEEKDAYS.map((day) => <span key={day} className="py-2 text-center text-xs font-semibold" aria-hidden="true">{day}</span>)}
-          {Array.from({ length: m.offset }, (_, i) => <span key={`pad-${i}`} aria-hidden="true" />)}
-          {m.dates.map((date) => {
+        <div role="group" aria-label={`Días de ${monthLabel(m.month)}`} aria-describedby={helpId} className="min-w-[308px] overflow-hidden rounded-2xl border">
+          <div className="grid grid-cols-7 border-b bg-muted/40" aria-hidden="true">{WEEKDAYS.map((day) => <span key={day} className="py-2 text-center text-xs font-medium text-muted-foreground">{day}</span>)}</div>
+          {m.weeks.map((week, weekIndex) => <div key={weekIndex} className="relative grid grid-cols-7">
+          {week.map((date, col) => {
+            if (!date) return <span key={`pad-${weekIndex}-${col}`} aria-hidden="true" className={`min-h-24 bg-muted/30 sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"}`} />;
             const block = blocks.find((item) => rangeContains(item, date));
             const source = block ? blockStyle(block) : null;
             const selected = !!highlighted && (date === highlighted.start || (highlighted.end !== null && date > highlighted.start && date <= highlighted.end));
@@ -176,7 +179,7 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
             return <button key={date} type="button" data-date={date} tabIndex={date === tabDate ? 0 : -1}
               aria-pressed={selected}
               aria-label={`${date}: ${source ? `${source.label}${guest ? `, ${guest}` : ""}. Ver detalle` : typeof prices[date] === "number" ? `Libre, ${formatPrice(prices[date], currency)} por noche` : "Libre"}${departure ? ". Salida libre del rango seleccionado" : ""}`}
-              className={`relative flex min-h-20 min-w-11 flex-col items-center justify-center rounded-lg border text-sm sm:min-h-24 ${FOCUS} ${source?.className ?? "bg-background"} ${selected ? "z-10 ring-2 ring-foreground ring-inset" : ""} ${date === today ? "font-bold underline decoration-2 underline-offset-4" : ""}`}
+              className={`relative flex min-h-24 min-w-11 flex-col items-stretch p-1.5 text-left text-sm sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"} ${FOCUS} ${selected ? "bg-foreground/10" : "bg-background hover:bg-muted/40"} ${selected && (date === highlighted?.start || departure) ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
               onFocus={() => setFocused(date)}
               onKeyDown={(event) => {
                 const target = calendarKeyboardDate(date, event.key);
@@ -206,11 +209,18 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
                 choose(next, !next?.end);
               }}
               onClick={(event) => { if (suppressClick.current && event.detail > 0) { suppressClick.current = false; return; } suppressClick.current = false; activate(date, event.currentTarget); }}>
-              <time dateTime={date} className="font-semibold" aria-hidden="true">{Number(date.slice(-2))}</time>
-              <span className="text-xs" aria-hidden="true">{departure ? "Salida" : source?.short ?? "·"}</span>
-              <span data-slot="nightly-price" className={`h-3 w-full truncate px-0.5 text-[11px] ${guest ? "font-medium" : "text-muted-foreground"}`} aria-hidden="true">{guest ?? (typeof prices[date] === "number" && !block ? formatPrice(prices[date], currency) : "")}</span>
+              <time dateTime={date} aria-hidden="true" className={`inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold ${date === today ? "bg-foreground text-background" : today && date < today ? "text-muted-foreground opacity-50" : ""}`}>{Number(date.slice(-2))}</time>
+              <span data-slot="nightly-price" className="mt-auto h-4 w-full truncate text-center text-[11px] text-muted-foreground" aria-hidden="true">{!block && typeof prices[date] === "number" ? compactPrice(prices[date], currency) : ""}</span>
             </button>;
           })}
+          {weekBars(blocks, week).map((bar) => {
+            const style = blockStyle(bar.block);
+            const label = firstName(bar.block.stay?.name ?? null) ?? (bar.block.source === "manual" ? "Bloqueado" : style.label);
+            return <span key={`${bar.block.id}-${weekIndex}`} aria-hidden="true" title={`${label} · ${bar.block.start} → ${bar.block.end}`}
+              style={{ left: `${(bar.left / 7) * 100}%`, width: `${((bar.right - bar.left) / 7) * 100}%` }}
+              className={`pointer-events-none absolute bottom-6 z-20 flex h-7 items-center truncate px-2.5 text-xs font-semibold shadow-sm ${style.bar} ${bar.opensHere ? "rounded-l-full" : ""} ${bar.closesHere ? "rounded-r-full" : ""}`}><span className="truncate">{label}</span></span>;
+          })}
+          </div>)}
         </div>
       </div>)}
     </div>
@@ -239,9 +249,16 @@ export function AirbnbCalendar({ month, unit, blocks, prices = {}, currency = "P
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus.current?.focus(); }}
           className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:max-h-dvh sm:w-96 sm:rounded-none sm:p-6">
-          <Dialog.Title ref={dialogTitle} tabIndex={-1} className="text-lg font-semibold outline-none">{detail ? "Ver detalle" : rangeAction === "booking" ? "Registrar reserva" : rangeAction === "price" ? "Cambiar precio" : "Bloquear fechas"}</Dialog.Title>
-          <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name} · {detail ? blockStyle(detail).label : rangeAction === "booking" ? "Reserva directa" : rangeAction === "price" ? "Precio por rango" : "Bloqueo manual"}</Dialog.Description>
-          {detail ? <BlockDetail block={detail} unitName={unit.name} library={library} today={today} secrets={secrets} onDeleted={() => finish("Bloqueo eliminado.")} /> : selection?.end ? rangeAction === "booking" && canRegister ? <BookingForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} suggested={total} onBack={closeDialog} onSaved={(text) => finish(text)} /> : rangeAction === "price" ? <PriceRangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} onBack={closeDialog} onSaved={(cleared) => finish(cleared ? "Se restauró la tarifa normal para el rango." : "Precio actualizado.")} /> : rangeAction === "block" ? <RangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} onBack={closeDialog} onSaved={() => finish("Bloqueo creado.")} /> : null : null}
+          <Dialog.Title ref={dialogTitle} tabIndex={-1} className="text-lg font-semibold outline-none">{detail ? "Detalle de la estadía" : selection?.end ? `${shortDateLabel(selection.start)} → ${shortDateLabel(selection.end)}` : "Fechas"}</Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name}{!detail && selection?.end ? ` · ${nights} ${nights === 1 ? "noche" : "noches"} · salida libre` : ""}</Dialog.Description>
+          {detail ? <BlockDetail block={detail} unitName={unit.name} library={library} today={today} secrets={secrets} onDeleted={() => finish("Bloqueo eliminado.")} /> : selection?.end ? <>
+            <RangeTabs active={rangeAction ?? (canRegister ? "booking" : "block")} canRegister={canRegister && nights <= MAX_CALENDAR_BOOKING_NIGHTS} onChange={setRangeAction} />
+            <div role="tabpanel" id={panelId} aria-labelledby={tabId(rangeAction ?? (canRegister ? "booking" : "block"))}>
+            {(rangeAction ?? (canRegister ? "booking" : "block")) === "booking" && canRegister ? <BookingForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} suggested={total} onBack={closeDialog} onSaved={(text) => finish(text)} />
+              : rangeAction === "price" ? <PriceRangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} currency={currency} onBack={closeDialog} onSaved={(cleared) => finish(cleared ? "Se restauró la tarifa normal para el rango." : "Precio actualizado.")} />
+              : <RangeForm key={`${selection.start}-${selection.end}`} unitId={unit.id} start={selection.start} end={selection.end} onBack={closeDialog} onSaved={() => finish("Bloqueo creado.")} />}
+            </div>
+          </> : null}
           <Dialog.Close asChild><Button type="button" variant="outline" className="mt-4 min-h-11 w-full">Cerrar</Button></Dialog.Close>
         </Dialog.Content>
       </Dialog.Portal>
@@ -265,8 +282,6 @@ function RangeForm({ unitId, start, end, onBack, onSaved }: { unitId: string; st
     <input type="hidden" name="unitId" value={unitId} />
     <input type="hidden" name="start" value={start} />
     <input type="hidden" name="end" value={end} />
-    <p>{start} → {end}</p>
-    <p className="font-semibold">{daysBetween(start, end)} noches · salida libre</p>
     <label htmlFor={noteId} className="block text-sm font-medium">Nota (opcional)</label>
     <textarea id={noteId} name="note" defaultValue={state.values?.note} maxLength={500} rows={3} className={`w-full rounded-md border p-3 ${FOCUS}`} />
     {(state.formError || state.errors) && <div role="alert" className="text-sm text-destructive">{state.formError}{Object.values(state.errors ?? {}).flat().map((error, index) => <p key={index}>{error}</p>)}</div>}
@@ -306,7 +321,6 @@ function PriceRangeForm({ unitId, start, end, currency, onBack, onSaved }: {
     <input type="hidden" name="end" value={end} />
   </>;
   return <div className="mt-5 space-y-5">
-    <div><p>{start} → {end}</p><p className="font-semibold">{daysBetween(start, end)} noches · salida libre</p></div>
     <form action={action} className="space-y-4">
       {hiddenFields}
       <div className="space-y-2">
@@ -342,9 +356,8 @@ function BlockDetail({ block, unitName, library, today, secrets, onDeleted }: {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   return <div className="mt-5 space-y-4">
-    <p>{block.start} → {block.end}</p>
-    <p className="font-semibold">{daysBetween(block.start, block.end)} noches · salida libre</p>
-    <p className="whitespace-pre-wrap break-words text-sm">{block.note || "Sin nota."}</p>
+    <StaySummary block={block} />
+    {block.source === "manual" && <p className="whitespace-pre-wrap break-words text-sm">{block.note || "Sin nota."}</p>}
     {block.stayKey && block.stay && <StayDetailsCard key={block.id} stayKey={block.stayKey} initial={block.stay} messages={library && today ? { templates: library.templates, house: { ...library.house, ...(secrets?.byBlock[block.id] ?? {}) }, unit: unitName, checkIn: block.start, checkOut: block.end, today, secretsConfigured: secrets?.configured } : null} />}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {block.derived ? <p className="text-sm text-muted-foreground">Se libera sola al cancelar la reserva que la originó.</p> : block.source === "manual" ? <>
@@ -397,7 +410,6 @@ function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved 
     <input type="hidden" name="lang" value="es" />
     <input type="hidden" name="bookingId" value={bookingId} />
     <input type="hidden" name="paymentId" value={paymentId} />
-    <div><p>{shortDateLabel(start)} → {shortDateLabel(end)}</p><p className="font-semibold">{daysBetween(start, end)} noches · salida libre</p></div>
     <fieldset disabled={pending} className="space-y-4">
       <div className="space-y-2">
         <label htmlFor={`${id}-guests`} className="block text-sm font-medium">Huéspedes</label>
@@ -473,4 +485,72 @@ function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved 
     <Button type="submit" disabled={pending} className="min-h-11 w-full">{pending ? "Guardando…" : "Registrar reserva"}</Button>
     <Button type="button" variant="ghost" disabled={pending} className="min-h-11 w-full" onClick={onBack}>Volver al calendario</Button>
   </form>;
+}
+
+type RangeTab = "block" | "price" | "booking";
+const tabId = (key: RangeTab) => `range-tab-${key}`;
+const panelId = "range-tabpanel";
+
+/** SD-1136: the Airbnb-style tabs of the selection panel (WAI-ARIA tabs: arrows move and select, one tab stop, a labelled panel). */
+function RangeTabs({ active, canRegister, onChange }: { active: RangeTab; canRegister: boolean; onChange: (tab: RangeTab) => void }) {
+  const tabs: [RangeTab, string][] = [...(canRegister ? [["booking", "Reserva"] as [RangeTab, string]] : []), ["block", "Bloquear"], ["price", "Precio"]];
+  function move(event: React.KeyboardEvent<HTMLButtonElement>, index: number) {
+    const delta = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const target = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : delta ? (index + delta + tabs.length) % tabs.length : -1;
+    if (target < 0) return;
+    event.preventDefault();
+    onChange(tabs[target][0]);
+    requestAnimationFrame(() => document.getElementById(tabId(tabs[target][0]))?.focus());
+  }
+  return <div role="tablist" aria-label="Qué quieres hacer con estas fechas" className="mt-4 grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-muted p-1">
+    {tabs.map(([key, label], index) => <button key={key} id={tabId(key)} type="button" role="tab" aria-selected={active === key} aria-controls={panelId} tabIndex={active === key ? 0 : -1}
+      onClick={() => onChange(key)} onKeyDown={(event) => move(event, index)}
+      className={`min-h-11 rounded-lg px-3 text-sm font-semibold ${FOCUS} ${active === key ? "bg-background shadow-sm" : "text-muted-foreground"}`}>{label}</button>)}
+  </div>;
+}
+
+/** SD-1136: who, when, how much: what Airbnb shows when you open a reservation. Money only exists for web/manual bookings. */
+function StaySummary({ block }: { block: CalendarBlock }) {
+  const style = blockStyle(block);
+  const booking = block.booking ?? null;
+  const name = block.stay?.name ?? null;
+  const phone = block.stay?.phone ?? null;
+  const email = booking?.email ?? null;
+  const party = block.stay?.party ?? null;
+  const nights = daysBetween(block.start, block.end);
+  const whatsapp = whatsappChatUrl(phone);
+  const airbnb = airbnbReservationUrl(block.stay?.refCode ?? null);
+  const money = (cents: number) => (booking ? formatPrice(cents, booking.currency) : "");
+  const paidKnown = booking !== null && booking.paidCents !== null;
+  const balance = booking && booking.paidCents !== null ? Math.max(booking.totalCents - booking.paidCents, 0) : 0;
+  const LINK = `rounded-full border px-3 py-1.5 text-sm font-medium ${FOCUS}`;
+  return <section aria-label="Resumen de la estadía" className="space-y-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${style.bar}`}>{style.label}</span>
+      {booking && <span className="rounded-full border px-2.5 py-1 text-xs font-medium">{BOOKING_STATUS_LABEL[booking.status]}</span>}
+    </div>
+    <h3 className="break-words text-xl font-semibold">{name ?? (block.source === "manual" ? "Bloqueo" : "Sin nombre")}</h3>
+    <dl className="grid grid-cols-2 gap-3 rounded-xl border p-3 text-sm">
+      <div><dt className="text-muted-foreground">Llegada</dt><dd className="font-medium">{shortDateLabel(block.start)}</dd></div>
+      <div><dt className="text-muted-foreground">Salida</dt><dd className="font-medium">{shortDateLabel(block.end)}</dd></div>
+      <div><dt className="text-muted-foreground">Noches</dt><dd className="font-medium">{nights}</dd></div>
+      {party !== null && <div><dt className="text-muted-foreground">Huéspedes</dt><dd className="font-medium">{party}</dd></div>}
+    </dl>
+    {(phone || email || airbnb) && <div className="flex flex-wrap gap-2">
+      {whatsapp && <a className={LINK} href={whatsapp} target="_blank" rel="noreferrer noopener">WhatsApp</a>}
+      {phone && <a className={LINK} href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>Llamar</a>}
+      {email && <a className={LINK} href={`mailto:${email}`}>Correo</a>}
+      {airbnb && <a className={LINK} href={airbnb} target="_blank" rel="noreferrer noopener">Ver en Airbnb</a>}
+    </div>}
+    {booking && <dl className="space-y-1 rounded-xl border p-3 text-sm">
+      <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="font-medium">{money(booking.totalCents)}</dd></div>
+      {paidKnown && booking.paidCents !== null && <>
+        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Pagado</dt><dd className="font-medium">{money(booking.paidCents)}</dd></div>
+        <div className="flex justify-between gap-3 border-t pt-1 font-semibold"><dt>Saldo</dt><dd>{balance > 0 ? money(balance) : "Pagado completo"}</dd></div>
+      </>}
+      {!paidKnown && <p className="text-xs text-muted-foreground">No se pudieron leer los pagos; revísalos en la reserva.</p>}
+      {booking.quotedTotalCents !== null && booking.quotedTotalCents !== booking.totalCents && <p className="pt-1 text-xs text-muted-foreground">Tarifa del sistema: {money(booking.quotedTotalCents)}. Acordaste {money(booking.totalCents)}.</p>}
+    </dl>}
+    {booking && <Link href={`/app/bookings/${booking.id}`} className={`inline-block ${LINK}`}>Ver reserva completa y pagos</Link>}
+  </section>;
 }

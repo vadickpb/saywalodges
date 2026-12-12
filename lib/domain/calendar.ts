@@ -21,16 +21,22 @@ export type CalendarBlock = DateRange & {
   id: string; unitId: string; source: CalendarSource; note: string | null; derived: boolean; channel?: CalendarChannel | null;
   /** SD-1129: identifies the stay (a web/manual booking, or an iCal reservation) and carries what the owner already saved. */
   stayKey?: StayKey | null; stay?: StayDetails | null;
+  /** SD-1136: money and status of a web/manual booking, so the stay panel can show what Airbnb shows (total, paid, balance). */
+  booking?: CalendarBooking | null;
+};
+export type CalendarBooking = {
+  id: string; status: "pending_payment" | "confirmed" | "cancelled" | "expired"; currency: "PEN" | "USD";
+  totalCents: number; quotedTotalCents: number | null; /** null when payments could not be read: never show a balance then. */ paidCents: number | null; email: string | null;
 };
 
 // SD-301 has no channel metadata yet. Never infer channels from notes, UUIDs or external UIDs.
 export const CALENDAR_SOURCES = {
-  booking: { label: "Directa", short: "D", className: "bg-emerald-100 text-emerald-950 border-emerald-500" },
-  airbnb: { label: "Airbnb", short: "A", className: "bg-rose-100 text-rose-950 border-rose-500" },
-  bookingChannel: { label: "Booking", short: "B", className: "bg-blue-100 text-blue-950 border-blue-500" },
-  manual: { label: "Manual", short: "M", className: "bg-amber-100 text-amber-950 border-amber-500" },
-  vrbo: { label: "Vrbo", short: "V", className: "bg-cyan-100 text-cyan-950 border-cyan-500" },
-  ical: { label: "iCal · canal sin identificar", short: "I", className: "bg-violet-100 text-violet-950 border-violet-500" },
+  booking: { label: "Directa", short: "D", className: "bg-emerald-100 text-emerald-950 border-emerald-500", bar: "bg-emerald-600 text-white" },
+  airbnb: { label: "Airbnb", short: "A", className: "bg-rose-100 text-rose-950 border-rose-500", bar: "bg-rose-500 text-white" },
+  bookingChannel: { label: "Booking", short: "B", className: "bg-blue-100 text-blue-950 border-blue-500", bar: "bg-blue-600 text-white" },
+  manual: { label: "Manual", short: "M", className: "bg-amber-100 text-amber-950 border-amber-500", bar: "bg-zinc-500 text-white" },
+  vrbo: { label: "Vrbo", short: "V", className: "bg-cyan-100 text-cyan-950 border-cyan-500", bar: "bg-cyan-600 text-white" },
+  ical: { label: "iCal · canal sin identificar", short: "I", className: "bg-violet-100 text-violet-950 border-violet-500", bar: "bg-violet-600 text-white" },
 };
 
 /** Style of a block. iCal blocks take the channel of the feed that imported them (Airbnb, Booking, Vrbo). */
@@ -105,4 +111,45 @@ export function rangeTotal(prices: Readonly<Record<string, number | null>>, star
     total += price;
   }
   return total;
+}
+
+// SD-1136: the Airbnb-style month. Each week is a row of 7 cells (null = a day of another month) and each stay is ONE bar per week,
+// from the middle of the arrival day to the middle of the departure day (the departure day is free for the next guest).
+export type WeekBar = { block: CalendarBlock; left: number; right: number; opensHere: boolean; closesHere: boolean };
+
+export function monthWeeks(month: IsoMonth): (string | null)[][] {
+  const m = calendarMonth(month);
+  const cells: (string | null)[] = [...Array<null>(m.offset).fill(null), ...m.dates];
+  while (cells.length % 7 !== 0) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+}
+
+/** Bars of one week, in column units (0..7). A bar that continues into another week or month stays open on that side. */
+export function weekBars(blocks: readonly CalendarBlock[], week: readonly (string | null)[]): WeekBar[] {
+  const used = week.flatMap((d, i) => (d ? [i] : []));
+  if (used.length === 0) return [];
+  const first = used[0];
+  const last = used[used.length - 1];
+  const weekStart = addDays(week[first] as string, -first);
+  const bars: WeekBar[] = [];
+  for (const block of blocks) {
+    const startCol = daysBetween(weekStart, block.start);
+    const endCol = daysBetween(weekStart, block.end);
+    if (endCol < first || startCol > last) continue;
+    const opensHere = startCol >= first;
+    const closesHere = endCol <= last;
+    const left = opensHere ? startCol + 0.5 : first;
+    const right = closesHere ? endCol + 0.5 : last + 1;
+    if (right > left) bars.push({ block, left, right, opensHere, closesHere });
+  }
+  return bars;
+}
+
+export const BOOKING_STATUS_LABEL: Record<CalendarBooking["status"], string> = {
+  pending_payment: "Pendiente de pago", confirmed: "Confirmada", cancelled: "Cancelada", expired: "Vencida",
+};
+
+/** "$220" / "S/220": the nightly price inside a calendar cell, short enough not to be cut off. Whole units only. */
+export function compactPrice(cents: number, currency: "PEN" | "USD"): string {
+  return `${currency === "PEN" ? "S/" : "$"}${Math.round(cents / 100).toLocaleString("en-US")}`;
 }

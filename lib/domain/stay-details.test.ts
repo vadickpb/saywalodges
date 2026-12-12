@@ -53,3 +53,15 @@ describe("helpers", () => {
     expect(reminderSummary({ name: null, requests: [], note: null })).toBe("Sin nombre");
   });
 });
+
+import { whatsappChatUrl } from "./stay-details";
+describe("whatsappChatUrl (SD-1136)", () => {
+  it("adds the Peruvian code to a 9-digit mobile and keeps international numbers", () => {
+    expect(whatsappChatUrl("999 111 222")).toBe("https://wa.me/51999111222");
+    expect(whatsappChatUrl("+51 999 111 222")).toBe("https://wa.me/51999111222");
+    expect(whatsappChatUrl("+1 (415) 555-0100")).toBe("https://wa.me/14155550100");
+  });
+  it("returns null when there is no usable number", () => {
+    for (const bad of [null, "", "abc", "123", "1".repeat(16)]) expect(whatsappChatUrl(bad)).toBeNull();
+  });
+});
