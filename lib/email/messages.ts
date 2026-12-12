@@ -39,6 +39,15 @@ export const emailMessages = {
       note: "No se creó ningún bloqueo para evitar una doble reserva. Revisa las fechas y resuélvelo en tu panel.",
       cta: "Ver conflictos",
     },
+    // SD-1138. Daily owner digest.
+    ownerDigest: {
+      subject: "Resumen del día {date} · {brand}", preheader: "Llegadas, salidas, recordatorios y saldos de hoy.", heading: "Resumen del día",
+      today: "hoy", tomorrow: "mañana", direct: "Directo",
+      arrivals: "Llegadas ({count})", departures: "Salidas ({count})", reminders: "Recordatorios de hoy ({count})", balances: "Saldos por cobrar ({count})",
+      stay: "• {when} · {unit} · {name}{extra}", reminder: "• {unit} · {name}{extra}",
+      balance: "• {unit} · {name} · {checkIn} → {checkOut} · debe {amount}", noName: "Sin nombre", moreItems: "Hay más; revisa el calendario.",
+      note: "Este resumen se envía una vez al día. Los detalles están en el calendario del panel.",
+    },
     vendorLead: {
       subject: "Nueva solicitud de proforma · {brand}",
       preheader: "Alguien pidió una proforma desde la web.",
@@ -91,6 +100,15 @@ export const emailMessages = {
       bodyMany: "The {channel} sync found {count} new events that clash with dates already taken for {unit}.",
       note: "No block was created, to avoid a double booking. Review the dates and resolve it in your dashboard.",
       cta: "View conflicts",
+    },
+    // SD-1138. Daily owner digest.
+    ownerDigest: {
+      subject: "Daily summary {date} · {brand}", preheader: "Today's arrivals, departures, reminders and balances.", heading: "Daily summary",
+      today: "today", tomorrow: "tomorrow", direct: "Direct",
+      arrivals: "Arrivals ({count})", departures: "Departures ({count})", reminders: "Today's reminders ({count})", balances: "Balances to collect ({count})",
+      stay: "• {when} · {unit} · {name}{extra}", reminder: "• {unit} · {name}{extra}",
+      balance: "• {unit} · {name} · {checkIn} → {checkOut} · owes {amount}", noName: "No name", moreItems: "There are more; check the calendar.",
+      note: "This summary is sent once a day. Details are in the dashboard calendar.",
     },
     vendorLead: {
       subject: "New proposal request · {brand}",

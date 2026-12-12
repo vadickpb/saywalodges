@@ -1,7 +1,7 @@
 name: Scheduled crons
 
 # SD-307 / SD-1120 / SD-1009: calls the HTTP cron routes (GitHub Actions is the free scheduler; Vercel Hobby only
-# allows daily crons). ical-sync, expire-holds, booking-emails and whatsapp-dispatch run every 15 minutes (messages can
+# allows daily crons). ical-sync, expire-holds, booking-emails, whatsapp-dispatch and owner-digest run every 15 minutes (messages can
 # therefore arrive up to ~15 min late: GitHub cannot schedule every minute); voucher-purge and whatsapp-purge run once a day.
 # Needs two repository secrets: CRON_URL (https://app.<domain>, no trailing slash) and
 # CRON_SECRET (same value as the app's CRON_SECRET). Without them the job is skipped, never failed.
@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        route: [ical-sync, expire-holds, booking-emails, whatsapp-dispatch]
+        route: [ical-sync, expire-holds, booking-emails, whatsapp-dispatch, owner-digest]
     steps:
       - name: Call /api/cron/${{ matrix.route }}
         env:

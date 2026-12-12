@@ -2180,10 +2180,16 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
   teléfono, nota y recordatorio por `save_stay_details`. pgTAP `0051`, Vitest (esquema, DAL) y Playwright (`e2e/calendar.spec.ts`).
 - **Fuera de alcance**: el canal de la reserva (siempre «directo»); la reserva manual de `/app/bookings/nueva` sigue pidiendo correo.
 
-### [ ] SD-1138 · feat(email): daily owner digest
+### [x] SD-1138 · feat(email): daily owner digest
 `S` · Depende: SD-1137 · Review: `R`
 - **Alcance**: correo diario a las 7:00 (Lima) al dueño: llegadas y salidas de hoy y mañana, recordatorios del día y saldos por cobrar.
   Reutiliza el cron autenticado y `lib/email`. El correo de llegada al huésped (`EMAIL_ARRIVAL_DAYS`) ya existe.
+- **Hecho**: ruta `POST /api/cron/owner-digest` (cada 15 min con las demás; un correo por organización y día desde las 7:00 Lima) con la tabla
+  interna `owner_digest_runs` y las RPC `cron_claim_owner_digest` / `cron_settle_owner_digest` (solo `service_role`). Contenido: llegadas y salidas de
+  hoy y mañana (todos los canales; sin reservas pendientes de pago), recordatorios de hoy y saldos por cobrar de reservas directas confirmadas
+  (hasta 25 por sección); sin nada que contar no se envía. Plantilla `ownerDigest` es/en, reintentos (3) y clave de idempotencia por organización,
+  día y destinatario. pgTAP `0052`, Vitest (DAL, ruta, plantilla). Detalle operativo en `docs/cron.md`.
+- **Fuera de alcance**: elegir la hora o desactivar el resumen desde el panel; el resumen siempre sale en español.
 
 ### [ ] SD-1112 · feat(marketing): SEO content
 `S` · Depende: SD-1110 · Review: `R`
