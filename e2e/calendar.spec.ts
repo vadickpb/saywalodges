@@ -80,4 +80,13 @@ test("owner registers a booking from the calendar with an agreed price and a pay
   expect(booking.data).toMatchObject({ status: "confirmed", total_cents: 30000, quoted_total_cents: 44000, guest_id: null, guest_name: "Ana E2E", expires_at: null });
   const payment = await admin.from("payments").select("status, amount_cents").eq("booking_id", booking.data!.id).single();
   expect(payment.data).toEqual({ status: "approved", amount_cents: 10000 });
+
+  // SD-1136: the stay shows as one bar with the guest's name, and opening it shows who, when and how much (like Airbnb).
+  await expect(page.getByTitle(/^Ana · /).first()).toBeVisible();
+  await page.locator(`[data-date="${stay.checkIn}"]`).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel.getByRole("heading", { name: "Ana E2E" })).toBeVisible();
+  await expect(panel.getByText("Confirmada", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Saldo", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Ver reserva completa y pagos" })).toBeVisible();
 });

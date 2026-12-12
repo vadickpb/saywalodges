@@ -68,3 +68,10 @@ export type StayReminder = { name: string | null; requests: StayRequest[]; note:
 export function reminderSummary(r: Pick<StayReminder, "name" | "requests" | "note">): string {
   return [firstName(r.name) ?? "Sin nombre", r.requests.map((k) => STAY_REQUESTS[k]).join(", "), r.note?.replace(/\s+/g, " ").slice(0, 80)].filter(Boolean).join(" · ");
 }
+
+/** Opens a WhatsApp chat with a guest. A 9-digit Peruvian mobile number (starts with 9) gets the country code; null without a usable number. */
+export function whatsappChatUrl(phone: string | null): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  const full = digits.length === 9 && digits.startsWith("9") ? `51${digits}` : digits;
+  return full.length >= 8 && full.length <= 15 ? `https://wa.me/${full}` : null;
+}
