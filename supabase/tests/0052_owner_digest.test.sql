@@ -36,6 +36,37 @@ insert into public.payments (org_id, booking_id, amount_cents, currency, method,
 insert into public.stay_details (org_id, booking_id, guest_name, party_size, note, remind_on)
   select 'bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113800-0000-4000-8000-0000000000c1', 'Ana Digest', 2, 'Cobrar saldo', today from ctx;
 
+-- Unit B: an Airbnb reservation (iCal) arriving tomorrow with details typed by the owner, and one that left... leaves tomorrow without details.
+insert into public.units (id, org_id, property_id, name, kind, max_guests, included_guests, active) values
+  ('ee113800-0000-4000-8000-000000000002', 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'Digest Unit B', 'room', 4, 4, true),
+  ('ee113800-0000-4000-8000-000000000003', 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'Digest Unit C', 'room', 4, 4, true),
+  ('ee113800-0000-4000-8000-000000000004', 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'Digest Unit D', 'room', 4, 4, true);
+insert into public.ical_feeds (id, org_id, unit_id, channel) values
+  ('ee113800-0000-4000-8000-0000000000f1', 'bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113800-0000-4000-8000-000000000002', 'airbnb');
+insert into public.calendar_blocks (org_id, property_id, unit_id, period, source, feed_id, external_uid)
+  select 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'ee113800-0000-4000-8000-000000000002', daterange(today + 1, today + 3, '[)'),
+    'ical', 'ee113800-0000-4000-8000-0000000000f1', 'uid-arrives' from ctx;
+insert into public.calendar_blocks (org_id, property_id, unit_id, period, source, feed_id, external_uid)
+  select 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'ee113800-0000-4000-8000-000000000002', daterange(today - 2, today + 1, '[)'),
+    'ical', 'ee113800-0000-4000-8000-0000000000f1', 'uid-leaves' from ctx;
+insert into public.stay_details (org_id, feed_id, external_uid, guest_name, party_size)
+  values ('bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee113800-0000-4000-8000-0000000000f1', 'uid-arrives', 'Luz Airbnb', 3);
+
+-- Unit C: a booking still waiting for its payment holds the dates but is not an arrival. Unit D: a manual block has no guest.
+insert into public.quotes (id, org_id, property_id, unit_id, token, check_in, check_out, guests, currency, total_cents, deposit_cents, breakdown, expires_at, is_public)
+  select 'ee113800-0000-4000-8000-0000000000b2', 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654',
+    'ee113800-0000-4000-8000-000000000003', repeat('e', 64), today, today + 2, 2, 'PEN', 30000, 10000, '{}'::jsonb, now() + interval '1 day', false from ctx;
+insert into public.bookings (id, org_id, property_id, unit_id, guest_id, quote_id, check_in, check_out, guests, currency, total_cents, deposit_cents, status, expires_at)
+  select 'ee113800-0000-4000-8000-0000000000c2', 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654',
+    'ee113800-0000-4000-8000-000000000003', 'ee113800-0000-4000-8000-0000000000a1', 'ee113800-0000-4000-8000-0000000000b2',
+    today, today + 2, 2, 'PEN', 30000, 10000, 'pending_payment', now() + interval '1 hour' from ctx;
+insert into public.calendar_blocks (org_id, property_id, unit_id, period, source, booking_id, expires_at)
+  select 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'ee113800-0000-4000-8000-000000000003', daterange(today, today + 2, '[)'),
+    'booking', 'ee113800-0000-4000-8000-0000000000c2', now() + interval '1 hour' from ctx;
+insert into public.calendar_blocks (org_id, property_id, unit_id, period, source, note)
+  select 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'ee113800-0000-4000-8000-000000000004', daterange(today - 1, today + 1, '[)'),
+    'manual', 'maintenance' from ctx;
+
 create temp table claimed(n integer, v jsonb);
 grant all on claimed to public;
 
@@ -66,7 +97,8 @@ select is((select v -> 'arrivals' -> 0 ->> 'name' from claimed where v ->> 'orgI
 select is((select v -> 'arrivals' -> 0 ->> 'channel' from claimed where v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817'), 'direct', 'and the channel');
 select is((select (v -> 'balances' -> 0 ->> 'balanceCents')::int from claimed where v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817'), 20000, 'the balance is the total minus the approved payments');
 select is((select v -> 'reminders' -> 0 ->> 'note' from claimed where v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817'), 'Cobrar saldo', 'the reminder set for today is included');
-select is((select v -> 'departures' ->> 0 from claimed where v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817'), null, 'the stay leaves in two days, so no departure is listed');
+select is((select count(*)::int from claimed c, jsonb_array_elements(c.v -> 'departures') d where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and d ->> 'unit' = 'Digest Unit'), 0,
+  'the stay leaves in two days, so no departure is listed');
 select ok(not exists (select 1 from claimed c, jsonb_array_elements(c.v -> 'arrivals') a
   where c.v ->> 'orgId' <> 'bf88f504-051f-4fdc-ab73-4fa12d715817' and a ->> 'unit' = 'Digest Unit'), 'no other organization receives that stay');
 select ok(exists (select 1 from claimed c, jsonb_array_elements_text(c.v -> 'recipients') r
@@ -74,6 +106,22 @@ select ok(exists (select 1 from claimed c, jsonb_array_elements_text(c.v -> 'rec
   'the recipient is the organization owner');
 select ok(not exists (select 1 from claimed c, jsonb_array_elements_text(c.v -> 'recipients') r
   where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and r = 'ana.digest@example.com'), 'the guest never receives it');
+-- ─── iCal stays, tomorrow, and what must NOT be listed ──────────────────────
+select is((select a ->> 'name' from claimed c, jsonb_array_elements(c.v -> 'arrivals') a
+  where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and a ->> 'unit' = 'Digest Unit B'), 'Luz Airbnb', 'an Airbnb arrival tomorrow is listed with the details typed by the owner');
+select is((select a ->> 'channel' from claimed c, jsonb_array_elements(c.v -> 'arrivals') a
+  where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and a ->> 'unit' = 'Digest Unit B'), 'airbnb', 'with its channel');
+select is((select a ->> 'date' from claimed c, jsonb_array_elements(c.v -> 'arrivals') a
+  where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and a ->> 'unit' = 'Digest Unit B')::date, (select today + 1 from ctx), 'dated tomorrow');
+select is((select count(*)::int from claimed c, jsonb_array_elements(c.v -> 'departures') d
+  where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and d ->> 'unit' = 'Digest Unit B' and (d ->> 'date')::date = (select today + 1 from ctx)), 1,
+  'the iCal stay that ends tomorrow is a departure of tomorrow (name unknown)');
+select ok(not exists (select 1 from claimed c, jsonb_array_elements(c.v -> 'arrivals' || (c.v -> 'departures') || (c.v -> 'reminders')) x
+  where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and x ->> 'unit' = 'Digest Unit C'), 'a booking still waiting for its payment is not listed');
+select ok(not exists (select 1 from claimed c, jsonb_array_elements(c.v -> 'arrivals' || (c.v -> 'departures') || (c.v -> 'reminders')) x
+  where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and x ->> 'unit' = 'Digest Unit D'), 'a manual block (no guest) is not listed');
+select ok(not exists (select 1 from claimed c, jsonb_array_elements(c.v -> 'balances') b
+  where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and b ->> 'unit' <> 'Digest Unit'), 'only confirmed bookings with a balance are listed as owed');
 select is((select attempts from public.owner_digest_runs where org_id = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and digest_date = (select today from ctx)), 1, 'the claim counts one attempt');
 
 set local role service_role;

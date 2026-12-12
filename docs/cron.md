@@ -121,6 +121,10 @@ reservas pendientes de pago no cuentan), los recordatorios de hoy (`stay_details
 confirmadas (hasta 25 por sección). Sin nada que contar no se envía correo (la fila queda `skipped`). Reintentos: hasta 3 con espera de 5 min
 por intento; un envío abandonado se libera a los 30 min. El correo sale como mucho ~15 min después de las 7:00 (GitHub no programa por minuto).
 
+Límites conocidos: (1) si a las 7:00 no hay nada que contar, la fila queda `skipped` y las reservas que entren después ese día no generan otro
+correo (mañana sí). (2) El import iCal no distingue una reserva de un bloqueo «Not available» del canal: ambos salen como llegada o salida,
+el bloqueo sin nombre. (3) El resumen siempre sale en español.
+
 ## Correos de reservas (SD-407)
 
 Programar `GET /api/cron/booking-emails` cada minuto (o `POST` desde un scheduler externo),

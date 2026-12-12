@@ -49,7 +49,7 @@ function defineTemplate<S extends z.ZodType>(schema: S, build: (lang: EmailLang,
 const digestText = (max: number) => z.string().transform((v) => cleanText(v, max));
 const digestStay = z.object({
   date: z.iso.date(), unit: digestText(200), name: digestText(200).nullable(), phone: digestText(30).nullable(),
-  guests: z.number().int().min(1).max(100).nullable(), channel: digestText(30).nullable(),
+  guests: z.number().int().min(1).nullable(), channel: digestText(30).nullable(),
 });
 const digestReminder = z.object({ date: z.iso.date(), unit: digestText(200), name: digestText(200).nullable(), phone: digestText(30).nullable(), note: digestText(500).nullable() });
 const digestBalance = z.object({

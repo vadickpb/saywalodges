@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const { rpc, send, log } = vi.hoisted(() => ({ rpc: vi.fn(), send: vi.fn(), log: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ getSupabaseAdmin: () => ({ rpc }) }));
@@ -19,11 +20,11 @@ beforeEach(() => {
 });
 
 describe("owner digest delivery", () => {
-  it("claims, sends with a key per organization/day/recipient, settles, and stops on an empty claim", async () => {
+  it("claims, sends with a key per organization, day and recipient (not its position), settles, and stops on an empty claim", async () => {
     rpc.mockResolvedValueOnce({ data: claim, error: null }).mockResolvedValueOnce({ data: null, error: null }).mockResolvedValueOnce({ data: null, error: null });
     expect(await deliverOwnerDigests(undefined, undefined, source)).toEqual({ sent: 1, failed: 0, skipped: 0 });
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send.mock.calls[0][0]).toMatchObject({ template: "ownerDigest", lang: "es", to: "owner@example.com", idempotencyKey: `owner-digest:${ORG}:2026-12-14:0` });
+    expect(send.mock.calls[0][0]).toMatchObject({ template: "ownerDigest", lang: "es", to: "owner@example.com", idempotencyKey: `owner-digest:${ORG}:2026-12-14:${createHash("sha256").update("owner@example.com").digest("hex").slice(0, 16)}` });
     expect(rpc).toHaveBeenCalledWith("cron_settle_owner_digest", { p_org_id: ORG, p_date: "2026-12-14", p_attempt: 1, p_outcome: "simulated" });
     await deliverOwnerDigests(undefined, undefined, source);
     expect(send).toHaveBeenCalledTimes(1);

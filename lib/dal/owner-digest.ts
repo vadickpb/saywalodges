@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { log } from "@/lib/log";
@@ -10,7 +11,7 @@ import { sendEmail } from "@/lib/email/send";
 const text = (max: number) => z.string().max(max);
 const stay = z.object({
   date: z.iso.date(), unit: text(200), name: text(200).nullable(), phone: text(30).nullable(),
-  guests: z.number().int().nullable(), channel: text(30).nullable(),
+  guests: z.number().int().min(1).nullable(), channel: text(30).nullable(),
 });
 const claimSchema = z.object({
   orgId: z.uuid(), date: z.iso.date(), attempt: z.number().int().min(1).max(3), lang: z.enum(["es", "en"]),
@@ -50,11 +51,12 @@ export async function deliverOwnerDigests(client = getSupabaseAdmin(), send = se
     let failed = digest.recipients.length === 0;
     let retryable = false;
     let simulated = false;
-    await Promise.all(digest.recipients.map(async (to, index) => {
+    await Promise.all(digest.recipients.map(async (to) => {
       try {
         const result = await send({
           template: "ownerDigest", lang: digest.lang, to,
-          idempotencyKey: `owner-digest:${digest.orgId}:${digest.date}:${index}`,
+          // Keyed by the recipient (hashed), not by its position: the owner list may change between a try and its retry.
+          idempotencyKey: `owner-digest:${digest.orgId}:${digest.date}:${createHash("sha256").update(to).digest("hex").slice(0, 16)}`,
           props: { date: digest.date, arrivals: digest.arrivals, departures: digest.departures, reminders: digest.reminders, balances: digest.balances },
         }, { log: (level, name, fields) => log(level, name, { outcome: fields.reason }) });
         if (!result.ok) { failed = true; retryable ||= result.reason === "unavailable"; }
