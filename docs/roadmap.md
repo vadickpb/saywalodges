@@ -2148,6 +2148,33 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
   Lora). Todo sale de datos del dueño (titular, lema, destacados, servicios, unidades): no se inventa ningún dato.
 - **Pendiente del dueño**: elegir el preset en Sitio → Apariencia (no se toca la base de producción desde aquí).
 
+### [x] SD-1135 · feat(calendar): pick stays across months, two months at a time
+`S` · Depende: SD-421 · Review: `R`
+- **Problema**: en el calendario del dueño no se podía elegir 31 dic → 2 ene: al cambiar de mes se borraba la llegada.
+- **Alcance**: la selección se mantiene al navegar; con una unidad elegida se ven dos meses (lado a lado en escritorio, uno debajo del
+  otro en móvil) y se leen sus bloques y precios; meses con nombre («diciembre 2026»), botón «Hoy» y el día de hoy marcado; barra fija
+  con el resumen («31 dic → 2 ene · 2 noches · total según tarifas») y las acciones (bloquear, cambiar precio, cancelar). Cerrar el panel
+  conserva las fechas. Sin cambios de BD: el exclusion constraint sigue siendo la única autoridad de disponibilidad.
+- **Hecho**: Vitest (meses visibles, etiquetas, total, DAL de dos meses) y Playwright `e2e/calendar.spec.ts` (31 dic → 2 ene cambiando de mes).
+
+### [ ] SD-1136 · feat(calendar): calendar redesign
+`M` · Depende: SD-1135 · Review: `R`
+- **Alcance**: cada estadía como barra continua con el nombre del huésped y el color del canal; rango elegido como banda continua; fines de
+  semana diferenciados; precio por noche más legible; leyenda compacta.
+
+### [ ] SD-1137 · feat(calendar): register a booking from the calendar
+`M` · Depende: SD-1135 · Review: `R` + seguridad (BD, dinero)
+- **Alcance**: tercera acción «Registrar reserva» en la barra de selección. Todo opcional salvo las fechas: nombre, personas, teléfono, correo,
+  canal, notas, «recordarme el día…» y **cuánto pagó** (efectivo, Yape, Plin, transferencia → pago en Finanzas).
+- **Precio**: el servidor calcula y muestra el precio según las tarifas; el dueño puede cambiarlo por un precio acordado (decisión del dueño,
+  2026-12-11). Excepción a «nunca aceptar montos del cliente» solo para el dueño autenticado: ADR nuevo, RPC transaccional `owner` que guarda
+  el precio calculado y el acordado. El correo deja de ser obligatorio en la reserva manual.
+
+### [ ] SD-1138 · feat(email): daily owner digest
+`S` · Depende: SD-1137 · Review: `R`
+- **Alcance**: correo diario a las 7:00 (Lima) al dueño: llegadas y salidas de hoy y mañana, recordatorios del día y saldos por cobrar.
+  Reutiliza el cron autenticado y `lib/email`. El correo de llegada al huésped (`EMAIL_ARRIVAL_DAYS`) ya existe.
+
 ### [ ] SD-1112 · feat(marketing): SEO content
 `S` · Depende: SD-1110 · Review: `R`
 - **Alcance**: páginas por intención de búsqueda, metadatos, Open Graph, sitemap y datos estructurados.

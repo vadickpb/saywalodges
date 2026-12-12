@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireActiveOrg } from "@/lib/dal/organizations";
 import { z } from "zod";
 import { getCalendarContext, readCalendar, CALENDAR_ERROR } from "@/lib/dal/calendar";
-import { calendarMonth, blockStyle, CALENDAR_SOURCES } from "@/lib/domain/calendar";
+import { calendarMonth, blockStyle, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
 import { addDays, currentMonthInLima, isIsoMonth, todayInLima } from "@/lib/domain/dates";
 import { blockedDatesInMonth, rangeContains } from "@/lib/domain/availability";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -30,7 +30,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const unitId = typeof rawUnit === "string" && z.uuid().safeParse(rawUnit).success ? rawUnit : undefined;
   if (rawUnit && !unitId && !compact) return <p role="alert">Selecciona una unidad válida. <Link href="/app/calendar" className="underline">Ver calendario</Link></p>;
   let data;
-  try { data = await readCalendar(ctx, month, unitId); }
+  // SD-1135: a unit calendar shows two months so a stay can cross the month boundary; the compact overview stays one month.
+  try { data = await readCalendar(ctx, month, unitId, compact ? 1 : VISIBLE_MONTHS); }
   catch { return <p role="alert">{CALENDAR_ERROR}</p>; }
   if (data.invalidUnit) return <p role="alert">Unidad no disponible. <Link href="/app/calendar" className="underline">Ver todas las unidades</Link></p>;
   const { units } = data;
@@ -38,13 +39,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const selected = units.find((unit) => unit.id === (unitId ?? (compact ? undefined : units[0]?.id)));
   const blocks = selected ? data.blocks.filter((block) => block.unitId === selected.id) : data.blocks;
   const bounds = calendarMonth(month);
+  const shownMonths = selected ? visibleMonths(month) : [month];
+  const shownDates = shownMonths.flatMap((m) => calendarMonth(m).dates);
   // Display-only prices (SD-421): a pricing failure must never hide the calendar.
   let prices: Record<string, number | null> = {};
   let currency: "PEN" | "USD" = "PEN";
   if (selected) {
     try {
       const pricing = await getPricingData();
-      if (pricing) { currency = pricing.currency; prices = nightlyPrices(selected.id, bounds.dates, pricing.rates, pricing.seasons, pricing.currency, pricing.priceRanges); }
+      if (pricing) { currency = pricing.currency; prices = nightlyPrices(selected.id, shownDates, pricing.rates, pricing.seasons, pricing.currency, pricing.priceRanges); }
     } catch { prices = {}; }
   }
   // SD-1129: reminders the owner set on a stay, for today and tomorrow. A failure here never hides the calendar.
@@ -96,8 +99,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       })}</div>}
     </CardContent></Card>
     {units.length > 0 && !selected && <Card><CardHeader><CardTitle>Crear bloqueo manual</CardTitle></CardHeader><CardContent><CalendarBlockForm key={`${month}-${unitId ?? "all"}`} units={units} unitId={unitId} start={bounds.start} end={addDays(bounds.start, 1)} /></CardContent></Card>}
-    <Card><CardHeader><CardTitle>Bloques del mes{selected ? ` · ${selected.name}` : ""}</CardTitle></CardHeader><CardContent>
-      {blocks.length === 0 ? <p className="text-sm text-muted-foreground">No hay bloques en este mes.</p> : <ul className="space-y-3">{blocks.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((block) => <li key={block.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+    <Card><CardHeader><CardTitle>Bloques de {shownMonths.map(monthLabel).join(" y ")}{selected ? ` · ${selected.name}` : ""}</CardTitle></CardHeader><CardContent>
+      {blocks.length === 0 ? <p className="text-sm text-muted-foreground">No hay bloques en estas fechas.</p> : <ul className="space-y-3">{blocks.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((block) => <li key={block.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1"><p className="break-words font-medium">{units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad"}</p><p className="text-sm">{block.start} → {block.end} (salida libre)</p><span className={`inline-block rounded border px-2 py-1 text-xs ${blockStyle(block).className}`}>{blockStyle(block).label}</span>{firstName(block.stay?.name ?? null) && <p className="break-words text-sm font-medium">{block.stay?.name}</p>}{block.note && <p className="whitespace-pre-wrap break-words text-sm">{block.note}</p>}</div>
         {block.derived ? <p className="text-sm text-muted-foreground">Se libera sola al cancelar la reserva que la originó.</p> : block.source === "manual" && <RowAction action={deleteManualBlockAction} fields={{ id: block.id }} label="Eliminar bloqueo" ariaLabel={`Eliminar bloqueo del ${block.start} al ${block.end}`} confirm={{ title: "¿Eliminar bloqueo manual?", description: `${block.start} → ${block.end}. ${block.note ?? "Sin nota."} Las noches quedarán libres.` }} successMessage="Bloqueo eliminado" />}
       </li>)}</ul>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, CALENDAR_SOURCES } from "./calendar";
+import { calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal } from "./calendar";
 const input = { unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", start: "2027-12-31", end: "2028-01-02", note: "  Mantenimiento  " };
 describe("manual calendar input", () => {
   it("accepts year crossings and trims optional notes", () => {
@@ -43,5 +43,28 @@ describe("block channel style", () => {
     expect(blockStyle({ source: "ical", channel: "other" }).label).toContain("sin identificar");
     expect(blockStyle({ source: "ical" }).label).toContain("sin identificar");
     expect(blockStyle({ source: "manual", channel: "airbnb" }).label).toBe("Manual");
+  });
+});
+
+describe("visible months (SD-1135)", () => {
+  it("covers consecutive months across the year boundary", () => {
+    expect(visibleMonths("2026-12")).toEqual(["2026-12", "2027-01"]);
+    expect(visibleMonths("2026-12", 1)).toEqual(["2026-12"]);
+    expect(visibleMonths("9999-12")).toEqual(["9999-12"]);
+    expect(visiblePeriod("2026-12")).toBe("[2026-12-01,2027-02-01)");
+    expect(visiblePeriod("2026-12", 1)).toBe("[2026-12-01,2027-01-01)");
+    expect(visiblePeriod("9999-11")).toBe("[9999-11-01,9999-12-31]");
+  });
+  it("labels months and dates in Spanish without the host locale", () => {
+    expect(monthLabel("2026-12")).toBe("diciembre 2026");
+    expect(monthLabel("2027-01")).toBe("enero 2027");
+    expect(shortDateLabel("2026-12-31")).toBe("31 dic");
+    expect(shortDateLabel("2027-01-02")).toBe("2 ene");
+  });
+  it("sums nightly prices of the stay, excluding the departure day", () => {
+    const prices = { "2026-12-31": 30000, "2027-01-01": 35000, "2027-01-02": null };
+    expect(rangeTotal(prices, "2026-12-31", "2027-01-02")).toBe(65000);
+    expect(rangeTotal(prices, "2026-12-31", "2027-01-03")).toBeNull();
+    expect(rangeTotal({}, "2026-12-31", "2027-01-01")).toBeNull();
   });
 });
