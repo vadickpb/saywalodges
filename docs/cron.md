@@ -85,7 +85,7 @@ Ruta: `GET` o `POST /api/cron/ical-sync` (dominio de plataforma). Misma autentic
 ## Pasos manuales del dueño (no hechos por el agente)
 1. `CRON_SECRET` configurado (ver arriba).
 2. **Programar** la llamada cada 15 min. **Hecho en el repo**: `.github/workflows/scheduled-crons.yml` llama a `ical-sync`,
-   `expire-holds`, `booking-emails` y `whatsapp-dispatch` cada 15 min y a `voucher-purge` y `whatsapp-purge` una vez al día. Solo falta crear dos *secrets* del repositorio: `CRON_URL` (`https://app.<dominio>`, sin barra
+   `expire-holds`, `booking-emails`, `whatsapp-dispatch` y `owner-digest` cada 15 min y a `voucher-purge` y `whatsapp-purge` una vez al día. Solo falta crear dos *secrets* del repositorio: `CRON_URL` (`https://app.<dominio>`, sin barra
    final) y `CRON_SECRET` (el mismo valor que en Vercel). Sin ellos el job se omite. Alternativas previas: el repo **no** define `crons` en Vercel (Hobby solo permite ejecuciones diarias; cada
    15 min exige Pro). Opciones gratuitas: GitHub Actions (`*/15 * * * *` con
    `curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://<ROOT_DOMAIN>/api/cron/ical-sync`), cron-job.org, o
@@ -112,6 +112,18 @@ solo por la RPC `get_booking_status(host, token)`: `anon` no tiene SELECT sobre 
 propiedad esté publicada y que el host coincida con su subdominio/dominio propio, y no devuelve datos personales.
 Token inválido, de otro tenant o de propiedad no publicada → el mismo 404. Aún no hay quien entregue el enlace
 al huésped: lo hará el flujo de reserva (SD-403/405), que deberá devolver `public_token` al crear el booking.
+
+## Resumen diario al dueño (SD-1138)
+`POST /api/cron/owner-digest` (misma autenticación `CRON_SECRET`) corre cada 15 min con las demás rutas, pero **envía un solo correo por
+organización y día**: la función `cron_claim_owner_digest` no hace nada antes de las 7:00 (Lima) y la tabla `owner_digest_runs` (clave
+`org_id` + día) impide repetirlo. Va a los miembros con rol `owner`. Contiene llegadas y salidas de hoy y mañana (todos los canales; las
+reservas pendientes de pago no cuentan), los recordatorios de hoy (`stay_details.remind_on`) y los saldos por cobrar de reservas directas
+confirmadas (hasta 25 por sección). Sin nada que contar no se envía correo (la fila queda `skipped`). Reintentos: hasta 3 con espera de 5 min
+por intento; un envío abandonado se libera a los 30 min. El correo sale como mucho ~15 min después de las 7:00 (GitHub no programa por minuto).
+
+Límites conocidos: (1) si a las 7:00 no hay nada que contar, la fila queda `skipped` y las reservas que entren después ese día no generan otro
+correo (mañana sí). (2) El import iCal no distingue una reserva de un bloqueo «Not available» del canal: ambos salen como llegada o salida,
+el bloqueo sin nombre. (3) El resumen siempre sale en español.
 
 ## Correos de reservas (SD-407)
 

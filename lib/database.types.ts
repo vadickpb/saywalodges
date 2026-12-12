@@ -2494,6 +2494,14 @@ isOneToOne: true
         Args: { p_arrival_days?: number };
         Returns: Json;
       };
+      cron_claim_owner_digest: {
+        Args: { p_from_hour?: number };
+        Returns: Json;
+      };
+      cron_settle_owner_digest: {
+        Args: { p_attempt?: number; p_date: string; p_org_id: string; p_outcome: string };
+        Returns: undefined;
+      };
       set_whatsapp_rule: {
         Args: {
           p_enabled: boolean;
