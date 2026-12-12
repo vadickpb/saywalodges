@@ -245,11 +245,12 @@ isOneToOne: true
           check_out: string;
           confirmed_at: string | null;
           created_at: string;
+          created_by: string | null;
           currency: Database["public"]["Enums"]["currency_code"];
           deposit_cents: number;
           email_lang: string;
           expires_at: string | null;
-          guest_id: string;
+          guest_id: string | null;
           guest_name: string | null;
           guest_phone: string | null;
           guests: number;
@@ -258,6 +259,7 @@ isOneToOne: true
           property_id: string;
           public_token: string;
           quote_id: string;
+          quoted_total_cents: number | null;
           status: Database["public"]["Enums"]["booking_status"];
           total_cents: number;
           unit_id: string;
@@ -271,17 +273,19 @@ isOneToOne: true
           check_out: string;
           confirmed_at?: string | null;
           created_at?: string;
+          created_by?: string | null;
           currency: Database["public"]["Enums"]["currency_code"];
           deposit_cents: number;
           email_lang?: string;
           expires_at?: string | null;
-          guest_id: string;
+          guest_id?: string | null;
           guests: number;
           id?: string;
           org_id: string;
           property_id: string;
           public_token?: string;
           quote_id: string;
+          quoted_total_cents?: number | null;
           status?: Database["public"]["Enums"]["booking_status"];
           total_cents: number;
           unit_id: string;
@@ -294,11 +298,12 @@ isOneToOne: true
           check_out?: string;
           confirmed_at?: string | null;
           created_at?: string;
+          created_by?: string | null;
           currency?: Database["public"]["Enums"]["currency_code"];
           deposit_cents?: number;
           email_lang?: string;
           expires_at?: string | null;
-          guest_id?: string;
+          guest_id?: string | null;
           guest_name?: string | null;
           guest_phone?: string | null;
           guests?: number;
@@ -307,6 +312,7 @@ isOneToOne: true
           property_id?: string;
           public_token?: string;
           quote_id?: string;
+          quoted_total_cents?: number | null;
           status?: Database["public"]["Enums"]["booking_status"];
           total_cents?: number;
           unit_id?: string;
@@ -2558,6 +2564,29 @@ isOneToOne: true
       };
       cron_purge_whatsapp: {
         Args: { p_days?: number };
+        Returns: Json;
+      };
+      create_calendar_booking: {
+        Args: {
+          p_agreed_total_cents?: number;
+          p_booking_id?: string;
+          p_check_in: string;
+          p_check_out: string;
+          p_fx_rate_pen?: number;
+          p_guest_email?: string;
+          p_guest_name?: string;
+          p_guest_phone?: string;
+          p_guests: number;
+          p_lang?: string;
+          p_note?: string;
+          p_org_id: string;
+          p_paid_cents?: number;
+          p_payment_id?: string;
+          p_payment_method?: Database["public"]["Enums"]["payment_method"];
+          p_payment_reference?: string;
+          p_remind_on?: string;
+          p_unit_id: string;
+        };
         Returns: Json;
       };
       create_checkout_booking: {

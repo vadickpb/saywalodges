@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("./organizations", () => ({ requireActiveOrg: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
-import { approvePayment, cancelBooking, getBookingDetail, listBookings, rejectPayment } from "./bookings";
+import { approvePayment, cancelBooking, createCalendarBooking, getBookingDetail, listBookings, rejectPayment } from "./bookings";
+import { calendarBookingSchema } from "@/lib/domain/calendar-booking";
 
 const ORG = "bf88f504-051f-4fdc-ab73-4fa12d715817";
 type Result = { data: unknown; error: { code?: string } | null; count?: number };
@@ -117,5 +118,46 @@ describe("actions", () => {
     expect(JSON.stringify(r)).not.toContain("cannot confirm");
     const missingFx = client({}, { error: { code: "22023" } });
     expect(await approvePayment(missingFx.ctx, "p1", null)).toEqual({ ok: false, error: expect.stringContaining("tipo de cambio") });
+  });
+});
+
+describe("createCalendarBooking (SD-1137)", () => {
+  const input = calendarBookingSchema.parse({
+    unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", checkIn: "2026-12-31", checkOut: "2027-01-02", guests: "2", lang: "es",
+    bookingId: "9b2f7c3e-0c1d-4a55-9a42-6b1d3c4e5f60", paymentId: "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c11", name: "Ana", email: "", phone: "", agreedTotal: "250", paid: "100", method: "yape",
+    reference: "", fxRate: "", note: "", remindOn: "",
+  });
+  const answer = { ok: true, booking_id: "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c12", total_cents: 25000, quoted_total_cents: 30000, paid_cents: 10000, currency: "PEN" };
+  it("sends the organization from the session and only the agreed total as an amount", async () => {
+    const f = client({}, { data: answer, error: null } as never);
+    const result = await createCalendarBooking(f.ctx, input);
+    expect(result).toEqual({ ok: true, bookingId: answer.booking_id, totalCents: 25000, paidCents: 10000, currency: "PEN" });
+    expect(f.rpc).toHaveBeenCalledWith("create_calendar_booking", expect.objectContaining({
+      p_org_id: ORG, p_unit_id: input.unitId, p_guest_name: "Ana", p_guest_email: undefined, p_agreed_total_cents: 25000, p_paid_cents: 10000, p_payment_method: "yape", p_payment_id: input.paymentId, p_booking_id: input.bookingId,
+    }));
+  });
+  it("does not call the database for staff", async () => {
+    const f = client({});
+    const result = await createCalendarBooking({ ...f.ctx, isOwner: false }, input);
+    expect(result.ok).toBe(false);
+    expect(f.rpc).not.toHaveBeenCalled();
+  });
+  it("maps database errors and pricing refusals to screen messages, never database text", async () => {
+    const taken = await createCalendarBooking(client({}, { data: null, error: { code: "23P01", message: "conflicting key value violates exclusion constraint" } } as never).ctx, input);
+    expect(taken).toEqual({ ok: false, error: expect.stringContaining("ocupadas") });
+    const pricing = await createCalendarBooking(client({}, { data: { ok: false, error: "MIN_NIGHTS" }, error: null } as never).ctx, input);
+    expect(pricing).toEqual({ ok: false, error: expect.stringContaining("mínimo de noches") });
+    const garbage = await createCalendarBooking(client({}, { data: { ok: "yes" }, error: null } as never).ctx, input);
+    expect(garbage.ok).toBe(false);
+    expect(JSON.stringify([taken, pricing, garbage])).not.toContain("exclusion");
+  });
+});
+
+describe("bookings without a guest row (SD-1137)", () => {
+  it("shows the name typed on the booking when there is no guest", async () => {
+    const f = client({ bookings: { data: [{ ...booking, guest_id: null, guest_name: "Ana sin correo" }], error: null, count: 1 } });
+    const page = await listBookings(f.ctx, {} as never);
+    expect(page.rows[0].guestName).toBe("Ana sin correo");
+    expect(f.used.guests).toBeUndefined();
   });
 });
