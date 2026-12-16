@@ -1,5 +1,5 @@
-import { moduleEnabled } from "@/lib/modules";
 import Link from "next/link";
+import { moduleEnabled } from "@/lib/modules";
 import { requireActiveOrg } from "@/lib/dal/organizations";
 import { z } from "zod";
 import { getCalendarContext, readCalendar, CALENDAR_ERROR } from "@/lib/dal/calendar";
@@ -93,8 +93,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         ))}
       </ul>
       <p className="text-xs text-muted-foreground">Los bloques importados por iCal toman el canal del calendario conectado (Airbnb, Booking, Vrbo). · = libre.</p>
-      {units.length === 0 ? <p>Aún no hay unidades. <Link href="/app/site/units" className="underline">Configurar unidades</Link></p> : selected ? <AirbnbCalendar
-        financeEnabled={moduleEnabled("finance")} key={selected.id} month={month} unit={selected} blocks={blocks}
+      {units.length === 0 ? <p>
+        Aún no hay unidades. <Link href="/app/site/units" className="underline">Configurar unidades</Link>
+      </p> : selected ? <AirbnbCalendar
+        financeEnabled={moduleEnabled("finance") && activeOrg?.role === "owner"} key={selected.id} month={month} unit={selected} blocks={blocks}
         prices={prices} currency={currency} library={library} today={today} secrets={secrets}
         canRegister={activeOrg?.role === "owner"}
       /> : <div className="space-y-4">{units.map((unit) => {
@@ -111,7 +113,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <Card><CardHeader><CardTitle>Bloques de {shownMonths.map(monthLabel).join(" y ")}{selected ? ` · ${selected.name}` : ""}</CardTitle></CardHeader><CardContent>
       {blocks.length === 0 ? <p className="text-sm text-muted-foreground">No hay bloques en estas fechas.</p> : <ul className="space-y-3">{blocks.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((block) => <li key={block.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1"><p className="break-words font-medium">{units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad"}</p><p className="text-sm">{block.start} → {block.end} (salida libre)</p><span className={`inline-block rounded border px-2 py-1 text-xs ${blockStyle(block).className}`}>{blockStyle(block).label}</span>{firstName(block.stay?.name ?? null) && <p className="break-words text-sm font-medium">{block.stay?.name}</p>}{block.note && <p className="whitespace-pre-wrap break-words text-sm">{block.note}</p>}</div>
-        {block.derived ? <p className="text-sm text-muted-foreground">Se libera sola al cancelar la reserva que la originó.</p> : block.source === "manual" && <RowAction action={deleteManualBlockAction} fields={{ id: block.id }} label="Eliminar bloqueo" ariaLabel={`Eliminar bloqueo del ${block.start} al ${block.end}`} confirm={{ title: "¿Eliminar bloqueo manual?", description: `${block.start} → ${block.end}. ${block.note ?? "Sin nota."} Las noches quedarán libres.` }} successMessage="Bloqueo eliminado" />}
+        {block.derived ? <p className="text-sm text-muted-foreground">
+          Se libera sola al eliminar el bloqueo o cancelar la reserva en la unidad de origen.
+        </p> : block.source === "manual" && <RowAction
+          action={deleteManualBlockAction} fields={{ id: block.id }} label="Eliminar bloqueo"
+          ariaLabel={`Eliminar bloqueo del ${block.start} al ${block.end}`}
+          confirm={{
+            title: "¿Eliminar bloqueo manual?",
+            description: `${block.start} → ${block.end}. ${block.note ?? "Sin nota."} Las noches quedarán libres.`,
+          }} successMessage="Bloqueo eliminado" />}
       </li>)}</ul>}
     </CardContent></Card>
   </div>;

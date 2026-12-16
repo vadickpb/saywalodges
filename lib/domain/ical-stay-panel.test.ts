@@ -14,6 +14,10 @@ describe("iCal stay panel", () => {
     const panel = icalStayPanel({ ...block, channel });
     expect(panel?.title).toBe(`Reserva de ${label}`);
     expect(panel?.code).toBe("HMABC12345");
+    if (channel !== "airbnb") {
+      expect(icalStayPanel({ ...block, channel, stay: EMPTY_STAY })?.title)
+        .toBe(`Reserva o bloqueo de ${label} (sin código)`);
+    }
     expect(panel?.phone).toBe("…0123");
     expect(panel?.readOnly).toBe(`Se actualiza sola desde ${label}. Para cambiarla, hazlo allí.`);
     expect(panel?.note).toContain("se guardan en este panel");
@@ -29,7 +33,7 @@ describe("iCal stay panel", () => {
   });
   it("hides invalid partial phone data, handles missing stays and leaves other blocks alone", () => {
     expect(icalStayPanel({ ...block, stay: { ...EMPTY_STAY, phoneLast4: "123" } })?.phone).toBeNull();
-    expect(icalStayPanel({ ...block, stay: null, channel: null })?.title).toBe("Reserva de otro canal");
+    expect(icalStayPanel({ ...block, stay: null, channel: null })?.title).toBe("Reserva o bloqueo de otro canal (sin código)");
     expect(icalStayPanel({ ...block, source: "booking" })).toBeNull();
     expect(icalStayPanel({ ...block, source: "manual" })).toBeNull();
   });

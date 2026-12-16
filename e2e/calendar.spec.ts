@@ -62,6 +62,42 @@ test("pen long press crosses visible months and Escape cancels the preview", asy
 test.describe("touch calendar", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
+  test("a slow departure tap keeps the already selected arrival", async ({ page, stay }) => {
+    await openCalendar(page, stay.unitId, "2027-12");
+    const start = page.locator('[data-date="2027-12-08"]');
+    const end = page.locator('[data-date="2027-12-10"]');
+    await start.tap();
+    await end.scrollIntoViewIfNeeded();
+    const rect = (await end.boundingBox())!;
+    const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await page.waitForTimeout(450);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(page.getByRole("region", { name: "Fechas seleccionadas" })).toContainText("8 dic → 10 dic · 2 noches");
+    await cdp.detach();
+  });
+
+  test("a vertical swipe before 300ms scrolls without starting a drag", async ({ page, stay }) => {
+    await openCalendar(page, stay.unitId, "2027-12");
+    const start = page.locator('[data-date="2027-12-08"]');
+    await start.scrollIntoViewIfNeeded();
+    const rect = (await start.boundingBox())!;
+    const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove", touchPoints: [{ x: point.x, y: point.y - 100 }],
+    });
+    await page.waitForTimeout(400);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(page.locator('[data-date][aria-pressed="true"]')).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Fechas seleccionadas" })).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scrollBefore);
+    await cdp.detach();
+  });
+
   test("long press and real touch drag select a range; cancellation and short taps remain available", async ({ page, stay }) => {
     await openCalendar(page, stay.unitId, "2027-12");
     const start = page.locator('[data-date="2027-12-08"]');
@@ -91,6 +127,29 @@ test.describe("touch calendar", () => {
     await start.tap();
     await end.tap();
     await expect(bar).toContainText("2 noches");
+    await page.keyboard.press("Escape");
+    await start.scrollIntoViewIfNeeded();
+    const restart = (await start.boundingBox())!;
+    await start.dispatchEvent("pointerdown", {
+      pointerType: "touch", pointerId: 24, isPrimary: true, button: 0,
+      clientX: restart.x + restart.width / 2, clientY: restart.y + restart.height / 2,
+    });
+    await page.waitForTimeout(350);
+    await start.dispatchEvent("pointerup", {
+      pointerType: "touch", pointerId: 24, clientX: restart.x + restart.width / 2, clientY: restart.y + restart.height / 2,
+    });
+    await page.keyboard.press("Escape");
+    // A touch that begins on a month heading must reset the previous drag flag too.
+    const heading = page.getByRole("heading", { name: "diciembre 2027", exact: true });
+    await heading.scrollIntoViewIfNeeded();
+    const headingRect = (await heading.boundingBox())!;
+    const headingPoint = { x: headingRect.x + headingRect.width - 30, y: headingRect.y + headingRect.height / 2 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [headingPoint] });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove", touchPoints: [{ x: headingPoint.x - 150, y: headingPoint.y }],
+    });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(page).toHaveURL(/month=2028-01/);
     await cdp.detach();
   });
 });
@@ -111,7 +170,18 @@ for (const mobile of [false, true]) {
       await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
       await expect(page.getByRole("status").filter({ hasText: "Bloqueo creado." })).toBeVisible();
       await expect(start).toHaveAttribute("aria-label", /Manual/);
-      await activate(start);
+      if (mobile) {
+        // Occupied days never enter drag mode, even when held longer than the activation threshold.
+        await start.scrollIntoViewIfNeeded();
+        const rect = (await start.boundingBox())!;
+        const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+        await page.waitForTimeout(450);
+        await expect(start).toHaveAttribute("aria-pressed", "false");
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await cdp.detach();
+      } else await activate(start);
       const detail = page.getByRole("dialog");
       await expect(detail.getByText("Mantenimiento E2E", { exact: true })).toBeVisible();
       await expect(detail.getByText("19", { exact: true })).toBeVisible();
@@ -148,7 +218,7 @@ test("iCal stay shows the channel title, code, partial phone and explanation", a
       org_id: orgId, feed_id: feedId, external_uid: externalUid, ref_code: "HMABC12345", phone_last4: "0123",
     });
     expect(details.error).toBeNull();
-    // Hydration probe uses a free day, outside the imported stay.
+    // The helper probes hydration on a free cell; the next click opens the occupied imported arrival.
     await openCalendar(page, stay.unitId, start.slice(0, 7));
     await page.locator(`[data-date="${start}"]`).click();
     const panel = page.getByRole("dialog");
@@ -166,6 +236,29 @@ test("iCal stay shows the channel title, code, partial phone and explanation", a
     await admin.from("stay_details").delete().eq("feed_id", feedId);
     await admin.from("ical_feeds").delete().eq("id", feedId);
   }
+});
+
+test("a refreshed calendar closes the detail when another action removes its block", async ({ page, stay }) => {
+  await openCalendar(page, stay.unitId, "2027-12");
+  const start = page.locator('[data-date="2027-12-08"]');
+  await start.click();
+  await page.locator('[data-date="2027-12-10"]').click();
+  await page.getByRole("region", { name: "Fechas seleccionadas" })
+    .getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+  await expect(start).toHaveAttribute("aria-label", /Manual/);
+  await start.click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: "Detalle de la estadía" })).toBeVisible();
+  // Invoke a separate page action to simulate removal from another flow while the detail stays open.
+  // Its server revalidation replaces blocks without calling BlockDetail.onDeleted.
+  await page.getByRole("button", { name: "Eliminar bloqueo del 2027-12-08 al 2027-12-10", exact: true, includeHidden: true })
+    .evaluate((button) => {
+      if (!(button instanceof HTMLButtonElement)) throw new Error("Expected the block removal button");
+      button.click();
+    });
+  await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+  await expect(start).toHaveAttribute("aria-label", /Libre/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("combined-unit shadows explain their origin and release when the parent manual block is deleted", async ({ page, stay }) => {

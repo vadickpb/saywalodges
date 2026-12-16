@@ -8,7 +8,8 @@ export function icalStayPanel(block: CalendarBlock) {
   const code = block.stay?.refCode ?? null;
   const last4 = block.stay?.phoneLast4;
   const title = block.stay?.name?.trim() || (block.channel === "airbnb" && !code
-    ? "Bloqueo de Airbnb (sin código de reserva)" : `Reserva de ${channel}`);
+    ? "Bloqueo de Airbnb (sin código de reserva)"
+    : !code ? `Reserva o bloqueo de ${channel} (sin código)` : `Reserva de ${channel}`);
   const note = block.channel === "airbnb"
     ? "Airbnb solo comparte fechas, el código y los últimos 4 dígitos del teléfono. "
       + "Escribe aquí el nombre y los datos del huésped (se guardan en este panel, no en Airbnb)."

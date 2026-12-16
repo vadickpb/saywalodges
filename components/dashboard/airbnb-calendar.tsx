@@ -4,7 +4,9 @@ import { formatPrice } from "@/lib/domain/rates-management";
 import { useActionState, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { clearPriceRangeAction, createCalendarBookingAction, createManualBlockAction, setPriceRangeAction, type CalendarBookingState } from "@/app/app/calendar/actions";
+import {
+  clearPriceRangeAction, createCalendarBookingAction, createManualBlockAction, setPriceRangeAction, type CalendarBookingState,
+} from "@/app/app/calendar/actions";
 import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
 import { MAX_CALENDAR_BOOKING_NIGHTS } from "@/lib/domain/calendar-booking";
 import { METHOD_LABEL } from "@/lib/domain/bookings";
@@ -51,6 +53,12 @@ export function AirbnbCalendar({
   const [rangeAction, setRangeAction] = useState<RangeTab | null>(null);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
+  // A refreshed calendar can remove an imported block while its detail panel is open.
+  if (detailId && !detail) {
+    setDetail(null);
+    setOpen(false);
+    setRangeAction(null);
+  }
   const [focused, setFocused] = useState<string | null>(null);
   const [preview, setPreview] = useState<CalendarSelection>(null);
   const grid = useRef<HTMLDivElement>(null);
@@ -72,11 +80,14 @@ export function AirbnbCalendar({
     setMessage(rejected ? INVALID_END : "");
   }, []);
   const commitTouch = useCallback((anchor: string, date: string) => {
-    const next = selectCalendarDate({ start: anchor, end: null }, date, blocks);
+    const pendingTap = anchor === date && selection && !selection.end;
+    const next = selectCalendarDate(pendingTap ? selection : { start: anchor, end: null }, date, blocks);
     choose(next, anchor !== date && !next?.end);
     returnFocus.current = grid.current?.querySelector<HTMLButtonElement>(`[data-date="${date}"]`) ?? null;
-  }, [blocks, choose]);
-  const touchDrag = useTouchDrag({ grid, blocks, onPreview: setPreview, onCommit: commitTouch, suppressClickRef: suppressClick });
+  }, [blocks, choose, selection]);
+  const touchDrag = useTouchDrag({
+    grid, blocks, selection, onPreview: setPreview, onCommit: commitTouch, suppressClickRef: suppressClick,
+  });
 
   useEffect(() => {
     const target = requestedFocus.current;
@@ -101,8 +112,6 @@ export function AirbnbCalendar({
     navigate(() => router.push(`/app/calendar?${new URLSearchParams({ month: target, unit: unit.id })}`, { scroll: false }));
     return true;
   }
-
-
 
   function activate(date: string, button: HTMLButtonElement) {
     returnFocus.current = button;

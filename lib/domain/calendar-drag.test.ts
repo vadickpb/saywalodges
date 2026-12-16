@@ -30,11 +30,14 @@ describe("calendar drag", () => {
       expect(calendarDrag(cancelled, { type: "release" })).toEqual({ phase: "cancelled" });
     }
   });
-  it("clears the target outside the cells and can start again after cancellation", () => {
-    const state = calendarDrag(calendarDrag(press(), { type: "tick", now: 400 }), {
+  it("keeps the last valid target outside the cells and can start again after cancellation", () => {
+    const dragging = calendarDrag(calendarDrag(press(), { type: "tick", now: 400 }), {
+      type: "move", point: { x: 50, y: 50 }, date: "2027-01-02",
+    });
+    const state = calendarDrag(dragging, {
       type: "move", point: { x: -1, y: -1 }, date: null,
     });
-    expect(calendarDrag(state, { type: "release" })).toMatchObject({ phase: "committed", date: null });
+    expect(calendarDrag(state, { type: "release" })).toMatchObject({ phase: "committed", date: "2027-01-02" });
     const idle: CalendarDrag = { phase: "cancelled" };
     expect(calendarDrag(idle, { type: "press", date: "2027-01-02", now: 0, point: { x: 0, y: 0 }, free: true })
       .phase).toBe("pressing");

@@ -27,7 +27,7 @@ export function calendarDrag(state: CalendarDrag, event: DragEvent): CalendarDra
       && Math.hypot(event.point.x - state.origin.x, event.point.y - state.origin.y) > PRESS_TOLERANCE) {
       return { phase: "cancelled" };
     }
-    return { ...state, date: event.date };
+    return { ...state, date: event.date ?? state.date };
   }
   if (event.type === "tick" && state.phase === "pressing" && event.now - state.startedAt >= LONG_PRESS_MS) {
     return { ...state, phase: "dragging" };

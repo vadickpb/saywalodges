@@ -6,12 +6,14 @@ import type { CalendarBlock } from "@/lib/domain/calendar";
 import { rangeContains } from "@/lib/domain/availability";
 import { selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
 
-export function useTouchDrag({ grid: gridRef, blocks, onPreview, onCommit, suppressClickRef }: {
-  grid: RefObject<HTMLDivElement | null>; blocks: CalendarBlock[];
+export function useTouchDrag({ grid: gridRef, blocks, selection, onPreview, onCommit, suppressClickRef }: {
+  grid: RefObject<HTMLDivElement | null>; blocks: CalendarBlock[]; selection: CalendarSelection;
   onPreview: (selection: CalendarSelection) => void;
   onCommit: (anchor: string, date: string) => void;
   suppressClickRef: RefObject<boolean>;
 }) {
+  const latest = useRef({ blocks, selection, onPreview, onCommit });
+  useEffect(() => { latest.current = { blocks, selection, onPreview, onCommit }; }, [blocks, selection, onPreview, onCommit]);
   const state = useRef<CalendarDrag>({ phase: "idle" });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pointer = useRef<number | null>(null);
@@ -23,8 +25,8 @@ export function useTouchDrag({ grid: gridRef, blocks, onPreview, onCommit, suppr
     if (gridRef.current) gridRef.current.style.touchAction = "";
     state.current = calendarDrag(state.current, { type: "cancel" });
     pointer.current = null;
-    onPreview(null);
-  }, [gridRef, onPreview, suppressClickRef]);
+    latest.current.onPreview(null);
+  }, [gridRef, suppressClickRef]);
 
   useEffect(() => {
     const root = gridRef.current;
@@ -41,20 +43,23 @@ export function useTouchDrag({ grid: gridRef, blocks, onPreview, onCommit, suppr
       state.current = calendarDrag(state.current, { type: "move", point, date: hit(point) });
       const next = state.current;
       if (next.phase === "dragging") {
-        onPreview(next.date ? selectCalendarDate({ start: next.anchor, end: null }, next.date, blocks) : null);
+        latest.current.onPreview(next.date
+          ? selectCalendarDate({ start: next.anchor, end: null }, next.date, latest.current.blocks) : null);
       }
     }
     function down(event: PointerEvent) {
       if (event.pointerType !== "touch" && event.pointerType !== "pen") return;
+      dragged.current = false;
       if (pointer.current !== null || !event.isPrimary || event.button !== 0) { cancel(); return; }
       const cell = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("[data-date]") : null;
       const date = cell?.dataset.date;
       if (!date || !root!.contains(cell)) return;
       suppressClickRef.current = false;
-      dragged.current = false;
+      // Finish a pending arrival with taps (including slow taps); cancel it before starting a fresh drag.
+      if (latest.current.selection && !latest.current.selection.end) return;
       state.current = calendarDrag(state.current, {
         type: "press", date, point: { x: event.clientX, y: event.clientY }, now: performance.now(),
-        free: !blocks.some((block) => rangeContains(block, date)),
+        free: !latest.current.blocks.some((block) => rangeContains(block, date)),
       });
       if (state.current.phase !== "pressing") return;
       pointer.current = event.pointerId;
@@ -65,7 +70,7 @@ export function useTouchDrag({ grid: gridRef, blocks, onPreview, onCommit, suppr
         dragged.current = true;
         suppressClickRef.current = true;
         navigator.vibrate?.(10);
-        onPreview({ start: state.current.anchor, end: null });
+        latest.current.onPreview({ start: state.current.anchor, end: null });
       }, LONG_PRESS_MS + 1);
     }
     function pointerMove(event: PointerEvent) {
@@ -79,7 +84,7 @@ export function useTouchDrag({ grid: gridRef, blocks, onPreview, onCommit, suppr
       const next = calendarDrag(state.current, { type: "release" });
       cancel();
       state.current = next;
-      if (next.phase === "committed" && next.date) onCommit(next.anchor, next.date);
+      if (next.phase === "committed" && next.date) latest.current.onCommit(next.anchor, next.date);
     }
     function touchMove(event: TouchEvent) {
       if (event.touches.length !== 1) { cancel(); return; }
@@ -88,7 +93,7 @@ export function useTouchDrag({ grid: gridRef, blocks, onPreview, onCommit, suppr
     function scroll() { if (state.current.phase === "pressing") cancel(); }
     function key(event: KeyboardEvent) { if (event.key === "Escape") cancel(); }
     function context(event: Event) { if (state.current.phase === "dragging") event.preventDefault(); }
-    root.addEventListener("pointerdown", down);
+    document.addEventListener("pointerdown", down);
     root.addEventListener("contextmenu", context);
     document.addEventListener("pointermove", pointerMove);
     document.addEventListener("pointerup", up);
@@ -99,10 +104,11 @@ export function useTouchDrag({ grid: gridRef, blocks, onPreview, onCommit, suppr
     window.addEventListener("blur", cancel);
     return () => {
       if (timer.current) clearTimeout(timer.current);
+      if (state.current.phase === "dragging") latest.current.onPreview(null);
       state.current = { phase: "idle" };
       pointer.current = null;
       root.style.touchAction = "";
-      root.removeEventListener("pointerdown", down);
+      document.removeEventListener("pointerdown", down);
       root.removeEventListener("contextmenu", context);
       document.removeEventListener("pointermove", pointerMove);
       document.removeEventListener("pointerup", up);
@@ -112,7 +118,7 @@ export function useTouchDrag({ grid: gridRef, blocks, onPreview, onCommit, suppr
       document.removeEventListener("keydown", key);
       window.removeEventListener("blur", cancel);
     };
-  }, [blocks, cancel, gridRef, onCommit, onPreview, suppressClickRef]);
+  }, [cancel, gridRef, suppressClickRef]);
 
   return { cancel, wasDrag: () => dragged.current };
 }
