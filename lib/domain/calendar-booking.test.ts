@@ -130,20 +130,42 @@ describe("field errors (SD-1148)", () => {
   });
   it("rejects control and invisible characters even at trimmed edges", () => {
     for (const field of ["name", "email", "note", "reference"]) {
-      for (const char of ["\n", "\r", "\t", "\u0000", "\u007f", "\u00ad", "\u200b", "\u202e", "\u2066", "\ufeff"]) {
+      for (const char of ["\u0000", "\u007f", "\u00ad", "\u200b", "\u202e", "\u2066", "\ufeff"]) {
         expect(errors({ [field]: `${char}Ana@x.pe` })[field]).toContain("caracteres de control o invisibles");
       }
     }
   });
-  it("compares paid against agreed total or a known suggestion, including zero", () => {
+  it("compares paid only against an agreed total, including zero", () => {
     expect(errors({ paid: "0" }, { suggested: 0, currency: "USD", lastFxRate: null })).toEqual({});
     expect(errors({ paid: "100", method: "cash" }, { suggested: 10000 })).toEqual({});
-    expect(errors({ paid: "100.01", method: "cash" }, { suggested: 10000 })).toHaveProperty("paid");
+    expect(errors({ paid: "100.01", method: "cash" }, { suggested: 10000 })).toEqual({});
     expect(errors({ agreedTotal: "200", paid: "150", method: "cash" }, { suggested: 10000 })).toEqual({});
     expect(errors({ agreedTotal: "0", paid: "0.01", method: "cash" }, { suggested: 10000 })).toHaveProperty("paid");
-    expect(errors({ paid: "0.01", method: "cash" }, { suggested: 0 })).toHaveProperty("paid");
+    expect(errors({ paid: "0.01", method: "cash" }, { suggested: 0 })).toEqual({});
     expect(errors({ paid: "100", method: "cash" }, { suggested: null })).toEqual({});
     expect(errors({ paid: "100", method: "" })).toEqual({ method: "Elige cómo pagó el huésped" });
+  });
+  it("allows paying nightly prices plus cleaning fees without an agreed total", () => {
+    const nightlyCents = 10000;
+    const cleaningCents = 3500;
+    const paid = ((nightlyCents + cleaningCents) / 100).toFixed(2);
+    expect(errors({ paid, method: "cash" }, { suggested: nightlyCents })).toEqual({});
+    // An explicit agreed total still takes precedence over all calculated prices.
+    expect(errors({ paid, method: "cash", agreedTotal: "100" }, { suggested: nightlyCents })).toHaveProperty("paid");
+  });
+  it("normalizes newlines and tabs in notes, references and names before validation", () => {
+    const parsed = calendarBookingSchema.parse({ ...base, note: "Primera línea\nSegunda línea\rTercera\tCuarta", name: "Ana\nPérez", reference: "Recibo\t123" });
+    expect(parsed).toMatchObject({ note: "Primera línea Segunda línea Tercera Cuarta", name: "Ana Pérez", reference: "Recibo 123" });
+    for (const email of ["\nana@x.pe", "ana\t@x.pe", "ana@x.pe\r"]) expect(errors({ email })).toHaveProperty("email");
+  });
+  it("counts Unicode code points like PostgreSQL rather than UTF-16 units", () => {
+    for (const [field, max] of [["name", 200], ["reference", 200], ["note", 500]] as const) {
+      expect(errors({ [field]: "😀".repeat(max) })).toEqual({});
+      expect(errors({ [field]: "😀".repeat(max + 1) })).toHaveProperty(field);
+    }
+    // The domain mirrors the database email format and length checks, including supplementary characters.
+    expect(errors({ email: "😀".repeat(249) + "@x.pe" })).toEqual({});
+    expect(errors({ email: "😀".repeat(250) + "@x.pe" })).toHaveProperty("email");
   });
   it("requires FX only for a USD payment without a prior rate", () => {
     const payment = { paid: "10", method: "cash" };

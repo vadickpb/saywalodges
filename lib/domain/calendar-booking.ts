@@ -73,7 +73,8 @@ export function calendarPaymentFieldErrors(
   context: { suggested?: number | null; currency?: "PEN" | "USD"; lastFxRate?: number | null },
 ): BookingFieldErrors {
   const errors: BookingFieldErrors = {};
-  const total = v.agreedTotal ?? context.suggested;
+  // Nightly suggestions exclude fees and extra guests; only an agreed total can bound the payment here.
+  const total = v.agreedTotal;
   if (v.paid !== null && total != null && v.paid > total) errors.paid = "Lo pagado no puede superar el precio total";
   if (v.paid !== null && v.paid > 0 && !v.method) errors.method = "Elige cómo pagó el huésped";
   if (v.paid !== null && v.paid > 0 && context.currency === "USD" && !v.fxRate && context.lastFxRate === null) errors.fxRate = "Indica el tipo de cambio para tu primer cobro en dólares";

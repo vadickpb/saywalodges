@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { todayInLima } from "./dates";
 
-import { bookingDate, bookingGuests, bookingEmail, bookingPhone, cleanText, MAX_GUEST_NAME, validateBookingDates, MAX_PAYMENT_REFERENCE, CONTROL, INVALID_BOOKING_MESSAGE } from "./booking-validation";
+import { bookingDate, bookingGuests, bookingEmail, bookingPhone, cleanText, MAX_GUEST_NAME, validateBookingDates, MAX_PAYMENT_REFERENCE, INVALID_BOOKING_MESSAGE } from "./booking-validation";
 
 // Owner-registered bookings and payments (SD-413). Pure: input validation, money parsing and error mapping. The database is the
 // authority: it prices the stay, checks availability, enforces owner-only and caps payments at the total. Nothing here sends a price.
@@ -36,7 +36,7 @@ export const manualPaymentSchema = z.object({
     return cents ?? 0;
   }),
   method: z.enum(MANUAL_METHODS),
-  reference: z.string().trim().max(MAX_PAYMENT_REFERENCE).refine((v) => !CONTROL.test(v), "Elimina los caracteres de control o invisibles"),
+  reference: cleanText(MAX_PAYMENT_REFERENCE, "Referencia"),
   fxRate: z.string().trim().transform((v, ctx) => {
     if (v === "") return null;
     const n = Number(v.replace(",", "."));

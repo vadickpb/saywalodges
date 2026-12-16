@@ -60,7 +60,7 @@ export function ManualPaymentForm({ bookingId, currency }: { bookingId: string; 
             {MANUAL_METHODS.map((method) => <option key={method} value={method}>{METHOD_LABEL[method]}</option>)}
           </select>
         </div>
-        <div className="space-y-2"><Label htmlFor="manual-reference">Referencia (opcional)</Label><Input id="manual-reference" name="reference" maxLength={200} /></div>
+        <div className="space-y-2"><Label htmlFor="manual-reference">Referencia (opcional)</Label><Input id="manual-reference" name="reference" /></div>
         {currency === "USD" && (
           <div className="space-y-2">
             <Label htmlFor="manual-fx">Tipo de cambio (S/ por 1 USD)</Label>

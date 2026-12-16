@@ -50,6 +50,11 @@ describe("manualBookingSchema", () => {
       expect(manualBookingSchema.safeParse({ ...booking, ...bad }).success).toBe(false);
     }
   });
+  it("normalizes name whitespace and counts its code points", () => {
+    expect(manualBookingSchema.parse({ ...booking, name: "Ana\nPérez\tLópez" }).name).toBe("Ana Pérez López");
+    expect(manualBookingSchema.parse({ ...booking, name: "😀".repeat(200) }).name).toBe("😀".repeat(200));
+    expect(manualBookingSchema.safeParse({ ...booking, name: "😀".repeat(201) }).success).toBe(false);
+  });
   it("accepts an empty phone", () => expect(manualBookingSchema.safeParse({ ...booking, phone: "" }).success).toBe(true));
   it("normalizes omitted, null and blank e-mail to null while keeping the name required", () => {
     for (const email of [undefined, null, "", "   "]) {

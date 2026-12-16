@@ -11,11 +11,12 @@ export const MAX_PAYMENT_REFERENCE = 200;
 export const INVALID_BOOKING_MESSAGE = "No se pudo guardar: algún dato no es válido. Revisa fechas, teléfono, correo y montos.";
 export const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
 export const blankToNull = (v: unknown) => typeof v === "string" && v.trim() === "" && !CONTROL.test(v) ? null : v;
-export const cleanText = (max: number, label: string) => z.string()
+export const cleanText = (max: number, label: string, normalizeWhitespace = true) => z.string()
+  .overwrite((v) => normalizeWhitespace ? v.replace(/[\n\r\t]/g, " ") : v)
   .refine((v) => !CONTROL.test(v), `${label}: elimina los caracteres de control o invisibles`)
-  .trim().max(max, `${label}: máximo ${max} caracteres`);
+  .trim().refine((v) => [...v].length <= max, `${label}: máximo ${max} caracteres`);
 export const optionalText = (max: number, label: string) => z.preprocess(blankToNull, cleanText(max, label).nullable());
-export const bookingEmail = z.preprocess((v) => blankToNull(v ?? null), cleanText(MAX_BOOKING_EMAIL, "Correo")
+export const bookingEmail = z.preprocess((v) => blankToNull(v ?? null), cleanText(MAX_BOOKING_EMAIL, "Correo", false)
   .toLowerCase().regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, "Escribe un correo válido").nullable());
 export const bookingPhone = z.string().trim().regex(/^([0-9+() -]{5,30})?$/, "El teléfono debe tener entre 5 y 30 caracteres: solo números, +, paréntesis, espacios o guiones");
 export const bookingGuests = z.coerce.number().int("Indica un número entero de huéspedes").min(1, "Debe haber al menos 1 huésped").max(MAX_BOOKING_GUESTS, "Máximo 50 huéspedes");

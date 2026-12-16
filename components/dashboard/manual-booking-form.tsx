@@ -13,6 +13,7 @@ export function ManualBookingForm({ units }: { units: { id: string; name: string
   const [error, setError] = useState("");
   const form = useRef<HTMLFormElement>(null);
   const [fieldErrors, setFieldErrors] = useState<BookingFieldErrors>({});
+  // Free-text limits are enforced in the shared schema: native maxLength counts UTF-16 units.
   const fieldProps = (name: string, help?: string) => ({
     "aria-invalid": fieldErrors[name] ? true : undefined,
     "aria-describedby": [help, fieldErrors[name] ? `manual-${name}-error` : undefined].filter(Boolean).join(" ") || undefined,
@@ -29,6 +30,7 @@ export function ManualBookingForm({ units }: { units: { id: string; name: string
     submitting.current = true;
     const data = new FormData(event.currentTarget);
     setError("");
+    setFieldErrors({});
     startTransition(async () => {
       try {
         const result = await createManualBookingAction(data);
@@ -60,10 +62,10 @@ export function ManualBookingForm({ units }: { units: { id: string; name: string
           <div className="space-y-2"><Label htmlFor="manual-check-out">Salida</Label><Input id="manual-check-out" name="checkOut" {...fieldProps("checkOut")} type="date" required />{fieldError("checkOut")}</div>
         </div>
         <div className="space-y-2"><Label htmlFor="manual-guests">Huéspedes</Label><Input id="manual-guests" name="guests" {...fieldProps("guests")} type="number" min={1} max={50} step={1} defaultValue={1} required />{fieldError("guests")}</div>
-        <div className="space-y-2"><Label htmlFor="manual-name">Nombre del huésped</Label><Input id="manual-name" name="name" {...fieldProps("name")} autoComplete="name" maxLength={200} required />{fieldError("name")}</div>
+        <div className="space-y-2"><Label htmlFor="manual-name">Nombre del huésped</Label><Input id="manual-name" name="name" {...fieldProps("name")} autoComplete="name" required />{fieldError("name")}</div>
         <div className="space-y-2">
           <Label htmlFor="manual-email">Correo (opcional)</Label>
-          <Input id="manual-email" name="email" type="email" autoComplete="email" maxLength={254}
+          <Input id="manual-email" name="email" type="email" autoComplete="email"
             {...fieldProps("email", "manual-email-help")} />{fieldError("email")}
           <p id="manual-email-help" className="text-xs text-muted-foreground">Sin correo no se envían avisos al huésped.</p>
         </div>

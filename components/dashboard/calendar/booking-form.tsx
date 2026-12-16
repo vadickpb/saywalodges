@@ -10,6 +10,7 @@ import { BOOKING_CHANNEL_LABEL } from "@/lib/domain/calendar";
 import { Button } from "@/components/ui/button";
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
+// Native maxLength counts UTF-16 units; shared schemas enforce Unicode code-point limits on free text.
 const FIELD = `h-11 w-full rounded-md border bg-background px-3 ${FOCUS}`;
 
 /**
@@ -42,7 +43,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const checked = createCalendarBookingSchema({ suggested: data.get("checkIn") === start && data.get("checkOut") === end ? suggested : null, currency, block: replaceBlockId ? { start, end, unitId } : undefined }).safeParse(Object.fromEntries(data));
+    const checked = createCalendarBookingSchema({ currency, block: replaceBlockId ? { start, end, unitId } : undefined }).safeParse(Object.fromEntries(data));
     if (!checked.success) {
       setState({ ok: false, error: "Revisa los datos marcados.", fieldErrors: bookingFieldErrors(checked.error) });
       return;
@@ -104,7 +105,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
       </div>
       <div className="space-y-2">
         <label htmlFor={`${id}-name`} className="block text-sm font-medium">Nombre (opcional)</label>
-        <input id={`${id}-name`} name="name" {...fieldProps("name")} autoComplete="off" maxLength={200} className={FIELD} />
+        <input id={`${id}-name`} name="name" {...fieldProps("name")} autoComplete="off" className={FIELD} />
         {fieldErrors("name")}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -115,7 +116,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         </div>
         <div className="space-y-2">
           <label htmlFor={`${id}-email`} className="block text-sm font-medium">Correo (opcional)</label>
-          <input id={`${id}-email`} name="email" type="email" inputMode="email" autoComplete="off" maxLength={254}
+          <input id={`${id}-email`} name="email" type="email" inputMode="email" autoComplete="off"
             className={FIELD} {...fieldProps("email", `${id}-email-help`)} />
           <p id={`${id}-email-help`} className="text-xs text-muted-foreground">Sin correo no se envían avisos al huésped.</p>
           {fieldErrors("email")}
@@ -127,9 +128,9 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
           placeholder={suggested !== null ? (suggested / 100).toFixed(2) : "0.00"} className={FIELD}
           {...fieldProps("agreedTotal", `${id}-total-help`)} />
         <p id={`${id}-total-help`} className="text-xs text-muted-foreground">
-          {suggested !== null ? `Con tus tarifas el sistema calcula ${formatPrice(suggested, currency)}.`
+          {suggested !== null ? `Precio de las noches según tus tarifas: ${formatPrice(suggested, currency)} (sin cargos extra).`
             : "Si faltan tarifas, escribe el precio acordado para registrar la reserva."}
-          {" "}Déjalo vacío para usar ese precio o escribe el que acordaron con el huésped.
+          {" "}Déjalo vacío para que el sistema calcule el total con los cargos extra o escribe el precio total que acordaron con el huésped.
         </p>
         {fieldErrors("agreedTotal")}
       </div>
@@ -152,7 +153,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         </div>
         <div className="space-y-2">
           <label htmlFor={`${id}-ref`} className="block text-sm font-medium">Referencia (opcional)</label>
-          <input id={`${id}-ref`} name="reference" {...fieldProps("reference")} maxLength={200} className={FIELD} />
+          <input id={`${id}-ref`} name="reference" {...fieldProps("reference")} className={FIELD} />
           {fieldErrors("reference")}
         </div>
         {currency === "USD" && <div className="space-y-2">
@@ -167,7 +168,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
       </div>
       <div className="space-y-2">
         <label htmlFor={`${id}-note`} className="block text-sm font-medium">Nota (opcional)</label>
-        <textarea id={`${id}-note`} name="note" {...fieldProps("note")} defaultValue={initialNote ?? ""} maxLength={500} rows={3}
+        <textarea id={`${id}-note`} name="note" {...fieldProps("note")} defaultValue={initialNote ?? ""} rows={3}
           className={`w-full rounded-md border p-3 ${FOCUS}`} />
         {fieldErrors("note")}
       </div>
