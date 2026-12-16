@@ -2605,6 +2605,18 @@ Pruebas Vitest, pgTAP y Playwright de notas, conversión y cancelación, incluid
 **Fuera de alcance:** mover fechas, precio o canal de una reserva existente (términos inmutables, ADR 0020),
 reembolsos y operaciones masivas. Para moverla, cancélala y regístrala de nuevo.
 
+### [x] SD-1147 · feat(rates): property currency selector
+
+- **Alcance**: selector de soles/dólares en Tarifas, Temporadas y Cargos, exclusivo del dueño; validación
+  compartida entre dominio, acción y DAL. Aviso y confirmación cuando hay tarifas, cargos o precios por rango:
+  cambia la unidad monetaria, sin convertir montos. Nuevas propiedades y valores de respaldo en PEN.
+- **Persistencia**: usa el grant y RLS existentes, sin migración ni cambio automático de datos. Las reservas,
+  cotizaciones y pagos existentes conservan su moneda. Las nuevas cotizaciones y la web usan la moneda actual;
+  el checkout de una cotización con moneda anterior exige emitir otra (protección existente).
+- **Pruebas**: Vitest para schema/acción/DAL; recorrido manual existente de Playwright ampliado con cambio,
+  cancelación, persistencia entre secciones y conservación de moneda en la reserva anterior.
+- **Fuera de alcance**: más monedas, conversión automática.
+
 ### [x] SD-1146 · fix(bookings): manual reservation with own price without rates
 
 Calendario admite el precio acordado del dueño cuando solo faltan tarifas; conserva las validaciones y no inventa precio de lista.

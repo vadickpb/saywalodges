@@ -1,9 +1,10 @@
 "use server";
 
 import { z } from "zod";
+import { currencySchema, CURRENCY_ERROR } from "@/lib/domain/currencies";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { deletePricingRow, savePricingRow, simulateSavedPricing } from "@/lib/dal/rates";
+import { deletePricingRow, savePricingRow, simulateSavedPricing, savePropertyCurrency } from "@/lib/dal/rates";
 import { seasonInputSchema, rateInputSchema, feeInputSchema, simulationSchema, pricingSectionSchema, pricingErrorMessage } from "@/lib/domain/rates-management";
 import type { StayQuote } from "@/lib/domain/pricing";
 import { readText, type FormState } from "../site/_lib/form-state";
@@ -55,4 +56,23 @@ export async function simulatePricingAction(_prev: SimulationState, formData: Fo
   const result = await simulateSavedPricing(parsed.data);
   if (!result) return { values, error: "No se encontró la unidad en tu propiedad activa." };
   return result.ok ? { values, quote: result.quote } : { values, error: pricingErrorMessage(result.error) };
+}
+
+export async function savePropertyCurrencyAction(formData: FormData) {
+  const parsed = currencySchema.safeParse(formData.get("currency"));
+  if (!parsed.success) return { ok: false as const, error: CURRENCY_ERROR };
+  try {
+    const result = await savePropertyCurrency(parsed.data);
+    if (!result.ok) return { ok: false as const, error: CURRENCY_ERROR };
+  } catch (error) {
+    console.error("savePropertyCurrencyAction failed:", error);
+    return { ok: false as const, error: CURRENCY_ERROR };
+  }
+  revalidatePath("/app/rates", "layout");
+  revalidatePath("/app/calendar");
+  revalidatePath("/app/bookings", "layout");
+  revalidatePath("/app/quotes", "layout");
+  revalidatePath("/app/finance", "layout");
+  revalidatePath("/sites/[host]/[lang]", "layout");
+  return { ok: true as const };
 }

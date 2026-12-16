@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CurrencyForm } from "./currency-form";
 import { getPricingData } from "@/lib/dal/rates";
 import { FEE_LABELS, formatPrice, type PricingSection } from "@/lib/domain/rates-management";
 import { RowAction } from "@/components/dashboard/row-action";
@@ -19,7 +20,8 @@ export async function PricingList({ section }: { section: PricingSection }) {
     detail: `${formatPrice(r.nightlyCents, data.currency)}/noche · Vie/sáb: ${formatPrice(r.weekendNightlyCents ?? r.nightlyCents, data.currency)} · Extra: ${formatPrice(r.extraGuestCents, data.currency)}/huésped/noche · Mínimo ${r.minNights} noche(s)`,
   }));
   return <Card><CardHeader><CardTitle>{SECTION_LABELS[section]}</CardTitle></CardHeader><CardContent className="space-y-4">
-    <p className="text-sm text-muted-foreground">Moneda de la propiedad: {data.currency}.</p>
+    <p className="text-sm text-muted-foreground">Moneda actual: {data.currency}.</p>
+    {data.canChangeCurrency && <CurrencyForm key={data.currency} currency={data.currency} hasPrices={data.rates.length > 0 || data.fees.length > 0 || data.priceRanges.length > 0} />}
     {section === "seasons" && <p className="text-sm text-muted-foreground">Gana la prioridad más alta. Cada unidad necesita una tarifa para las temporadas que cubran sus fechas; si falta, no se puede cotizar.</p>}
     {section !== "seasons" && data.units.length === 0 ? <Link className="underline" href="/app/site/units">Primero crea una unidad</Link> : <Link className="inline-flex rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground" href={`/app/rates/${section}/new`}>Añadir {section === "rates" ? "tarifa" : section === "seasons" ? "temporada" : "cargo"}</Link>}
     {rows.length === 0 && <p className="text-sm text-muted-foreground">Todavía no hay registros.</p>}

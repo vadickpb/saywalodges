@@ -1,4 +1,5 @@
 import "server-only";
+import { currencySchema, CURRENCY_ERROR } from "@/lib/domain/currencies";
 import { requireActiveOrg } from "@/lib/dal/organizations";
 import { getPropertyId } from "@/lib/dal/content";
 import { createClient } from "@/lib/supabase/server";
@@ -13,7 +14,7 @@ async function getPricingContext() {
   if (!activeOrg) return null;
   const supabase = await createClient();
   const propertyId = await getPropertyId(supabase, activeOrg.id);
-  return propertyId ? { supabase, orgId: activeOrg.id, propertyId } : null;
+  return propertyId ? { supabase, orgId: activeOrg.id, propertyId, isOwner: activeOrg.role === "owner" } : null;
 }
 
 // Every entry point resolves a verified session and active membership afresh.
@@ -38,6 +39,7 @@ export async function getPricingData() {
   if (!property.data || !units.data || !seasons.data || !rates.data || !fees.data || !priceRanges.data) throw new Error("No se pudieron cargar las tarifas.");
   return {
     currency: property.data.currency,
+    canChangeCurrency: ctx.isOwner,
     units: units.data.map((u) => ({ id: u.id, name: u.name, active: u.active, maxGuests: u.max_guests, includedGuests: u.included_guests })),
     seasons: seasons.data.map((s) => ({
       id: s.id, name: s.name, startDate: s.start_date, endDate: s.end_date, priority: s.priority,
@@ -140,6 +142,24 @@ export async function clearPriceRange(input: ClearPriceRangeInput): Promise<Writ
   if (error) {
     console.error("clearPriceRange failed:", error.code);
     return { ok: false, error: WRITE_ERROR };
+  }
+  return { ok: true };
+}
+
+// Only the currency column changes: existing prices and financial snapshots are untouched.
+export async function savePropertyCurrency(value: unknown): Promise<WriteResult> {
+  const parsed = currencySchema.safeParse(value);
+  if (!parsed.success) return { ok: false, error: CURRENCY_ERROR };
+  const { activeOrg } = await requireActiveOrg();
+  if (activeOrg?.role !== "owner") return { ok: false, error: CURRENCY_ERROR };
+  const supabase = await createClient();
+  const propertyId = await getPropertyId(supabase, activeOrg.id);
+  if (!propertyId) return { ok: false, error: CURRENCY_ERROR };
+  const { data, error } = await supabase.from("properties").update({ currency: parsed.data })
+    .eq("org_id", activeOrg.id).eq("id", propertyId).select("id");
+  if (error || data?.length !== 1) {
+    console.error("savePropertyCurrency failed:", error ?? "Expected one affected row");
+    return { ok: false, error: CURRENCY_ERROR };
   }
   return { ok: true };
 }

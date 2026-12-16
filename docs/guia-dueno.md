@@ -222,6 +222,22 @@ Desde ese mismo panel puedes editar o eliminar el bloqueo original, convertirlo 
 o cancelar la reserva original. Eliminar o cancelar libera las fechas en ambas unidades y en las demás relacionadas;
 confirma el nombre antes de hacerlo. Si procede de iCal, aparece el canal y la unidad: se cambia en el canal de origen.
 
+### Moneda de la propiedad (SD-1147)
+
+En **Tarifas**, **Temporadas** o **Cargos**, el dueño puede elegir **Soles (S/)** o **Dólares (US$)** y pulsar
+**Guardar moneda**. Las propiedades nuevas empiezan en soles. La moneda de una propiedad existente no cambia
+automáticamente: si hoy aparece USD y cobras en soles, selecciona soles desde esta pantalla.
+
+Cambiar la moneda **no convierte los precios**: una tarifa de US$ 300.00 pasa a S/ 300.00. Los importes de
+tarifas, cargos y precios por rango mantienen sus números. Si ya hay precios guardados, confirma el aviso y
+revisa las tarifas después. La web pública mostrará esos precios con S/ o US$, según tu elección; las nuevas
+cotizaciones y reservas usarán esa moneda.
+
+Las reservas, pagos y cotizaciones ya creados conservan su moneda e importes. Si una cotización anterior
+todavía no se convirtió en reserva y cambiaste la moneda, emite una nueva: el checkout rechaza una moneda
+distinta de la actual. Las cuentas para recibir pagos tienen su propia moneda; revisa que tengas una cuenta
+activa para la moneda elegida en **Ajustes > Cuentas de cobro**.
+
 ### Reservas con precio propio sin tarifas (SD-1146)
 
 En Calendario, selecciona llegada y salida → **Registrar reserva** → escribe **Precio total acordado**.
