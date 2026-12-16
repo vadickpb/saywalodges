@@ -52,7 +52,12 @@ export function ManualBookingForm({ units }: { units: { id: string; name: string
         </div>
         <div className="space-y-2"><Label htmlFor="manual-guests">Huéspedes</Label><Input id="manual-guests" name="guests" type="number" min={1} max={50} step={1} defaultValue={1} required /></div>
         <div className="space-y-2"><Label htmlFor="manual-name">Nombre del huésped</Label><Input id="manual-name" name="name" autoComplete="name" maxLength={200} required /></div>
-        <div className="space-y-2"><Label htmlFor="manual-email">Correo del huésped</Label><Input id="manual-email" name="email" type="email" autoComplete="email" maxLength={254} required /></div>
+        <div className="space-y-2">
+          <Label htmlFor="manual-email">Correo (opcional)</Label>
+          <Input id="manual-email" name="email" type="email" autoComplete="email" maxLength={254}
+            aria-describedby="manual-email-help" />
+          <p id="manual-email-help" className="text-xs text-muted-foreground">Sin correo no se envían avisos al huésped.</p>
+        </div>
         <div className="space-y-2"><Label htmlFor="manual-phone">Teléfono (opcional)</Label><Input id="manual-phone" name="phone" type="tel" autoComplete="tel" maxLength={30} /></div>
         <div className="space-y-2">
           <Label htmlFor="manual-lang">Idioma del huésped</Label>

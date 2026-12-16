@@ -2629,7 +2629,7 @@ isOneToOne: true
         Args: {
           p_check_in: string;
           p_check_out: string;
-          p_guest_email: string;
+          p_guest_email: string | null;
           p_guest_name: string;
           p_guest_phone?: string;
           p_guests: number;

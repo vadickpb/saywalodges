@@ -102,7 +102,9 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         </div>
         <div className="space-y-2">
           <label htmlFor={`${id}-email`} className="block text-sm font-medium">Correo (opcional)</label>
-          <input id={`${id}-email`} name="email" type="email" inputMode="email" autoComplete="off" maxLength={254} className={FIELD} />
+          <input id={`${id}-email`} name="email" type="email" inputMode="email" autoComplete="off" maxLength={254}
+            className={FIELD} aria-describedby={`${id}-email-help`} />
+          <p id={`${id}-email-help`} className="text-xs text-muted-foreground">Sin correo no se envían avisos al huésped.</p>
           {fieldErrors("email")}
         </div>
       </div>

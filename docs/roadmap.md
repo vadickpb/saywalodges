@@ -2178,7 +2178,7 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
   `quoted_total_cents` (calculado) y `total_cents` (acordado); sin correo no hay fila de huésped (`bookings.guest_id` admite nulo, el nombre queda en
   `guest_name`) y no se encola ningún correo al huésped; el pago inicial pasa por `record_manual_payment` (ingreso en Finanzas) y nombre, personas,
   teléfono, nota y recordatorio por `save_stay_details`. pgTAP `0051`, Vitest (esquema, DAL) y Playwright (`e2e/calendar.spec.ts`).
-- **Fuera de alcance**: el canal de la reserva (siempre «directo»); la reserva manual de `/app/bookings/nueva` sigue pidiendo correo.
+- **Fuera de alcance**: el canal de la reserva (añadido en SD-1139); el correo del formulario manual se resuelve en SD-1145.
 
 ### [x] SD-1138 · feat(email): daily owner digest
 `S` · Depende: SD-1137 · Review: `R`
@@ -2208,6 +2208,19 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
 - **Fuera de alcance**: canal WhatsApp, notas de voz, bloquear fechas/pagos vía chat, historial de conversación e interfaz en inglés.
 
 Nota: SD-1143 cambia el nombre predeterminado a Luma y habilita texto gratuito; SD-1142 conserva su nombre histórico.
+
+### [x] SD-1145 · feat(bookings): optional guest e-mail in the manual booking form
+
+- **Hecho**: correo opcional también en `/app/bookings/nueva`, con nombre obligatorio, normalización a null,
+  validación si se indica correo y aviso durante el despliegue si la RPC antigua aún lo exige.
+- **Base de datos**: misma firma y permisos de `create_manual_booking`; sin correo no se crea una ficha de huésped,
+  se conserva el nombre/teléfono y se omiten los avisos al huésped. Los avisos al dueño siguen encolándose.
+  Se recrean `create_manual_booking` (correo opcional y rechazo de caracteres invisibles, bidi y de control),
+  `confirm_payment` y `record_manual_payment` (`v_guest := coalesce(v_guest, b.guest_name)` para conservar el
+  nombre en Finanzas), y `private.enqueue_booking_email` (omite `received`/`confirmed`/`rejected` si `guest_id` es null).
+- **Verificación**: Vitest de validación, DAL y acción; pgTAP de RPC, permisos, notificaciones y pagos;
+  Playwright del formulario manual sin correo y del calendario.
+- **Fuera de alcance**: public checkout stays e-mail-required (el checkout público sigue exigiendo correo).
 
 ### [x] SD-1143 · feat(assistant): rename Luma, free typing and noise handling
 `M` · Depende: SD-1142 · Review: `R+S`
