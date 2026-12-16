@@ -22,7 +22,7 @@ export function PricingSimulator({ units }: { units: { id: string; name: string;
   // A previous response must never be presented as the quote for newer inputs.
   const current = Object.entries(values).every(([key, value]) => state.values?.[key] === value);
   const quote = current ? state.quote : undefined;
-  const price = (cents: number) => formatPrice(cents, quote?.currency ?? "USD");
+  const price = (cents: number) => formatPrice(cents, quote?.currency ?? "PEN");
   const update = (name: keyof Scenario, value: string) => setValues((prev) => ({ ...prev, [name]: value }));
   return <div className="space-y-6"><Card><CardHeader><CardTitle>Simulador de estancia</CardTitle></CardHeader><CardContent className="space-y-4">
     <p className="text-sm text-muted-foreground">Calcula con las tarifas y cargos guardados. El porcentaje de adelanto solo se usa en esta simulación. No verifica disponibilidad ni crea una reserva.</p>

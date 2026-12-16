@@ -28,5 +28,39 @@ test("owner registers a manual booking without e-mail and sees its name in detai
   const row = page.getByRole("listitem").filter({ hasText: stay.unitName });
   await expect(row).toContainText(stay.guestName);
   await row.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/app\/bookings\/[0-9a-f-]{36}$/);
   await expect(page.getByText(stay.guestName, { exact: true }).first()).toBeVisible();
+  const bookingUrl = page.url();
+  const total = page.locator("dt").filter({ hasText: /^Total$/ }).locator("+ dd");
+  const originalTotal = await total.innerText();
+  await page.goto("http://app.localhost:3410/app/rates");
+  const currency = page.getByLabel("Moneda de la propiedad", { exact: true });
+  const original = await currency.inputValue();
+  const next = original === "PEN" ? "USD" : "PEN";
+  try {
+    await currency.selectOption(next);
+    await page.getByRole("button", { name: "Guardar moneda", exact: true }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText("Cambiar la moneda no convierte los precios");
+    await expect(dialog).toContainText("Las reservas y cotizaciones ya creadas conservan su moneda.");
+    await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await expect(page.getByText(`Moneda actual: ${original}.`, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Guardar moneda", exact: true }).click();
+    await dialog.getByRole("button", { name: "Guardar moneda", exact: true }).click();
+    await expect(page.getByText(`Moneda actual: ${next}.`, { exact: true })).toBeVisible();
+    // Every section shares the setting; the existing booking keeps its snapshot.
+    await page.goto("http://app.localhost:3410/app/rates/fees");
+    await expect(page.getByText(`Moneda actual: ${next}.`, { exact: true })).toBeVisible();
+    await page.goto(bookingUrl);
+    await expect(total).toHaveText(originalTotal);
+  } finally {
+    // Restore through the owner UI even on failure: other journeys share this local property.
+    await page.goto("http://app.localhost:3410/app/rates");
+    if (await currency.inputValue() !== original) {
+      await currency.selectOption(original);
+      await page.getByRole("button", { name: "Guardar moneda", exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Guardar moneda", exact: true }).click();
+      await expect(page.getByText(`Moneda actual: ${original}.`, { exact: true })).toBeVisible();
+    }
+  }
 });
