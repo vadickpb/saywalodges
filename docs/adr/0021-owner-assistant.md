@@ -39,3 +39,11 @@ La cuota y los tokens se leen/escriben por RPC con condición de dueño verifica
 El personal no puede consumir cuota, modificar tokens ni consultar el ledger, ni siquiera mediante PostgREST directo.
 Las respuestas de IA pueden equivocarse: las tarjetas y el calendario permiten revisar antes de confirmar.
 Si falta la clave, la cuota es cero o se desactiva el módulo, el comportamiento queda explícito en el panel.
+
+## Actualización SD-1143
+
+El nombre predeterminado pasa a Luma; `ASSISTANT_NAME` mantiene la personalización por instalación.
+El texto siempre está habilitado: un router puro resuelve consultas rápidas, saludos y ruido antes de comprobar IA o cuota.
+Las respuestas locales ofrecen hasta cuatro opciones validadas. Solo las consultas restantes llegan al modelo,
+con un máximo local de 500 caracteres. El prompt guía el rechazo de temas ajenos, sin garantizar un filtro estricto.
+Cada mensaje que llega al modelo consume una unidad, incluso si está fuera de tema. No hay migración ni nueva dependencia.

@@ -7,7 +7,7 @@ import { z } from "zod";
 const envSchema = z.object({
   // Server-only (SD-1142). Quick messages work without a key; zero disables AI.
   ANTHROPIC_API_KEY: z.preprocess((v) => v === "" ? undefined : v, z.string().trim().min(1).optional()),
-  ASSISTANT_NAME: z.string().trim().min(1).max(30).default("Killa"),
+  ASSISTANT_NAME: z.string().trim().min(1).max(30).default("Luma"),
   ASSISTANT_MODEL: z.enum(["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]).default("claude-haiku-5-5"),
   ASSISTANT_MONTHLY_LIMIT: z.coerce.number().int().min(0).max(100000).default(300),
   SUPABASE_URL: z.string().url("SUPABASE_URL must be a valid URL (e.g. https://xxxx.supabase.co)"),

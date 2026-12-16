@@ -1,6 +1,8 @@
 "use client";
 import type { AssistantAnswer, AssistantCard } from "@/lib/domain/assistant/messages";
 import { BookingDraftCard } from "./booking-draft-card";
+import { Button } from "@/components/ui/button";
+import { QUICK_INTENTS, type QuickIntent } from "@/lib/domain/assistant/quick-intents";
 
 export type ChatMessage = AssistantAnswer & { role: "user" | "assistant"; id: number };
 
@@ -32,11 +34,25 @@ export function BalanceCard({ card }: { card: Extract<AssistantCard, { kind: "ba
   );
 }
 
-export function MessageBubble({ message, onEdit }: { message: ChatMessage; onEdit: () => void }) {
+export function MessageBubble({ message, onEdit, onSuggestion, pending }: {
+  message: ChatMessage;
+  onEdit: () => void;
+  onSuggestion: (id: QuickIntent) => void;
+  pending: boolean;
+}) {
   const color = message.role === "user" ? "ml-6 bg-primary text-primary-foreground" : "mr-2 bg-muted";
   return (
     <div className={`space-y-2 rounded-xl p-3 text-sm ${color}`}>
       <p className="whitespace-pre-wrap break-words">{message.text}</p>
+      {message.role === "assistant" && message.suggestions && (
+        <div className="flex flex-wrap gap-2" aria-label="Opciones sugeridas">
+          {message.suggestions.map((id) => (
+            <Button key={id} size="sm" variant="outline" disabled={pending} onClick={() => onSuggestion(id)}>
+              {QUICK_INTENTS.find((chip) => chip.id === id)?.label}
+            </Button>
+          ))}
+        </div>
+      )}
       {message.cards.map((card, index) => {
         if (card.kind === "draft") {
           return <BookingDraftCard key={card.bookingId} card={card} onEdit={onEdit} />;

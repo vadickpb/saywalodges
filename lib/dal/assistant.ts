@@ -25,6 +25,8 @@ import {
   quickIntentSchema,
 } from "@/lib/domain/assistant/quick-intents";
 import { assistantPrompt } from "@/lib/domain/assistant/prompt";
+import { routeQuickIntent, isSmallTalk, looksLikeNoise } from "@/lib/domain/assistant/router";
+import type { QuickIntentId } from "@/lib/domain/assistant/intent-schema";
 import { boundToolResult, toolResultJSON } from "@/lib/domain/assistant/privacy";
 
 const firstName = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] || "Sin nombre";
@@ -410,8 +412,26 @@ export async function askAssistant(
 ): Promise<AssistantAnswer> {
   const input = askSchema.parse({ history, text });
   const ctx = await context();
+  const intent = routeQuickIntent(input.text);
+  if (intent) {
+    try {
+      return answerSchema.parse(await quickAnswer(ctx, intent));
+    } catch {
+      return answer(ASSISTANT_ERROR);
+    }
+  }
+  const suggestions: QuickIntentId[] = ["today", "balances", "reminders", "new_booking"];
+  if (isSmallTalk(input.text)) {
+    return answer(`¡Hola! Soy ${env.ASSISTANT_NAME} 👋. Aquí estoy para ayudarte con tu alojamiento.`, suggestions);
+  }
+  if (looksLikeNoise(input.text)) {
+    return answer("No te entendí 🙈. Prueba con una de estas opciones:", suggestions);
+  }
   if (!env.ANTHROPIC_API_KEY || env.ASSISTANT_MONTHLY_LIMIT === 0) {
-    return answer(AI_OFF);
+    return answer(AI_OFF, suggestions);
+  }
+  if (input.text.length > 500) {
+    return answer("Tu mensaje es un poco largo. Prueba con una consulta de hasta 500 caracteres.", suggestions);
   }
   let inputTokens = 0;
   let outputTokens = 0;

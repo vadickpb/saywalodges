@@ -2195,7 +2195,7 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
 `M` · Depende: SD-1137 · Review: `R+S`
 - **Alcance**: canal Directo (predeterminado), Airbnb, Booking u Otro y código de reserva opcional al registrar desde el calendario.
 - **Hecho**: columnas `channel` y `channel_ref` inmutables, código normalizado y validado; pagos manuales con el canal de la reserva
-  en Finanzas. Calendario con color del canal, panel y detalle con canal/código y enlace Airbnb; borradores de Killa con los mismos
+  en Finanzas. Calendario con color del canal, panel y detalle con canal/código y enlace Airbnb; borradores de Luma con los mismos
   campos. RPC compatible para reservas directas antes de aprobar la migración y error amable para canales aún no disponibles.
   Vitest, pgTAP `0054` (más regresión `0051`) y Playwright `e2e/calendar.spec.ts`.
 - **Fuera de alcance**: el resumen diario del dueño aún etiqueta las reservas registradas como directas; editar el canal después
@@ -2206,6 +2206,16 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
 - **Alcance**: asistente flotante del dueño con consultas gratuitas predefinidas e IA configurable, cuota mensual por organización y borradores de reserva confirmados por el dueño.
 - **Hecho**: módulo `assistant`, configuración de nombre/modelo/límite, SDK oficial Anthropic con herramientas validadas, lectura con sesión/RLS y ledger por RPC; tarjetas de estadías, saldos y borradores que reutilizan `createCalendarBookingAction`. Conversación solo en memoria del cliente. ADR 0021 y guía `docs/assistant.md`; Vitest y pgTAP `0053`.
 - **Fuera de alcance**: canal WhatsApp, notas de voz, bloquear fechas/pagos vía chat, historial de conversación e interfaz en inglés.
+
+Nota: SD-1143 cambia el nombre predeterminado a Luma y habilita texto gratuito; SD-1142 conserva su nombre histórico.
+
+### [x] SD-1143 · feat(assistant): rename Luma, free typing and noise handling
+`M` · Depende: SD-1142 · Review: `R+S`
+- **Alcance**: nombre configurable Luma y texto siempre disponible, sin clave API para consultas rápidas.
+- **Hecho**: router puro con normalización, consultas rápidas, saludos y detección conservadora de ruido; hasta cuatro
+  sugerencias como botones accesibles. IA solo tras las rutas locales, límite de 500 caracteres y prompt para temas ajenos.
+  Pruebas Vitest de rutas, orden, cuota y configuración; Playwright sin clave. Sin migración ni nuevas dependencias.
+- **Fuera de alcance**: rate limit per minute, conversation memory, voice.
 
 ### [ ] SD-1112 · feat(marketing): SEO content
 `S` · Depende: SD-1110 · Review: `R`

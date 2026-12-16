@@ -23,6 +23,6 @@ export default defineConfig({
     url: "http://localhost:3410",
     reuseExistingServer: false,
     timeout: 30_000,
-    env: bookingAppEnv(),
+    env: { ...bookingAppEnv(), ANTHROPIC_API_KEY: "", ASSISTANT_NAME: "Luma" },
   },
 });

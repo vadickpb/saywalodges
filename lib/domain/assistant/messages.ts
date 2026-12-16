@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { quickIntentSchema, type QuickIntentId } from "./intent-schema";
 import { draftSchema } from "./tools";
 
 const control =
@@ -40,11 +41,16 @@ export const draftCardSchema = z.object({
   input: draftSchema,
 });
 export const cardSchema = z.discriminatedUnion("kind", [stayCardSchema, balanceCardSchema, draftCardSchema]);
-export const answerSchema = z.object({ text: z.string().max(12000), cards: z.array(cardSchema) });
+export const answerSchema = z.object({
+  text: z.string().max(12000),
+  cards: z.array(cardSchema),
+  suggestions: z.array(quickIntentSchema).max(4).optional(),
+});
 export type AssistantAnswer = z.infer<typeof answerSchema>;
 export type AssistantCard = z.infer<typeof cardSchema>;
 export type BookingDraftCard = z.infer<typeof draftCardSchema>;
-export const answer = (text: string): AssistantAnswer => ({ text, cards: [] });
+export const answer = (text: string, suggestions?: QuickIntentId[]): AssistantAnswer =>
+  answerSchema.parse({ text, cards: [], ...(suggestions ? { suggestions } : {}) });
 export const ASSISTANT_ERROR = "No pude responder ahora. Inténtalo de nuevo en unos minutos.";
 export const AI_OFF =
-  "Puedes usar los botones gratuitos. Pide al administrador activar las consultas con IA.";
+  "Por ahora entiendo estas consultas. Toca una opción o escríbela con otras palabras.";

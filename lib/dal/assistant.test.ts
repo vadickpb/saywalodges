@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
     ANTHROPIC_API_KEY: "test",
     ASSISTANT_MONTHLY_LIMIT: 300,
     ASSISTANT_MODEL: "claude-haiku-5-5",
-    ASSISTANT_NAME: "Killa",
+    ASSISTANT_NAME: "Luma",
   },
 }));
 vi.mock("@/lib/env", () => ({ env: mocks.env }));
@@ -89,15 +89,55 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("assistant DAL", () => {
+  it("routes typed quick requests before AI, quota and the missing-key check", async () => {
+    const ai = client();
+    for (const key of ["test", ""]) {
+      mocks.env.ANTHROPIC_API_KEY = key;
+      expect(await askAssistant([], "que hay hoy", ai)).toEqual(await answerQuickIntent("today"));
+    }
+    expect(ai.messages.create).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("answers small talk and noise locally with at most four valid suggestions", async () => {
+    const ai = client();
+    for (const key of ["test", ""]) {
+      mocks.env.ANTHROPIC_API_KEY = key;
+      for (const text of ["hola", "gracias", "ok", "chau", "asdfgh", "!!!"]) {
+        const result = await askAssistant([], text, ai);
+        expect(result.suggestions).toEqual(["today", "balances", "reminders", "new_booking"]);
+        expect(result.text).toContain(["asdfgh", "!!!"].includes(text) ? "No te entendí" : "Luma");
+      }
+    }
+    expect(ai.messages.create).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it("offers suggestions for unmatched text without AI and sends it to the model with AI", async () => {
+    const ai = client(response());
+    mocks.env.ANTHROPIC_API_KEY = "";
+    expect((await askAssistant([], "cuanto cuesta una noche", ai)).suggestions).toHaveLength(4);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    mocks.env.ANTHROPIC_API_KEY = "test";
+    await askAssistant([], "cuanto cuesta una noche", ai);
+    expect(ai.messages.create).toHaveBeenCalledOnce();
+    expect(mocks.rpc).toHaveBeenCalledWith("assistant_consume", { p_org_id: ID, p_limit: 300 });
+  });
+  it("refuses more than 500 characters locally while allowing exactly 500 on the AI path", async () => {
+    const ai = client(response());
+    expect((await askAssistant([], "una consulta ".repeat(40), ai)).text).toContain("500 caracteres");
+    expect(ai.messages.create).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    await askAssistant([], "a ".repeat(249) + "ab", ai);
+    expect(ai.messages.create).toHaveBeenCalledOnce();
+  });
   it("drops leading assistant history and a leading assistant exposed by the ten-message slice", async () => {
     const ai = client(response());
     await askAssistant(
       [
-        { role: "assistant", content: "Hola soy Killa" },
+        { role: "assistant", content: "Hola soy Luma" },
         { role: "assistant", content: "Otra respuesta" },
         { role: "user", content: "Consulta anterior" },
       ],
-      "Hoy",
+      "Consulta del alojamiento",
       ai,
     );
     expect(ai.messages.create.mock.calls[0][0].messages[0]).toEqual({
@@ -248,17 +288,17 @@ describe("assistant DAL", () => {
   it("keeps AI off for missing key or a zero limit", async () => {
     const ai = client();
     mocks.env.ANTHROPIC_API_KEY = "";
-    expect((await askAssistant([], "Hola", ai)).text).toContain("botones gratuitos");
+    expect((await askAssistant([], "Unidades", ai)).text).toContain("Por ahora entiendo");
     mocks.env.ANTHROPIC_API_KEY = "test";
     mocks.env.ASSISTANT_MONTHLY_LIMIT = 0;
-    expect((await askAssistant([], "Hola", ai)).text).toContain("botones gratuitos");
+    expect((await askAssistant([], "Unidades", ai)).text).toContain("Por ahora entiendo");
     expect(ai.messages.create).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
   it("refuses at the quota without contacting the provider", async () => {
     mocks.rpc.mockResolvedValue({ data: { ok: false, used: 300, limit: 300 }, error: null });
     const ai = client();
-    expect((await askAssistant([], "Hola", ai)).text).toContain("límite del mes");
+    expect((await askAssistant([], "Unidades", ai)).text).toContain("límite del mes");
     expect(ai.messages.create).not.toHaveBeenCalled();
   });
   it("fails closed on a DB error or malformed quota", async () => {
@@ -268,7 +308,7 @@ describe("assistant DAL", () => {
       { data: { ok: true }, error: null },
     ]) {
       mocks.rpc.mockResolvedValue(result);
-      expect((await askAssistant([], "Hola", ai)).text).toBe(ASSISTANT_ERROR);
+      expect((await askAssistant([], "Unidades", ai)).text).toBe(ASSISTANT_ERROR);
     }
     expect(ai.messages.create).not.toHaveBeenCalled();
   });
@@ -278,7 +318,7 @@ describe("assistant DAL", () => {
       tool("list_stays", { from: "2026-12-16", to: "2026-12-16", unitId: null }, "s"),
     ];
     const ai = client(response(blocks, "tool_use"), response());
-    expect((await askAssistant([{ role: "user", content: "¿Cómo va todo?" }], "Hoy", ai)).cards).toHaveLength(
+    expect((await askAssistant([{ role: "user", content: "¿Cómo va todo?" }], "Consulta del alojamiento", ai)).cards).toHaveLength(
       1,
     );
     const params = ai.messages.create.mock.calls[1][0];
@@ -313,7 +353,7 @@ describe("assistant DAL", () => {
       tool("delete_booking", {}),
     ]) {
       const ai = client(response([block], "tool_use"), response());
-      await askAssistant([], "Hola", ai);
+      await askAssistant([], "Unidades", ai);
       expect(
         ai.messages.create.mock.calls[1][0].messages.find(
           (m) => Array.isArray(m.content) && m.role === "user",
@@ -324,12 +364,12 @@ describe("assistant DAL", () => {
   });
   it("stops after four model iterations", async () => {
     const ai = client(...Array.from({ length: 4 }, () => response([tool("list_units", {})], "tool_use")));
-    expect((await askAssistant([], "Hola", ai)).text).toContain("más concreta");
+    expect((await askAssistant([], "Unidades", ai)).text).toContain("más concreta");
     expect(ai.messages.create).toHaveBeenCalledTimes(4);
   });
   it("maps refusal and max_tokens to friendly messages while accounting for usage", async () => {
     for (const reason of ["refusal", "max_tokens"] as const) {
-      const result = await askAssistant([], "Hola", client(response([], reason)));
+      const result = await askAssistant([], "Unidades", client(response([], reason)));
       expect(result.text).toContain(reason === "refusal" ? "No puedo" : "demasiado larga");
     }
     expect(mocks.rpc.mock.calls.filter((c) => c[0] === "assistant_record_tokens")).toHaveLength(2);
@@ -352,11 +392,11 @@ describe("assistant DAL", () => {
     ai.messages.create.mockRejectedValueOnce(
       new Anthropic.APIError(500, undefined, "secret database provider", new Headers()),
     );
-    expect((await askAssistant([], "Hola", ai)).text).toBe(ASSISTANT_ERROR);
+    expect((await askAssistant([], "Unidades", ai)).text).toBe(ASSISTANT_ERROR);
     expect(console.error).toHaveBeenCalledWith("assistant.failed", { errorName: "APIError" });
     const partial = client(response([tool("list_units", {})], "tool_use"));
     partial.messages.create.mockRejectedValue(new Error("timeout secret"));
-    expect((await askAssistant([], "Hola", partial)).text).toBe(ASSISTANT_ERROR);
+    expect((await askAssistant([], "Unidades", partial)).text).toBe(ASSISTANT_ERROR);
     expect(mocks.rpc).toHaveBeenCalledWith("assistant_record_tokens", {
       p_org_id: ID,
       p_input: 15,
