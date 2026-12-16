@@ -1,0 +1,32 @@
+import { z } from "zod";
+import { parseCalendarPeriod, type CalendarBlock } from "./calendar";
+
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+const text = (max: number) => z.string().max(max).refine((value) => !CONTROL.test(value)).transform((v) => v.trim());
+export const updateManualBlockNoteSchema = z.object({ id: z.uuid(), note: text(500) });
+export const cancelBookingFromCalendarSchema = z.object({ bookingId: z.uuid(), reason: text(200).default("") });
+export const MANAGE_UNAVAILABLE = "Esta opción estará disponible en unos minutos. Inténtalo luego.";
+
+export const calendarOriginRowSchema = z.object({
+  id: z.uuid(), unit_id: z.uuid(), source: z.enum(["manual", "booking", "ical"]), period: z.unknown(),
+  note: z.string().nullable(), booking_id: z.uuid().nullable(), feed_id: z.uuid().nullable(),
+  external_uid: z.string().nullable(), derived_from: z.null(),
+});
+
+export function mapCalendarOrigin(value: unknown, unitNames: Map<string, string>): CalendarBlock["origin"] {
+  const row = calendarOriginRowSchema.parse(value);
+  const unitName = unitNames.get(row.unit_id);
+  if (!unitName) return undefined;
+  return {
+    id: row.id, unitId: row.unit_id, unitName, source: row.source, ...parseCalendarPeriod(row.period),
+    note: row.source === "manual" ? row.note : null, derived: false,
+    stayKey: row.source === "booking" && row.booking_id ? { kind: "booking", bookingId: row.booking_id }
+      : row.source === "ical" && row.feed_id && row.external_uid && /^[a-f0-9]{64}$/.test(row.external_uid)
+        ? { kind: "ical", feedId: row.feed_id, externalUid: row.external_uid } : null,
+  };
+}
+
+/** A missing origin fails closed: never mutate a shadow id or infer its origin from its note. */
+export function calendarPanelTarget(block: CalendarBlock) {
+  return block.derived ? block.origin ?? null : block;
+}

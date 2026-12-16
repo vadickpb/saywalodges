@@ -20,12 +20,12 @@ select hasnt_function('public', 'create_calendar_booking',
   'old 18-argument calendar booking function is absent');
 select ok(has_function_privilege('authenticated',
   'public.create_calendar_booking(uuid,uuid,date,date,integer,text,text,text,text,integer,integer,'
-    || 'public.payment_method,text,numeric,uuid,text,date,uuid,public.finance_channel,text)',
-  'EXECUTE'), 'authenticated can execute the new 20-argument signature');
+    || 'public.payment_method,text,numeric,uuid,text,date,uuid,public.finance_channel,text,uuid)',
+  'EXECUTE'), 'authenticated can execute the current calendar booking signature');
 select ok(not has_function_privilege('anon',
   'public.create_calendar_booking(uuid,uuid,date,date,integer,text,text,text,text,integer,integer,'
-    || 'public.payment_method,text,numeric,uuid,text,date,uuid,public.finance_channel,text)',
-  'EXECUTE'), 'anon cannot execute the new 20-argument signature');
+    || 'public.payment_method,text,numeric,uuid,text,date,uuid,public.finance_channel,text,uuid)',
+  'EXECUTE'), 'anon cannot execute the current calendar booking signature');
 select set_config('request.jwt.claims', '{"sub":"c5d77e30-4a6b-4e8c-9f21-7b3a1d2e6f40"}', true);
 set local role authenticated;
 select throws_ok($$select public.create_calendar_booking('bf88f504-051f-4fdc-ab73-4fa12d715817',

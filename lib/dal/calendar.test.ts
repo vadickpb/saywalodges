@@ -9,6 +9,7 @@ import {
   readCalendar,
   createManualBlock,
   deleteManualBlock,
+  updateManualBlockNote,
   CALENDAR_ERROR,
   OVERLAP_ERROR,
 } from "./calendar";
@@ -25,7 +26,7 @@ function fake(results: Result[], rpcResult: Result = { data: "block", error: nul
   const rpc = vi.fn().mockResolvedValue(rpcResult);
   const from = vi.fn(() => builder);
   const supabase = { from, rpc } as unknown as SupabaseClient<Database>;
-  return { ctx: { supabase, orgId: "org", propertyId: "property" }, calls, rpc, from };
+  return { ctx: { supabase, orgId: "org", propertyId: "property", isOwner: false }, calls, rpc, from };
 }
 const unit = { id: "u1", name: "Cabaña", active: true };
 const row = {
@@ -40,12 +41,51 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
+describe("managing manual notes during rollout", () => {
+  it("calls the update RPC with the verified org and handles missing signatures safely", async () => {
+    for (const code of ["PGRST202", "42883", "42501"]) {
+      const f = fake([], { data: null, error: { code, message: "secret" } });
+      const result = await updateManualBlockNote(f.ctx, { id: "origin", note: "Nota" });
+      expect(f.rpc).toHaveBeenCalledWith("update_manual_calendar_block", {
+        p_org_id: "org", p_block_id: "origin", p_note: "Nota",
+      });
+      expect(result).toMatchObject({ ok: false });
+      expect(JSON.stringify(result)).not.toContain("secret");
+      if (code !== "42501") expect(result).toMatchObject({ error: expect.stringContaining("disponible") });
+    }
+    expect(await updateManualBlockNote(fake([]).ctx, { id: "origin", note: "" })).toEqual({ ok: true });
+  });
+});
+describe("shadow origins", () => {
+  const originId = "ee114400-0000-4000-8000-000000000001";
+  const unitId = "ee114400-0000-4000-8000-000000000002";
+  const origin = { id: originId, unit_id: unitId, period: "[2027-02-02,2027-02-05)", source: "manual",
+    note: "Origin note", booking_id: null, feed_id: null, external_uid: null, derived_from: null };
+  it("resolves origins through a tenant-scoped query even outside the selected unit", async () => {
+    const f = fake([{ data: [unit, { id: unitId, name: "Villa", active: true }], error: null },
+      { data: [{ ...row, derived_from: originId }], error: null }, { data: [origin], error: null }]);
+    const result = await readCalendar(f.ctx, "2027-02", "u1");
+    expect(result.blocks[0].origin).toMatchObject({ id: originId, unitId, unitName: "Villa", note: "Origin note" });
+    expect(f.calls).toContainEqual({ method: "in", args: ["id", [originId]] });
+    expect(f.calls.filter((c) => c.method === "eq" && c.args[0] === "org_id")).toHaveLength(3);
+  });
+  it("keeps occupied dates when the origin query fails or returns invalid rows", async () => {
+    for (const response of [{ data: null, error: { code: "42501" } }, { data: [{ ...origin, period: "bad" }], error: null }]) {
+      const f = fake([{ data: [unit, { id: unitId, name: "Villa", active: true }], error: null },
+        { data: [{ ...row, derived_from: originId }], error: null }, response]);
+      const result = await readCalendar(f.ctx, "2027-02", "u1");
+      expect(result.blocks).toHaveLength(1);
+      expect(result.blocks[0].origin).toBeUndefined();
+      expect(result.blocks[0].start).toBe("2027-01-30");
+    }
+  });
+});
 describe("authenticated calendar reads", () => {
   it("derives the property from verified active org, never client input", async () => {
     const f = fake([{ data: { id: "property" }, error: null }]);
     mocks.org.mockResolvedValue({ activeOrg: { id: "org" } });
     mocks.client.mockResolvedValue(f.ctx.supabase);
-    expect(await getCalendarContext()).toEqual(f.ctx);
+    expect(await getCalendarContext()).toEqual({ ...f.ctx, isOwner: false });
     expect(mocks.org).toHaveBeenCalledOnce();
     expect(f.calls).toContainEqual({ method: "eq", args: ["org_id", "org"] });
     mocks.org.mockResolvedValue({ activeOrg: null });
@@ -204,6 +244,7 @@ describe("authenticated calendar reads", () => {
     const f = fake([
       { data: [unit], error: null },
       { data: [{ ...row, derived_from: "original" }], error: null },
+      { data: [], error: null },
     ]);
     expect((await readCalendar(f.ctx, "2027-02")).blocks[0]).toMatchObject({ source: "manual", derived: true });
   });

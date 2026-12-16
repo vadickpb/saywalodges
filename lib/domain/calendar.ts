@@ -20,6 +20,7 @@ export type CalendarChannel = "airbnb" | "booking" | "vrbo" | "other";
 export type CalendarBlock = DateRange & {
   id: string; unitId: string; source: CalendarSource; note: string | null; derived: boolean; channel?: CalendarChannel | null;
   channelRef?: string | null;
+  origin?: Omit<CalendarBlock, "origin"> & { unitName: string };
   /** SD-1129: identifies the stay (a web/manual booking, or an iCal reservation) and carries what the owner already saved. */
   stayKey?: StayKey | null; stay?: StayDetails | null;
   /** SD-1136: money and status of a web/manual booking, so the stay panel can show what Airbnb shows (total, paid, balance). */

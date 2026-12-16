@@ -261,7 +261,7 @@ test("a refreshed calendar closes the detail when another action removes its blo
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-test("combined-unit shadows explain their origin and release when the parent manual block is deleted", async ({ page, stay }) => {
+test("combined-unit shadow deletes its origin and frees both units", async ({ page, stay }) => {
   const stack = localBookingStack();
   const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
   const orgId = "bf88f504-051f-4fdc-ab73-4fa12d715817";
@@ -290,27 +290,106 @@ test("combined-unit shadows explain their origin and release when the parent man
       await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
     }).toPass();
     const shadow = page.getByRole("dialog");
-    await expect(shadow.getByText(`Ocupada por «${stay.unitName}»`, { exact: true })).toBeVisible();
-    await expect(shadow.getByText("Se libera sola al eliminar el bloqueo o cancelar la reserva en la unidad de origen."))
-      .toBeVisible();
+    await expect(shadow.getByRole("heading", { name: `Ocupada por ${stay.unitName}`, exact: true })).toBeVisible();
+    await expect(shadow.getByRole("link", { name: `Ir al calendario de ${stay.unitName}` })).toBeVisible();
     await expect(shadow.getByRole("button", { name: "Eliminar bloqueo", exact: true })).toHaveCount(0);
-    await page.goto(`http://app.localhost:3410/app/calendar?month=2027-12&unit=${stay.unitId}`);
-    await expect(async () => {
-      await page.locator('[data-date="2027-12-08"]').click();
-      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
-    }).toPass();
-    await page.getByRole("dialog").getByRole("button", { name: "Eliminar bloqueo", exact: true }).click();
+    await shadow.getByRole("button", { name: `Eliminar el bloqueo en ${stay.unitName}`, exact: true }).click();
+    await expect(page.getByRole("alertdialog").getByText(/Se liberarán las fechas en ambas unidades/)).toBeVisible();
     await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar bloqueo", exact: true }).click();
     await expect(page.locator('[data-date="2027-12-08"]')).toHaveAttribute("aria-label", /Libre/);
     const shadows = await admin.from("calendar_blocks").select("id").eq("unit_id", childId);
     expect(shadows.error).toBeNull();
     expect(shadows.data).toEqual([]);
+    const original = await admin.from("calendar_blocks").select("id").eq("unit_id", stay.unitId);
+    expect(original.error).toBeNull();
+    expect(original.data).toEqual([]);
   } finally {
     await admin.from("calendar_blocks").delete().eq("unit_id", stay.unitId);
     await admin.from("unit_components").delete().eq("parent_unit_id", stay.unitId);
     await admin.from("units").delete().eq("id", childId);
   }
 });
+
+for (const fromShadow of [false, true]) {
+  test(`owner edits, converts and cancels from the ${fromShadow ? "shadow" : "original"} panel`, async ({ page, stay }) => {
+    const stack = localBookingStack();
+    const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    const orgId = "bf88f504-051f-4fdc-ab73-4fa12d715817";
+    const propertyId = "131583b5-785e-4127-81f0-e097163c5654";
+    const childId = randomUUID();
+    if (fromShadow) {
+      const child = await admin.from("units").insert({ id: childId, org_id: orgId, property_id: propertyId,
+        name: `E2E child ${childId}`, kind: "entire_place", max_guests: 2, included_guests: 2, active: true });
+      expect(child.error).toBeNull();
+      const relation = await admin.from("unit_components").insert({ org_id: orgId, property_id: propertyId,
+        parent_unit_id: stay.unitId, child_unit_id: childId });
+      expect(relation.error).toBeNull();
+    }
+    try {
+      await openCalendar(page, stay.unitId, stay.checkIn.slice(0, 7));
+      await page.locator(`[data-date="${stay.checkIn}"]`).click();
+      await page.locator(`[data-date="${stay.checkOut}"]`).click();
+      await page.getByRole("region", { name: "Fechas seleccionadas" })
+        .getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+      await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("aria-label", /Manual/);
+      if (fromShadow) await page.goto(`http://app.localhost:3410/app/calendar?month=${stay.checkIn.slice(0, 7)}&unit=${childId}`);
+      await expect(async () => {
+        await page.locator(`[data-date="${stay.checkIn}"]`).click();
+        await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
+      }).toPass();
+      const panel = page.getByRole("dialog");
+      if (fromShadow) await panel.getByRole("button", { name: `Editar nota del bloqueo en ${stay.unitName}` }).click();
+      await panel.getByLabel("Nota del bloqueo", { exact: true }).fill("Llegan por la tarde");
+      await panel.getByRole("button", { name: "Guardar nota", exact: true }).click();
+      await expect(panel.getByText("Nota guardada.", { exact: true })).toBeVisible();
+      const original = await admin.from("calendar_blocks").select("id, note").eq("unit_id", stay.unitId)
+        .is("derived_from", null).single();
+      expect(original.error).toBeNull();
+      expect(original.data?.note).toBe("Llegan por la tarde");
+      await panel.getByRole("button", { name: "Convertir en reserva", exact: true }).click();
+      await expect(panel.getByText("Las noches que no uses quedarán libres.")).toBeVisible();
+      const shortenedEnd = new Date(Date.parse(`${stay.checkOut}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+      await panel.getByLabel("Salida", { exact: true }).fill(shortenedEnd);
+      await panel.getByLabel("Nombre (opcional)").fill("Conversión E2E");
+      await panel.getByLabel(/^Precio total acordado/).fill("200");
+      await panel.getByLabel(/^Monto/).fill("100");
+      await panel.getByLabel("Cómo pagó").selectOption("cash");
+      const fx = panel.getByLabel(/^Tipo de cambio/);
+      if (await fx.count()) await fx.fill("3.75");
+      await panel.getByRole("button", { name: "Registrar reserva", exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
+      const removed = await admin.from("calendar_blocks").select("id").eq("id", original.data!.id);
+      expect(removed.error).toBeNull();
+      expect(removed.data).toEqual([]);
+      const booking = await admin.from("bookings").select("id, unit_id, check_out").eq("unit_id", stay.unitId).single();
+      expect(booking.error).toBeNull();
+      expect(booking.data).toMatchObject({ unit_id: stay.unitId, check_out: shortenedEnd });
+      await expect(page.locator(`[data-date="${shortenedEnd}"]`)).toHaveAttribute("aria-label", /Libre/);
+      if (!fromShadow) await expect(page.getByTitle(/^Conversión · /).first()).toBeVisible();
+      await page.locator(`[data-date="${stay.checkIn}"]`).click();
+      await expect(panel.getByText(/Esta reserva tiene pagos registrados/)).toBeVisible();
+      await panel.getByLabel("Motivo de cancelación (opcional)").fill("Cambio de planes");
+      await panel.getByRole("button", {
+        name: fromShadow ? `Cancelar reserva en ${stay.unitName}` : "Cancelar reserva", exact: true,
+      }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Cancelar reserva", exact: true }).click();
+      await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("aria-label", /Libre/);
+      const blocks = await admin.from("calendar_blocks").select("id").in("unit_id", [stay.unitId, childId]);
+      expect(blocks.error).toBeNull();
+      expect(blocks.data).toEqual([]);
+      const payments = await admin.from("payments").select("status").eq("booking_id", booking.data!.id);
+      expect(payments.error).toBeNull();
+      expect(payments.data).toEqual([{ status: "approved" }]);
+    } finally {
+      if (fromShadow) {
+        await admin.from("calendar_blocks").delete().eq("unit_id", stay.unitId);
+        await admin.from("unit_components").delete().eq("parent_unit_id", stay.unitId);
+        await admin.from("units").delete().eq("id", childId);
+      }
+    }
+  });
+}
 
 // SD-1135: a stay that crosses a month boundary (31 dic → 2 ene) can be picked in the owner calendar,
 // even after moving to the next month between the two taps.

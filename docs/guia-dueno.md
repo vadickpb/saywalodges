@@ -177,7 +177,9 @@ Al tocar una estadía iCal verás el nombre que hayas guardado o su canal de ori
 
 El panel explica qué comparte el canal. Puedes escribir el nombre y los datos del huésped aquí: se guardan en este panel y no se envían a Airbnb o Booking. Las fechas se actualizan solas desde el canal; para cambiarlas, hazlo allí. Para el dueño, cuando una estadía de Airbnb o Booking ya empezó y Finanzas está habilitado, **Registrar el ingreso en Finanzas** abre el flujo existente de alquileres por completar. El enlace también puede aparecer si el ingreso ya se completó; la lista de Finanzas muestra solo los pendientes.
 
-Para quitar un bloqueo manual, toca cualquiera de sus noches, pulsa **Eliminar bloqueo** y confirma. Si aparece «Ocupada por…», es una sombra de una unidad combinada: abre la unidad indicada y elimina el bloqueo original allí; se liberan también sus sombras.
+Para quitar un bloqueo manual, toca cualquiera de sus noches, pulsa **Eliminar bloqueo** y confirma. Si aparece
+«Ocupada por…», el panel permite gestionar el bloqueo de la unidad indicada desde aquí o abrir su calendario;
+al eliminar el original se liberan también sus sombras.
 
 ### Cambiar el precio de unas fechas
 
@@ -187,3 +189,22 @@ Para quitar un bloqueo manual, toca cualquiera de sus noches, pulsa **Eliminar b
 4. Para volver a la tarifa normal o de temporada, selecciona el rango otra vez, entra en **Cambiar precio** y pulsa **Quitar cambio de precio**.
 
 Si un rango nuevo se cruza con otro cambio, el sistema conserva automáticamente las partes que quedan a los lados. La fecha de salida nunca cambia de precio.
+
+## Gestionar bloqueos y reservas desde el calendario
+
+Toca una noche ocupada para abrir la estadía. En un bloqueo manual puedes editar la nota y pulsar **Guardar nota**;
+solo se guarda cuando lo pides. **Eliminar bloqueo** libera sus noches. **Convertir en reserva** abre el formulario
+con las fechas del bloqueo: puedes usar todo el rango o una parte. Las noches que no uses quedarán libres.
+Registrar o convertir una reserva y cancelarla son acciones exclusivas del dueño.
+
+En una reserva registrada o recibida por la web, **Cancelar reserva** pide confirmación y permite escribir un motivo
+opcional. Libera las fechas, pero no devuelve dinero: los pagos aprobados y el ingreso permanecen en Finanzas.
+Los datos de contacto, nota y recordatorio siguen disponibles en la ficha de estadía.
+Las fechas, precio y canal de una reserva existente son inmutables para conservar lo acordado y su auditoría
+(ADR 0020): **para mover una reserva: cancélala y regístrala de nuevo**. Revisa disponibilidad antes de cancelarla.
+
+**Fechas ocupadas por otra unidad.** Si bloqueas Villa Completa, sus casas quedan ocupadas; si ocupas una casa,
+Villa Completa también lo refleja. El panel muestra «Ocupada por …» y permite ir al calendario de origen.
+Desde ese mismo panel puedes editar o eliminar el bloqueo original, convertirlo en reserva en su unidad original,
+o cancelar la reserva original. Eliminar o cancelar libera las fechas en ambas unidades y en las demás relacionadas;
+confirma el nombre antes de hacerlo. Si procede de iCal, aparece el canal y la unidad: se cambia en el canal de origen.
