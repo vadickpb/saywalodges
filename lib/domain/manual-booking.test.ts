@@ -18,6 +18,14 @@ describe("manualBookingSchema", () => {
     }
   });
   it("accepts an empty phone", () => expect(manualBookingSchema.safeParse({ ...booking, phone: "" }).success).toBe(true));
+  it("normalizes omitted, null and blank e-mail to null while keeping the name required", () => {
+    for (const email of [undefined, null, "", "   "]) {
+      expect(manualBookingSchema.parse({ ...booking, email }).email).toBeNull();
+    }
+    for (const bad of [{ name: " " }, { email: "a".repeat(250) + "@x.pe" }, { email: "a b@x.pe" }]) {
+      expect(manualBookingSchema.safeParse({ ...booking, ...bad }).success).toBe(false);
+    }
+  });
 });
 
 describe("parseMoneyToCents", () => {

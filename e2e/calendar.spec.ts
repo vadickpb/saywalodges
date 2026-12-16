@@ -458,6 +458,9 @@ test("owner registers a booking from the calendar with an agreed price and a pay
   await bar.getByRole("button", { name: "Registrar reserva", exact: true }).click();
 
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Correo (opcional)")).toHaveValue("");
+  await expect(dialog.getByLabel("Correo (opcional)")).not.toHaveAttribute("required");
+  await expect(dialog.getByText("Sin correo no se envían avisos al huésped.")).toBeVisible();
   await dialog.getByText("Airbnb", { exact: true }).click();
   await expect(dialog.getByRole("radio", { name: "Airbnb", exact: true })).toBeChecked();
   await dialog.getByLabel("Código de reserva (opcional)").fill("hmabc12345");

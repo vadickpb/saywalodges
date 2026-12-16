@@ -214,7 +214,12 @@ export async function createManualBooking(ctx: Context, input: ManualBookingInpu
   });
   if (error) {
     log("warn", "bookings.manual_failed", { code: error.code ?? "UNKNOWN", outcome: "create" });
-    return { ok: false, error: manualActionError("booking", error.code) };
+    return {
+      ok: false,
+      error: error.code === "22023" && input.email === null
+        ? "Por ahora este formulario necesita un correo; inténtalo de nuevo en unos minutos."
+        : manualActionError("booking", error.code),
+    };
   }
   const parsed = manualBookingResultSchema.safeParse(data);
   if (!parsed.success) {

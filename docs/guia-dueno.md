@@ -181,6 +181,19 @@ Para quitar un bloqueo manual, toca cualquiera de sus noches, pulsa **Eliminar b
 «Ocupada por…», el panel permite gestionar el bloqueo de la unidad indicada desde aquí o abrir su calendario;
 al eliminar el original se liberan también sus sombras.
 
+### Registrar una reserva sin correo
+
+En **Reservas → Nueva reserva manual** (`/app/bookings/nueva`), completa la unidad, fechas, personas y nombre.
+El campo **Correo (opcional)** puede quedar vacío: sin correo no se envían avisos al huésped. El nombre y el teléfono
+se conservan en la reserva y los cobros muestran el nombre en Finanzas. Los avisos al dueño siguen funcionando.
+La reserva manual queda pendiente de pago y conserva su plazo habitual para registrar el adelanto.
+
+Desde el calendario también puedes registrar una reserva sin correo; allí queda confirmada como hasta ahora.
+El formulario público que completa el huésped sigue pidiendo correo.
+
+Si aparece «Por ahora este formulario necesita un correo; inténtalo de nuevo en unos minutos.», espera a que termine
+el despliegue de la base de datos y vuelve a intentar, o registra un correo válido.
+
 ### Cambiar el precio de unas fechas
 
 1. En `/app/calendar`, selecciona el mes y una unidad, pulsa **Ver calendario** y elige el inicio y la salida del rango. El rango debe estar libre de noches ocupadas y puede abarcar hasta 366 noches.

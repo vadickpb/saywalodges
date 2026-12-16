@@ -7,11 +7,13 @@ import {
   approvePayment,
   cancelBooking,
   createCalendarBooking,
+  createManualBooking,
   getBookingDetail,
   listBookings,
   rejectPayment,
 } from "./bookings";
 import { calendarBookingSchema } from "@/lib/domain/calendar-booking";
+import { manualBookingSchema } from "@/lib/domain/manual-booking";
 
 const ORG = "bf88f504-051f-4fdc-ab73-4fa12d715817";
 type Result = { data: unknown; error: { code?: string } | null; count?: number };
@@ -317,6 +319,11 @@ describe("createCalendarBooking (SD-1137)", () => {
 });
 
 describe("bookings without a guest row (SD-1137)", () => {
+  it("loads the detail without querying a null guest id", async () => {
+    const f = client({ bookings: { data: { ...booking, guest_id: null, guest_name: "Ana sin correo" }, error: null } });
+    expect(await getBookingDetail(f.ctx, "b1")).toMatchObject({ guest: { name: "Ana sin correo", email: "" } });
+    expect(f.used.guests).toBeUndefined();
+  });
   it("shows the name typed on the booking when there is no guest", async () => {
     const f = client({
       bookings: { data: [{ ...booking, guest_id: null, guest_name: "Ana sin correo" }], error: null, count: 1 },
@@ -324,5 +331,26 @@ describe("bookings without a guest row (SD-1137)", () => {
     const page = await listBookings(f.ctx, {} as never);
     expect(page.rows[0].guestName).toBe("Ana sin correo");
     expect(f.used.guests).toBeUndefined();
+  });
+});
+
+describe("manual booking optional e-mail", () => {
+  const input = manualBookingSchema.parse({
+    unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", checkIn: "2027-01-10", checkOut: "2027-01-12",
+    guests: 2, name: "Ana", email: "", phone: "", lang: "es",
+  });
+  it("sends an explicit null to the unchanged RPC signature and accepts the new database", async () => {
+    const bookingId = "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c12";
+    const f = client({}, { data: { ok: true, booking_id: bookingId }, error: null } as never);
+    expect(await createManualBooking(f.ctx, input)).toEqual({ ok: true, bookingId });
+    expect(f.rpc).toHaveBeenCalledWith("create_manual_booking", expect.objectContaining({ p_guest_email: null }));
+  });
+  it("maps the old RPC rejection to the rollout message only for missing e-mail", async () => {
+    const f = client({}, { error: { code: "22023", message: "invalid input secret" } } as never);
+    expect(await createManualBooking(f.ctx, input)).toEqual({
+      ok: false, error: "Por ahora este formulario necesita un correo; inténtalo de nuevo en unos minutos.",
+    });
+    expect(await createManualBooking(f.ctx, { ...input, email: "ana@example.com" }))
+      .toEqual({ ok: false, error: expect.stringContaining("Revisa los datos") });
   });
 });

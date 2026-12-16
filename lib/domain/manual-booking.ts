@@ -17,7 +17,10 @@ export const manualBookingSchema = z.object({
   checkOut: isoDate,
   guests: z.coerce.number().int().min(1).max(50),
   name: z.string().trim().min(1).max(200).regex(NO_INVISIBLE),
-  email: z.string().trim().toLowerCase().max(254).regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/),
+  email: z.preprocess(
+    (v) => typeof v === "string" ? v.trim().toLowerCase() || null : v ?? null,
+    z.string().max(254).regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/).nullable(),
+  ),
   phone: z.string().trim().max(30).regex(/^([0-9+() -]{5,30})?$/),
   lang: z.enum(["es", "en"]),
 }).refine((v) => v.checkOut > v.checkIn, { path: ["checkOut"] });

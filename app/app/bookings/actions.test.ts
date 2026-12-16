@@ -115,6 +115,14 @@ describe("manual booking and payment", () => {
     expect(dal.createManualBooking).not.toHaveBeenCalled();
     expect(dal.recordManualPayment).not.toHaveBeenCalled();
   });
+  it("passes a blank e-mail as null and returns the rollout refusal safely", async () => {
+    dal.createManualBooking.mockResolvedValueOnce({ ok: true, bookingId: B });
+    expect(await createManualBookingAction(form({ ...booking, email: " " }))).toEqual({ ok: true, bookingId: B });
+    expect(dal.createManualBooking).toHaveBeenLastCalledWith(ctx, expect.objectContaining({ email: null }));
+    const error = "Por ahora este formulario necesita un correo; inténtalo de nuevo en unos minutos.";
+    dal.createManualBooking.mockResolvedValueOnce({ ok: false, error });
+    expect(await createManualBookingAction(form({ ...booking, email: "" }))).toEqual({ ok: false, error });
+  });
   it("registers a payment in cents with the idempotency id and refreshes the booking", async () => {
     dal.recordManualPayment.mockResolvedValue({ ok: true, replayed: false });
     expect(await recordManualPaymentAction(form({ bookingId: B, paymentId: PID, amount: "150,50", method: "yape", reference: "r1", fxRate: "3.75" }))).toEqual({ ok: true });
