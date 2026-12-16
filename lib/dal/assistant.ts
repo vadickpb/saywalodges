@@ -32,6 +32,7 @@ async function stays(ctx: Context, raw: unknown): Promise<AssistantCard[]> {
   let month = from === "0001-01-01" ? "0001-01" : addDays(from, -1).slice(0, 7);
   while (month <= to.slice(0, 7)) {
     const calendar = await readCalendar(ctx, month, unitId ?? undefined);
+    if (calendar.invalidUnit) throw new Error(ASSISTANT_ERROR);
     blocks.push(...calendar.blocks);
     for (const u of calendar.units) units.set(u.id, u.name);
     const next = monthBounds(month).endExclusive;

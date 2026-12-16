@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { assistantTools, draftSchema, draftFormValues, toolSchemas } from "./tools";
-import { askSchema } from "./messages";
+import { answerSchema, askSchema } from "./messages";
 import { buildQuickAnswer, intentRange, QUICK_INTENTS } from "./quick-intents";
 import { assistantPrompt } from "./prompt";
 import { calendarBookingSchema } from "../calendar-booking";
@@ -27,6 +27,7 @@ describe("assistant domain", () => {
     expect(buildQuickAnswer("today", [stay])).toEqual({ text: "1 estadía(s) con llegada, salida o alojamiento hoy.", cards: [stay] });
     expect(buildQuickAnswer("tomorrow", [stay]).text).toContain("mañana");
     expect(buildQuickAnswer("week", [stay]).text).toContain("esta semana");
+    expect(answerSchema.safeParse({ text: "Estadías", cards: Array.from({ length: 201 }, () => stay) }).success).toBe(true);
     expect(buildQuickAnswer("balances", [{ kind: "balance", name: "Ana", unit: "Cabaña", balanceCents: 10000, currency: "PEN" }]).text).toContain("1 reserva(s)");
   });
   it("uses civil dates across year boundaries and Monday to Sunday weeks", () => {

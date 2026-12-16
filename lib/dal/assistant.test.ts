@@ -71,6 +71,8 @@ describe("assistant DAL", () => {
     expect((await answerQuickIntent("today")).cards).toEqual([]);
   });
   it("returns safe quick errors and enforces owner/module checks", async () => {
+    mocks.calendar.mockResolvedValue({ units: [], blocks: [], invalidUnit: true });
+    expect((await answerQuickIntent("today")).text).toBe(ASSISTANT_ERROR);
     mocks.calendar.mockRejectedValue(new Error("secret"));
     expect((await answerQuickIntent("today")).text).toBe(ASSISTANT_ERROR);
     mocks.bookingsContext.mockResolvedValue({ ...ctx, isOwner: false });
