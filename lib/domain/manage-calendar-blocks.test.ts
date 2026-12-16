@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { calendarBookingSchema } from "./calendar-booking";
-import { calendarPanelTarget, cancelBookingFromCalendarSchema, mapCalendarOrigin, updateManualBlockNoteSchema } from "./manage-calendar-blocks";
+import {
+  calendarPanelTarget, cancelBookingFromCalendarSchema, mapCalendarOrigin, updateManualBlockNoteSchema,
+} from "./manage-calendar-blocks";
 import type { CalendarBlock } from "./calendar";
 
 const id = "ee114400-0000-4000-8000-000000000001";
@@ -10,6 +12,7 @@ const row = { id, unit_id: unitId, source: "manual", period: "[2027-01-02,2027-0
 describe("manage calendar blocks", () => {
   it("trims notes, accepts blank, rejects controls, bidi and oversized text", () => {
     expect(updateManualBlockNoteSchema.parse({ id, note: "  Nota  " }).note).toBe("Nota");
+    expect(updateManualBlockNoteSchema.parse({ id, note: `  ${"a".repeat(500)}  ` }).note).toBe("a".repeat(500));
     expect(updateManualBlockNoteSchema.parse({ id, note: "  " }).note).toBe("");
     for (const note of ["a\nb", "a\tb", "\u202e", "\u0000", "a".repeat(501)]) {
       expect(updateManualBlockNoteSchema.safeParse({ id, note }).success).toBe(false);

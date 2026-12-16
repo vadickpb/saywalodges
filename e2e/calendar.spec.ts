@@ -291,6 +291,7 @@ test("combined-unit shadow deletes its origin and frees both units", async ({ pa
     }).toPass();
     const shadow = page.getByRole("dialog");
     await expect(shadow.getByRole("heading", { name: `Ocupada por ${stay.unitName}`, exact: true })).toBeVisible();
+    await expect(shadow.getByText("Sin nota.", { exact: true })).toBeVisible();
     await expect(shadow.getByRole("link", { name: `Ir al calendario de ${stay.unitName}` })).toBeVisible();
     await expect(shadow.getByRole("button", { name: "Eliminar bloqueo", exact: true })).toHaveCount(0);
     await shadow.getByRole("button", { name: `Eliminar el bloqueo en ${stay.unitName}`, exact: true }).click();
@@ -331,6 +332,7 @@ for (const fromShadow of [false, true]) {
       await page.locator(`[data-date="${stay.checkOut}"]`).click();
       await page.getByRole("region", { name: "Fechas seleccionadas" })
         .getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+      await page.getByRole("dialog").getByLabel("Nota (opcional)", { exact: true }).fill("Nota de origen");
       await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
       await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("aria-label", /Manual/);
       if (fromShadow) await page.goto(`http://app.localhost:3410/app/calendar?month=${stay.checkIn.slice(0, 7)}&unit=${childId}`);
@@ -339,7 +341,11 @@ for (const fromShadow of [false, true]) {
         await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
       }).toPass();
       const panel = page.getByRole("dialog");
-      if (fromShadow) await panel.getByRole("button", { name: `Editar nota del bloqueo en ${stay.unitName}` }).click();
+      if (fromShadow) {
+        await expect(panel.getByText("Nota de origen", { exact: true })).toBeVisible();
+        await expect(panel.getByLabel("Nota del bloqueo", { exact: true })).toHaveCount(0);
+        await panel.getByRole("button", { name: `Editar nota del bloqueo en ${stay.unitName}` }).click();
+      }
       await panel.getByLabel("Nota del bloqueo", { exact: true }).fill("Llegan por la tarde");
       await panel.getByRole("button", { name: "Guardar nota", exact: true }).click();
       await expect(panel.getByText("Nota guardada.", { exact: true })).toBeVisible();
@@ -348,6 +354,7 @@ for (const fromShadow of [false, true]) {
       expect(original.error).toBeNull();
       expect(original.data?.note).toBe("Llegan por la tarde");
       await panel.getByRole("button", { name: "Convertir en reserva", exact: true }).click();
+      if (fromShadow) await expect(panel.getByText(`La reserva se creará en ${stay.unitName}.`, { exact: true })).toBeVisible();
       await expect(panel.getByText("Las noches que no uses quedarán libres.")).toBeVisible();
       const shortenedEnd = new Date(Date.parse(`${stay.checkOut}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
       await panel.getByLabel("Salida", { exact: true }).fill(shortenedEnd);

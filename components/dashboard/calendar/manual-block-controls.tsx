@@ -32,10 +32,14 @@ export function ManualBlockControls({ target, originName, currency, canRegister,
       } catch { setError("No se pudo completar la operación. Inténtalo de nuevo."); }
     });
   }
-  if (converting) return <BookingForm unitId={target.unitId} start={target.start} end={target.end}
-    replaceBlockId={target.id} initialNote={note} currency={currency} suggested={null}
-    onBack={() => setConverting(false)} onSaved={onSaved} />;
+  if (converting) return <div className="space-y-3">
+    {originName && <p className="text-sm font-medium">La reserva se creará en {originName}.</p>}
+    <BookingForm unitId={target.unitId} start={target.start} end={target.end}
+      replaceBlockId={target.id} initialNote={note} currency={currency} suggested={null}
+      onBack={() => setConverting(false)} onSaved={onSaved} />
+  </div>;
   return <div className="space-y-3">
+    {!editing && <p className="whitespace-pre-wrap break-words text-sm">{target.note || "Sin nota."}</p>}
     {originName && <Button variant="outline" className="min-h-11 w-full whitespace-normal" disabled={pending}
       onClick={() => setEditing(true)}>Editar nota del bloqueo en {originName}</Button>}
     {editing && <form onSubmit={(event) => { event.preventDefault(); mutate(false); }} className="space-y-2">

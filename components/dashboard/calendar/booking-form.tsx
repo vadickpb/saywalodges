@@ -85,7 +85,8 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
 
       <div className="space-y-2">
         <label htmlFor={`${id}-guests`} className="block text-sm font-medium">Huéspedes</label>
-        <input id={`${id}-guests`} name="guests" type="number" inputMode="numeric" min={1} max={50} defaultValue={2} required className={FIELD} />
+        <input id={`${id}-guests`} name="guests" type="number" inputMode="numeric" min={1} max={50}
+          defaultValue={2} required className={FIELD} />
         {fieldErrors("guests")}
       </div>
       <div className="space-y-2">
