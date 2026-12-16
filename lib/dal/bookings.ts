@@ -10,6 +10,7 @@ import {
   type ManualBookingInput, type ManualPaymentInput,
 } from "@/lib/domain/manual-booking";
 import { calendarBookingError, calendarBookingPricingError, calendarBookingResultSchema, type CalendarBookingInput } from "@/lib/domain/calendar-booking";
+import { MANAGE_UNAVAILABLE } from "@/lib/domain/manage-calendar-blocks";
 
 // Bookings management (SD-406). Everything goes through the owner's own session: reads are limited by RLS (members of the active
 // organization) and the three actions are SECURITY DEFINER RPCs that re-check membership and state. The service role is not used.
@@ -231,6 +232,7 @@ export async function createManualBooking(ctx: Context, input: ManualBookingInpu
 export async function createCalendarBooking(ctx: Context, input: CalendarBookingInput): Promise<ManualResult<{ bookingId: string; totalCents: number; paidCents: number; currency: "PEN" | "USD" }>> {
   if (!ctx.isOwner) return { ok: false, error: calendarBookingError("42501") };
   const { data, error } = await ctx.supabase.rpc("create_calendar_booking", {
+    ...(input.replaceBlockId ? { p_replace_block_id: input.replaceBlockId } : {}),
     ...(input.channel !== "direct" || input.channelRef ? {
       p_channel: input.channel, p_channel_ref: input.channelRef ?? undefined,
     } : {}),
@@ -243,6 +245,9 @@ export async function createCalendarBooking(ctx: Context, input: CalendarBooking
   });
   if (error) {
     log("warn", "bookings.calendar_booking_failed", { code: error.code ?? "UNKNOWN", outcome: "create" });
+    if (input.replaceBlockId && ["PGRST202", "42883"].includes(error.code)) {
+      return { ok: false, error: MANAGE_UNAVAILABLE };
+    }
     return { ok: false, error: calendarBookingError(error.code) };
   }
   const parsed = calendarBookingResultSchema.safeParse(data);

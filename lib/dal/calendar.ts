@@ -5,6 +5,8 @@ import { parseCalendarPeriod, visiblePeriod, type CalendarBlock, type ManualBloc
 import { EMPTY_STAY, type StayDetails } from "@/lib/domain/stay-details";
 import { readStayDetails, stayMapKey } from "@/lib/dal/stay-details";
 
+import { MANAGE_UNAVAILABLE, mapCalendarOrigin } from "@/lib/domain/manage-calendar-blocks";
+
 export const CALENDAR_ERROR = "No se pudo completar la operación del calendario. Intenta de nuevo.";
 export const OVERLAP_ERROR = "Estas fechas ya están ocupadas. Elige otro rango.";
 
@@ -17,7 +19,7 @@ export async function getCalendarContext() {
     console.error("getCalendarContext failed:", error);
     throw new Error(CALENDAR_ERROR);
   }
-  return data ? { supabase, orgId: activeOrg.id, propertyId: data.id } : null;
+  return data ? { supabase, orgId: activeOrg.id, propertyId: data.id, isOwner: activeOrg.role === "owner" } : null;
 }
 type Context = NonNullable<Awaited<ReturnType<typeof getCalendarContext>>>;
 
@@ -34,6 +36,7 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string,
   const period = visiblePeriod(month, Math.min(Math.max(Math.trunc(months), 1), 3));
   const blocks: CalendarBlock[] = [];
   const feedOfBlock = new Map<string, string>();
+  const originOfBlock = new Map<string, string>();
   // PostgREST caps a response at 1000 rows. Read all pages; never silently show occupied days as free.
   for (let offset = 0; ; offset += 1000) {
     let query = supabase.from("calendar_blocks").select("id, unit_id, period, source, note, feed_id, derived_from, booking_id, external_uid")
@@ -47,6 +50,7 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string,
     try {
       blocks.push(...data.map((row) => ({ id: row.id, unitId: row.unit_id, ...parseCalendarPeriod(row.period), source: row.source, note: row.source === "manual" ? row.note : null, derived: row.derived_from !== null })));
       for (const row of data) if (row.feed_id) feedOfBlock.set(row.id, row.feed_id);
+      for (const row of data) if (row.derived_from) originOfBlock.set(row.id, row.derived_from);
       const byId = new Map(blocks.map((b) => [b.id, b]));
       for (const row of data) {
         const block = byId.get(row.id);
@@ -60,6 +64,25 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string,
     }
     if (data.length < 1000) break;
   }
+  const origins = new Map<string, NonNullable<CalendarBlock["origin"]>>();
+  const originIds = [...new Set(originOfBlock.values())];
+  const unitNames = new Map(units.map((u) => [u.id, u.name]));
+  for (let offset = 0; offset < originIds.length; offset += 500) {
+    try {
+      const { data, error: originError } = await supabase.from("calendar_blocks")
+        .select("id, unit_id, period, source, note, booking_id, feed_id, external_uid, derived_from")
+        .eq("org_id", orgId).eq("property_id", propertyId).in("id", originIds.slice(offset, offset + 500));
+      if (originError) { console.error("readCalendar origins failed:", originError.code); continue; }
+      for (const row of data ?? []) {
+        try {
+          const origin = mapCalendarOrigin(row, unitNames);
+          if (origin) origins.set(row.id, origin);
+          if (origin && row.feed_id) feedOfBlock.set(row.id, row.feed_id);
+        } catch { console.error("readCalendar origins failed:", "INVALID_RESPONSE"); }
+      }
+    } catch { console.error("readCalendar origins failed:", "QUERY_FAILED"); }
+  }
+  const allBlocks = [...blocks, ...origins.values()];
   // Channel of each iCal feed (Airbnb, Booking, Vrbo). Feeds are owner-only (RLS): for staff this returns nothing
   // and iCal blocks stay "canal sin identificar". A failure here must never hide occupied dates, so it only
   // drops the label.
@@ -68,13 +91,17 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string,
     if (feedError) console.error("readCalendar feeds failed:", feedError);
     else {
       const channelByFeed = new Map(feeds.map((feed) => [feed.id, feed.channel]));
-      for (const block of blocks) {
+      for (const block of allBlocks) {
         const feedId = feedOfBlock.get(block.id);
         if (feedId) block.channel = channelByFeed.get(feedId) ?? null;
       }
     }
   }
-  await attachStayDetails(supabase, orgId, blocks);
+  await attachStayDetails(supabase, orgId, allBlocks);
+  for (const block of blocks) {
+    const originId = originOfBlock.get(block.id);
+    if (originId) block.origin = origins.get(originId);
+  }
   return { units, blocks, invalidUnit: false };
 }
 
@@ -158,4 +185,15 @@ async function attachStayDetails(supabase: Context["supabase"], orgId: string, b
     const mapKey = stayMapKey(key.kind === "booking" ? { bookingId: key.bookingId } : { feedId: key.feedId, externalUid: key.externalUid });
     block.stay = saved.get(mapKey) ?? defaults.get(mapKey) ?? EMPTY_STAY;
   }
+}
+
+export async function updateManualBlockNote(ctx: Context, input: { id: string; note: string }) {
+  const { error } = await ctx.supabase.rpc("update_manual_calendar_block", {
+    p_org_id: ctx.orgId, p_block_id: input.id, p_note: input.note,
+  });
+  if (error) {
+    console.error("updateManualBlockNote failed:", error.code);
+    return { ok: false, error: ["PGRST202", "42883"].includes(error.code) ? MANAGE_UNAVAILABLE : CALENDAR_ERROR } as const;
+  }
+  return { ok: true } as const;
 }

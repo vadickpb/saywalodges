@@ -2577,3 +2577,17 @@ Alcance:
 - **Alcance:** seleccionar fechas libres con pulsación larga y arrastre táctil/lápiz; aclarar el panel de estadías importadas.
 - **Hecho:** gesto de 300 ms con cancelación por movimiento previo o scroll, selección entre ambos meses, ayuda táctil, tap-tap y teclado conservados; título por canal o nombre propio, código y teléfono parcial cuando existen, nota honesta sobre iCal y enlace al flujo de Finanzas. Tests de dominio y calendario, eliminación de bloqueos manuales en escritorio y móvil y liberación de sombras en unidades combinadas. Sin migración ni dependencias nuevas.
 - **Fuera de alcance:** el resumen del dueño aún lista bloqueos iCal «Not available» como estadías sin nombre (requiere una nueva migración); mover o redimensionar estadías existentes arrastrando; selección de varias unidades.
+
+### [x] SD-1144 · feat(calendar): manage blocks and registered reservations from the panel
+
+**Alcance:** editar notas y eliminar bloqueos manuales, convertir un bloqueo en reserva y cancelar reservas desde
+el panel, también cuando se abre una fecha ocupada por una unidad combinada relacionada.
+
+**Hecho:** RPC de notas para miembros, conversión transaccional solo del dueño con protección de tenant y reintentos;
+formulario reutilizado, confirmaciones, motivo opcional y aviso de pagos que permanecen en Finanzas. Las sombras
+resuelven su origen con RLS y ofrecen acciones sobre ese origen y enlace a su calendario. Compatibilidad de despliegue:
+los parámetros nuevos se envían solo al convertir; si falta la migración se muestra un error en español.
+Pruebas Vitest, pgTAP y Playwright de notas, conversión y cancelación, incluidas unidades combinadas.
+
+**Fuera de alcance:** mover fechas, precio o canal de una reserva existente (términos inmutables, ADR 0020),
+reembolsos y operaciones masivas. Para moverla, cancélala y regístrala de nuevo.

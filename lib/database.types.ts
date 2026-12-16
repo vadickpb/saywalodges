@@ -2583,8 +2583,13 @@ isOneToOne: true
         Args: { p_days?: number };
         Returns: Json;
       };
+      update_manual_calendar_block: {
+        Args: { p_org_id: string; p_block_id: string; p_note: string };
+        Returns: undefined;
+      };
       create_calendar_booking: {
         Args: {
+          p_replace_block_id?: string;
           p_channel?: Database["public"]["Enums"]["finance_channel"];
           p_channel_ref?: string;
           p_agreed_total_cents?: number;

@@ -23,6 +23,7 @@ export function parseAgreedTotalToCents(value: string): number | null {
 }
 
 export const calendarBookingSchema = z.object({
+  replaceBlockId: z.uuid().optional(),
   channel: z.enum(["direct", "airbnb", "booking", "other"]).default("direct"),
   channelRef: z.preprocess(blankToNull,
     z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,40}$/).nullable()).optional().transform((v) => v ?? null),

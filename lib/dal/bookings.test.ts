@@ -265,6 +265,16 @@ describe("createCalendarBooking (SD-1137)", () => {
     await createCalendarBooking(f.ctx, input);
     expect(f.rpc.mock.calls[0][1]).not.toHaveProperty("p_channel");
     expect(f.rpc.mock.calls[0][1]).not.toHaveProperty("p_channel_ref");
+    expect(f.rpc.mock.calls[0][1]).not.toHaveProperty("p_replace_block_id");
+  });
+  it("sends replacement only for conversions and maps a deployment lag to a safe message", async () => {
+    for (const code of ["PGRST202", "42883"]) {
+      const f = client({}, { error: { code } });
+      const result = await createCalendarBooking(f.ctx, { ...input, replaceBlockId: input.unitId });
+      expect(f.rpc.mock.calls[0][1]).toHaveProperty("p_replace_block_id", input.unitId);
+      expect(result).toMatchObject({ ok: false, error: expect.stringContaining("disponible") });
+      expect(JSON.stringify(result)).not.toContain("private details");
+    }
   });
   it("sends channel arguments only when needed and maps missing functions safely", async () => {
     for (const extra of [
