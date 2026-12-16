@@ -1,17 +1,9 @@
-import { z } from "zod";
 import { addDays, dayOfWeek } from "../dates";
 import { answer, type AssistantAnswer, type AssistantCard } from "./messages";
 import { MAX_ASSISTANT_ITEMS } from "./privacy";
-
-export const quickIntentSchema = z.enum([
-  "today",
-  "tomorrow",
-  "week",
-  "balances",
-  "reminders",
-  "new_booking",
-]);
-export type QuickIntent = z.infer<typeof quickIntentSchema>;
+import { type QuickIntentId } from "./intent-schema";
+export { quickIntentSchema } from "./intent-schema";
+export type QuickIntent = QuickIntentId;
 export const QUICK_INTENTS: { id: QuickIntent; label: string }[] = [
   { id: "today", label: "¿Qué hay hoy?" },
   { id: "tomorrow", label: "Llegadas y salidas de mañana" },

@@ -28,7 +28,7 @@ describe("env", () => {
     for (const key of ["ANTHROPIC_API_KEY", "ASSISTANT_NAME", "ASSISTANT_MODEL", "ASSISTANT_MONTHLY_LIMIT"]) delete process.env[key];
     const { env } = await import("./env");
     expect(env.ANTHROPIC_API_KEY).toBeUndefined();
-    expect(env.ASSISTANT_NAME).toBe("Killa");
+    expect(env.ASSISTANT_NAME).toBe("Luma");
     expect(env.ASSISTANT_MODEL).toBe("claude-haiku-5-5");
     expect(env.ASSISTANT_MONTHLY_LIMIT).toBe(300);
   });

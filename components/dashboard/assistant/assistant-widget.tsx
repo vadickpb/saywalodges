@@ -26,13 +26,14 @@ export function AssistantWidget({ name, aiEnabled, orgId }: Props) {
   const [text, setText] = useState("");
   const [pending, startTransition] = useTransition();
   const [usagePending, startUsageTransition] = useTransition();
-  const [aiReplies, setAiReplies] = useState(0);
+  const [modelReplies, setModelReplies] = useState(0);
   const [usage, setUsage] = useState<{ used: number | null; limit: number } | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const nextId = useRef(1);
 
   useEffect(() => {
-    if (!open) {
+    if (!open || !aiEnabled) {
       return;
     }
     startUsageTransition(async () => {
@@ -42,7 +43,7 @@ export function AssistantWidget({ name, aiEnabled, orgId }: Props) {
         setUsage(null);
       }
     });
-  }, [open, aiReplies]);
+  }, [open, modelReplies, aiEnabled]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
@@ -87,15 +88,13 @@ export function AssistantWidget({ name, aiEnabled, orgId }: Props) {
           id: nextId.current++,
         },
       ]);
-      if (!intent) {
-        setAiReplies((count) => count + 1);
+      if (result.fromModel) {
+        setModelReplies((count) => count + 1);
       }
+      input.current?.focus();
     });
   }
 
-  const placeholder = aiEnabled
-    ? "Pregúntame sobre tu alojamiento…"
-    : "Escribe usando los botones o pide al administrador activar el asistente";
   return (
     <Sheet
       open={open}
@@ -119,7 +118,16 @@ export function AssistantWidget({ name, aiEnabled, orgId }: Props) {
         aria-busy={pending}
       >
         {messages.map((message) => (
-          <MessageBubble key={`${orgId}:${message.id}`} message={message} onEdit={() => setOpen(false)} />
+          <MessageBubble
+            key={`${orgId}:${message.id}`}
+            message={message}
+            onEdit={() => setOpen(false)}
+            pending={pending}
+            onSuggestion={(id) => {
+              const chip = QUICK_INTENTS.find((candidate) => candidate.id === id);
+              if (chip) send(chip);
+            }}
+          />
         ))}
         {pending && (
           <p role="status" className="text-sm text-muted-foreground">
@@ -154,25 +162,23 @@ export function AssistantWidget({ name, aiEnabled, orgId }: Props) {
           }}
         >
           <Input
-            aria-label="Mensaje para el asistente"
+            ref={input}
+            aria-label={`Mensaje para ${name}`}
             value={text}
             maxLength={1000}
-            disabled={!aiEnabled || pending}
+            readOnly={pending}
             onChange={(event) => setText(event.target.value)}
-            placeholder={placeholder}
+            placeholder="Escribe o toca una opción…"
           />
-          <Button type="submit" disabled={!aiEnabled || pending || !text.trim()}>
+          <Button type="submit" disabled={pending || !text.trim()}>
             Enviar
           </Button>
         </form>
-        {!aiEnabled && (
-          <p className="text-xs text-muted-foreground">
-            Los botones siguen disponibles. Pide al administrador activar el asistente.
+        {aiEnabled && (
+          <p className="text-xs text-muted-foreground" aria-busy={usagePending}>
+            Mensajes con IA este mes: {usage?.used ?? "—"} de {usage?.limit ?? "—"}
           </p>
         )}
-        <p className="text-xs text-muted-foreground" aria-busy={usagePending}>
-          Mensajes con IA este mes: {usage?.used ?? "—"} de {usage?.limit ?? "—"}
-        </p>
       </div>
     </Sheet>
   );

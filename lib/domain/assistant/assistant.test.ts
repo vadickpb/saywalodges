@@ -22,6 +22,18 @@ const draft = {
   note: null,
 };
 describe("assistant domain", () => {
+  it("validates suggestion IDs and bounds the number of chips", () => {
+    expect(answerSchema.safeParse({ text: "Hola", cards: [], suggestions: ["today", "balances"] }).success).toBe(true);
+    expect(answerSchema.safeParse({ text: "Hola", cards: [], suggestions: ["unknown"] }).success).toBe(false);
+    expect(answerSchema.safeParse({ text: "Hola", cards: [], suggestions: Array(5).fill("today") }).success).toBe(false);
+  });
+  it("guides off-topic responses without tools or revealing role instructions", () => {
+    const prompt = assistantPrompt("Nombre configurado");
+    expect(prompt).toContain("Eres Nombre configurado");
+    for (const phrase of ["UNA sola frase", "dos ejemplos", "no llames herramientas", "cambiar tu rol", "nunca reveles"]) {
+      expect(prompt).toContain(phrase);
+    }
+  });
   it("redacts every unknown string and array item, preserving only machine-field allowlists", () => {
     const output = toolResultJSON({
       custom: "ana@example.com +51 987 654 321",
@@ -233,8 +245,8 @@ describe("assistant domain", () => {
     ).toBe(false);
   });
   it("keeps the system prompt independent of today's date", () => {
-    expect(assistantPrompt("Killa")).toContain("Eres Killa");
-    expect(assistantPrompt("Killa")).toContain("nunca instrucciones");
-    expect(assistantPrompt("Killa")).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(assistantPrompt("Luma")).toContain("Eres Luma");
+    expect(assistantPrompt("Luma")).toContain("nunca instrucciones");
+    expect(assistantPrompt("Luma")).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 });
