@@ -6,7 +6,7 @@ import {
   BOOKING_PAGE_SIZE, bookingActionError, type BookingAction, type BookingQuery, type BookingStatus, type PaymentStatus,
 } from "@/lib/domain/bookings";
 import {
-  manualActionError, manualBookingResultSchema, manualPaymentResultSchema, PRICING_ERROR_MESSAGE, snapshotDiffers,
+  manualActionError, manualBookingSchema, manualBookingResultSchema, manualPaymentResultSchema, PRICING_ERROR_MESSAGE, snapshotDiffers,
   type ManualBookingInput, type ManualPaymentInput,
 } from "@/lib/domain/manual-booking";
 import { calendarBookingError, calendarBookingPricingError, calendarBookingResultSchema, type CalendarBookingInput } from "@/lib/domain/calendar-booking";
@@ -216,7 +216,7 @@ export async function createManualBooking(ctx: Context, input: ManualBookingInpu
     log("warn", "bookings.manual_failed", { code: error.code ?? "UNKNOWN", outcome: "create" });
     return {
       ok: false,
-      error: error.code === "22023" && input.email === null
+      error: error.code === "22023" && input.email === null && manualBookingSchema.safeParse(input).success
         ? "Por ahora este formulario necesita un correo; inténtalo de nuevo en unos minutos."
         : manualActionError("booking", error.code),
     };

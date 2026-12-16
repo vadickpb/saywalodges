@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { approvePayment, cancelBooking, createManualBooking, getBookingsContext, recordManualPayment, rejectPayment, type ActionResult } from "@/lib/dal/bookings";
-import { manualBookingSchema, manualPaymentSchema } from "@/lib/domain/manual-booking";
+import { manualActionError, manualBookingSchema, manualPaymentSchema } from "@/lib/domain/manual-booking";
 import { approvePaymentSchema, cancelBookingSchema, rejectPaymentSchema } from "@/lib/domain/bookings";
 import { readText } from "../site/_lib/form-state";
 
@@ -56,7 +56,10 @@ export type ManualBookingActionResult = { ok: true; bookingId: string } | Failur
 
 export async function createManualBookingAction(formData: FormData): Promise<ManualBookingActionResult> {
   const parsed = manualBookingSchema.safeParse(readText(formData, ["unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang"]));
-  if (!parsed.success) return INVALID;
+  if (!parsed.success) {
+    const dates = parsed.error.issues.some((issue) => issue.path[0] === "checkIn" || issue.path[0] === "checkOut");
+    return dates ? { ok: false, error: manualActionError("booking", "22023") } : INVALID;
+  }
   let outcome: Awaited<ReturnType<typeof createManualBooking>>;
   try {
     const ctx = await getBookingsContext();

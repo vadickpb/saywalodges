@@ -1,4 +1,8 @@
 -- SD-1145: optional e-mail in manual bookings; same signature, owner checks and pricing.
+-- Recreates public.create_manual_booking: optional e-mail, rejecting invisible/bidi/control characters when present.
+-- Recreates public.confirm_payment and public.record_manual_payment: v_guest := coalesce(v_guest, b.guest_name)
+-- keeps a counterparty in Finanzas when there is no guest row.
+-- Recreates private.enqueue_booking_email: received/confirmed/rejected are skipped when guest_id is null.
 -- Additive. Rollback: restore these function bodies from their preceding migrations.
 begin;
 
@@ -19,6 +23,7 @@ begin
   end if;
   if p_unit_id is null or p_check_in is null or p_check_out is null or p_guests is null or p_lang is null or p_lang not in ('es','en')
      or p_guest_name ~ U&'[\0001-\001f\007f-\009f\00ad\200b-\200f\2028-\202e\2060-\2064\2066-\206f\feff]'
+     or p_guest_email ~ U&'[\0001-\001f\007f-\009f\00ad\200b-\200f\2028-\202e\2060-\2064\2066-\206f\feff]'
      or v_name is null or char_length(v_name) not between 1 and 200
      or (v_email is not null and (char_length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'))
      or (v_phone is not null and (char_length(v_phone) not between 5 and 30 or v_phone !~ '^[0-9+() -]+$'))

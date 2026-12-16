@@ -2215,7 +2215,9 @@ Nota: SD-1143 cambia el nombre predeterminado a Luma y habilita texto gratuito; 
   validación si se indica correo y aviso durante el despliegue si la RPC antigua aún lo exige.
 - **Base de datos**: misma firma y permisos de `create_manual_booking`; sin correo no se crea una ficha de huésped,
   se conserva el nombre/teléfono y se omiten los avisos al huésped. Los avisos al dueño siguen encolándose.
-  Los ingresos usan el nombre de la reserva cuando no hay ficha de huésped.
+  Se recrean `create_manual_booking` (correo opcional y rechazo de caracteres invisibles, bidi y de control),
+  `confirm_payment` y `record_manual_payment` (`v_guest := coalesce(v_guest, b.guest_name)` para conservar el
+  nombre en Finanzas), y `private.enqueue_booking_email` (omite `received`/`confirmed`/`rejected` si `guest_id` es null).
 - **Verificación**: Vitest de validación, DAL y acción; pgTAP de RPC, permisos, notificaciones y pagos;
   Playwright del formulario manual sin correo y del calendario.
 - **Fuera de alcance**: public checkout stays e-mail-required (el checkout público sigue exigiendo correo).

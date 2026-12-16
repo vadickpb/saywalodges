@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./organizations", () => ({ requireActiveOrg: vi.fn() }));
@@ -13,7 +13,7 @@ import {
   rejectPayment,
 } from "./bookings";
 import { calendarBookingSchema } from "@/lib/domain/calendar-booking";
-import { manualBookingSchema } from "@/lib/domain/manual-booking";
+import { createManualBookingSchema } from "@/lib/domain/manual-booking";
 
 const ORG = "bf88f504-051f-4fdc-ab73-4fa12d715817";
 type Result = { data: unknown; error: { code?: string } | null; count?: number };
@@ -335,9 +335,25 @@ describe("bookings without a guest row (SD-1137)", () => {
 });
 
 describe("manual booking optional e-mail", () => {
-  const input = manualBookingSchema.parse({
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-10T17:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+  const input = createManualBookingSchema(() => "2027-01-10").parse({
     unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", checkIn: "2027-01-10", checkOut: "2027-01-12",
     guests: 2, name: "Ana", email: "", phone: "", lang: "es",
+  });
+  it("keeps the generic date error for null e-mail with invalid data even if the DAL is called directly", async () => {
+    const f = client({}, { error: { code: "22023" } });
+    for (const dates of [
+      { checkIn: "2027-01-08" }, { checkOut: "2027-04-11" },
+      { checkIn: "2029-01-10", checkOut: "2029-01-12" }, { phone: "1234" },
+    ]) {
+      expect(await createManualBooking(f.ctx, { ...input, ...dates })).toEqual({
+        ok: false, error: expect.stringContaining("fechas desde ayer, hasta 90 noches"),
+      });
+    }
   });
   it("sends an explicit null to the unchanged RPC signature and accepts the new database", async () => {
     const bookingId = "5d1c3a52-5d57-4f7b-8f46-0d6a5a3b6c12";

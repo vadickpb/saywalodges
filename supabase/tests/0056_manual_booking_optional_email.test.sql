@@ -1,6 +1,6 @@
 -- SD-1145: no guest row without e-mail; notifications and payments keep their existing semantics.
 begin;
-select plan(22);
+select plan(23);
 create function pg_temp.d(n integer) returns date language sql stable as $$ select current_date + 600 + n $$;
 insert into public.units (id, org_id, property_id, name, kind, max_guests, included_guests, active)
 values ('ee114500-0000-4000-8000-000000000001', 'bf88f504-051f-4fdc-ab73-4fa12d715817',
@@ -41,6 +41,8 @@ select ok((select attempted_at is null and outcome is null from public.booking_e
   where booking_id=pg_temp.bid('none') and event='owner_booking'), 'owner booking notification remains queued');
 set local role authenticated;
 select throws_ok($$select pg_temp.book(6, 'bad')$$, '22023', 'invalid input', 'malformed e-mail refused');
+select throws_ok($$select pg_temp.book(6, U&'ana\202e@example.com')$$,
+  '22023', 'invalid input', 'bidi character in e-mail refused');
 select throws_ok($$select pg_temp.book(6, repeat('a',250)||'@x.pe')$$, '22023', 'invalid input', 'long e-mail refused');
 select throws_ok($$select pg_temp.book(6, null, ' ')$$, '22023', 'invalid input', 'name still required');
 select throws_ok($$select pg_temp.book(0, null)$$, '23P01', null, 'booking retry still conflicts, no new replay contract');

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const revalidatePath = vi.fn();
@@ -15,9 +15,12 @@ const form = (o: Record<string, string>) => { const f = new FormData(); for (con
 const ctx = { orgId: "org-1", supabase: {}, isOwner: true };
 
 beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2030-01-10T17:00:00Z"));
   vi.clearAllMocks();
   dal.getBookingsContext.mockResolvedValue(ctx);
 });
+afterEach(() => vi.useRealTimers());
 
 describe("approvePaymentAction", () => {
   it("validates, calls the DAL with the parsed values and refreshes both screens on success", async () => {
@@ -99,6 +102,18 @@ describe("manual booking and payment", () => {
   const U = "ee204001-0000-4000-8000-000000000001";
   const PID = "a4130000-0000-4000-8000-000000000001";
   const booking = { unitId: U, checkIn: "2030-01-10", checkOut: "2030-01-12", guests: "2", name: "Ana", email: "ana@example.com", phone: "", lang: "es" };
+  it("returns the date message for a blank e-mail and bad dates without calling the RPC", async () => {
+    for (const dates of [
+      { checkIn: "2030-01-08" },
+      { checkOut: "2030-04-11" },
+      { checkIn: "2032-01-10", checkOut: "2032-01-12" },
+    ]) {
+      const result = await createManualBookingAction(form({ ...booking, email: "", ...dates }));
+      expect(result).toEqual({ ok: false, error: expect.stringContaining("fechas desde ayer, hasta 90 noches") });
+      expect(JSON.stringify(result)).not.toContain("necesita un correo");
+    }
+    expect(dal.createManualBooking).not.toHaveBeenCalled();
+  });
   it("creates a booking from validated input only (no price anywhere) and refreshes the list", async () => {
     dal.createManualBooking.mockResolvedValue({ ok: true, bookingId: B });
     expect(await createManualBookingAction(form(booking))).toEqual({ ok: true, bookingId: B });
