@@ -19,6 +19,7 @@ export type CalendarSource = "booking" | "ical" | "manual";
 export type CalendarChannel = "airbnb" | "booking" | "vrbo" | "other";
 export type CalendarBlock = DateRange & {
   id: string; unitId: string; source: CalendarSource; note: string | null; derived: boolean; channel?: CalendarChannel | null;
+  channelRef?: string | null;
   /** SD-1129: identifies the stay (a web/manual booking, or an iCal reservation) and carries what the owner already saved. */
   stayKey?: StayKey | null; stay?: StayDetails | null;
   /** SD-1136: money and status of a web/manual booking, so the stay panel can show what Airbnb shows (total, paid, balance). */
@@ -29,22 +30,26 @@ export type CalendarBooking = {
   totalCents: number; quotedTotalCents: number | null; /** null when payments could not be read: never show a balance then. */ paidCents: number | null; email: string | null;
 };
 
-// SD-301 has no channel metadata yet. Never infer channels from notes, UUIDs or external UIDs.
+export const BOOKING_CHANNEL_LABEL = { direct: "Directo", airbnb: "Airbnb", booking: "Booking", other: "Otro" };
+
+// Never infer channels from notes, UUIDs or external UIDs.
 export const CALENDAR_SOURCES = {
   booking: { label: "Directa", short: "D", className: "bg-emerald-100 text-emerald-950 border-emerald-500", bar: "bg-emerald-600 text-white" },
   airbnb: { label: "Airbnb", short: "A", className: "bg-rose-100 text-rose-950 border-rose-500", bar: "bg-rose-500 text-white" },
   bookingChannel: { label: "Booking", short: "B", className: "bg-blue-100 text-blue-950 border-blue-500", bar: "bg-blue-600 text-white" },
   manual: { label: "Manual", short: "M", className: "bg-amber-100 text-amber-950 border-amber-500", bar: "bg-zinc-500 text-white" },
   vrbo: { label: "Vrbo", short: "V", className: "bg-cyan-100 text-cyan-950 border-cyan-500", bar: "bg-cyan-600 text-white" },
+  other: { label: "Otro", short: "O", className: "bg-violet-100 text-violet-950 border-violet-500", bar: "bg-violet-600 text-white" },
   ical: { label: "iCal · canal sin identificar", short: "I", className: "bg-violet-100 text-violet-950 border-violet-500", bar: "bg-violet-600 text-white" },
 };
 
 /** Style of a block. iCal blocks take the channel of the feed that imported them (Airbnb, Booking, Vrbo). */
 export function blockStyle(block: Pick<CalendarBlock, "source" | "channel">) {
-  if (block.source === "ical") {
+  if (block.source === "ical" || block.source === "booking") {
     if (block.channel === "airbnb") return CALENDAR_SOURCES.airbnb;
     if (block.channel === "booking") return CALENDAR_SOURCES.bookingChannel;
     if (block.channel === "vrbo") return CALENDAR_SOURCES.vrbo;
+    if (block.channel === "other") return CALENDAR_SOURCES.other;
   }
   return CALENDAR_SOURCES[block.source];
 }

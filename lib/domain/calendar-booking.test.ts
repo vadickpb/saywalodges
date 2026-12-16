@@ -21,6 +21,15 @@ describe("calendar booking input", () => {
     const parsed = calendarBookingSchema.parse(base);
     expect(parsed).toMatchObject({ name: null, email: null, phone: null, agreedTotal: null, paid: null, method: null, note: null, remindOn: null, guests: 2 });
   });
+  it("defaults the channel and normalizes optional references", () => {
+    expect(calendarBookingSchema.parse(base)).toMatchObject({ channel: "direct", channelRef: null });
+    expect(calendarBookingSchema.parse({ ...base, channel: "airbnb", channelRef: " hmabc12345 " }))
+      .toMatchObject({ channel: "airbnb", channelRef: "HMABC12345" });
+    for (const channelRef of ["x", "A".repeat(41), "HM ABC", "😀😀😀"]) {
+      expect(calendarBookingSchema.safeParse({ ...base, channelRef }).success).toBe(false);
+    }
+    expect(calendarBookingSchema.safeParse({ ...base, channel: "vrbo" }).success).toBe(false);
+  });
   it("normalizes what is typed and converts money to cents", () => {
     const parsed = calendarBookingSchema.parse({ ...base, name: "  Ana Pérez ", email: " Ana@Example.COM ", phone: "+51 999 111 222", agreedTotal: "250", paid: "100,50", method: "yape", fxRate: "3,75", remindOn: "2026-12-30" });
     expect(parsed).toMatchObject({ name: "Ana Pérez", email: "ana@example.com", agreedTotal: 25000, paid: 10050, method: "yape", fxRate: 3.75, remindOn: "2026-12-30" });

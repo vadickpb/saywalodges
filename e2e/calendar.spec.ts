@@ -63,6 +63,9 @@ test("owner registers a booking from the calendar with an agreed price and a pay
   await bar.getByRole("button", { name: "Registrar reserva", exact: true }).click();
 
   const dialog = page.getByRole("dialog");
+  await dialog.getByText("Airbnb", { exact: true }).click();
+  await expect(dialog.getByRole("radio", { name: "Airbnb", exact: true })).toBeChecked();
+  await dialog.getByLabel("Código de reserva (opcional)").fill("hmabc12345");
   await dialog.getByLabel("Nombre (opcional)").fill("Ana E2E");
   await dialog.getByLabel(/^Precio total acordado/).fill("300");
   await dialog.getByLabel(/^Monto/).fill("100");
@@ -83,10 +86,14 @@ test("owner registers a booking from the calendar with an agreed price and a pay
 
   // SD-1136: the stay shows as one bar with the guest's name, and opening it shows who, when and how much (like Airbnb).
   await expect(page.getByTitle(/^Ana · /).first()).toBeVisible();
+  await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("aria-label", /Airbnb/);
   await page.locator(`[data-date="${stay.checkIn}"]`).click();
   const panel = page.getByRole("dialog");
   await expect(panel.getByRole("heading", { name: "Ana E2E" })).toBeVisible();
+  await expect(panel.getByText("Canal: Airbnb · HMABC12345", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Abrir en Airbnb" })).toBeVisible();
   await expect(panel.getByText("Confirmada", { exact: true })).toBeVisible();
   await expect(panel.getByText("Saldo", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("link", { name: "Ver reserva completa y pagos" })).toBeVisible();
+  await panel.getByRole("link", { name: "Ver reserva completa y pagos" }).click();
+  await expect(page.getByText("Canal: Airbnb · HMABC12345", { exact: true })).toBeVisible();
 });

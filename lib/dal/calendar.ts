@@ -1,7 +1,7 @@
 import "server-only";
 import { requireActiveOrg } from "./organizations";
 import { createClient } from "@/lib/supabase/server";
-import { parseCalendarPeriod, visiblePeriod, type CalendarBlock, type CalendarChannel, type ManualBlockInput } from "@/lib/domain/calendar";
+import { parseCalendarPeriod, visiblePeriod, type CalendarBlock, type ManualBlockInput } from "@/lib/domain/calendar";
 import { EMPTY_STAY, type StayDetails } from "@/lib/domain/stay-details";
 import { readStayDetails, stayMapKey } from "@/lib/dal/stay-details";
 
@@ -109,6 +109,18 @@ async function attachStayDetails(supabase: Context["supabase"], orgId: string, b
   if (withKey.length === 0) return;
   const bookingIds = withKey.flatMap((b) => (b.stayKey?.kind === "booking" ? [b.stayKey.bookingId] : []));
   const externalUids = withKey.flatMap((b) => (b.stayKey?.kind === "ical" ? [b.stayKey.externalUid] : []));
+  if (bookingIds.length > 0) {
+    const { data, error } = await supabase.from("bookings").select("id, channel, channel_ref")
+      .eq("org_id", orgId).in("id", bookingIds);
+    if (error) console.error("readCalendar booking channels failed:", error.code);
+    const channels = new Map((data ?? []).map((b) => [b.id, b]));
+    for (const block of withKey) {
+      if (block.stayKey?.kind !== "booking") continue;
+      const row = channels.get(block.stayKey.bookingId);
+      block.channel = row && row.channel !== "direct" ? row.channel : null;
+      block.channelRef = row?.channel_ref ?? null;
+    }
+  }
   const saved = await readStayDetails(supabase, orgId, { bookingIds, externalUids });
   const defaults = new Map<string, StayDetails>();
   if (bookingIds.length > 0) {

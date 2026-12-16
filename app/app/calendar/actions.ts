@@ -60,9 +60,12 @@ export async function clearPriceRangeAction(_previous: FormState, formData: Form
 export type CalendarBookingState = { ok: true; message: string } | { ok: false; error: string; fields?: Record<string, string[] | undefined> };
 
 export async function createCalendarBookingAction(_previous: CalendarBookingState | null, formData: FormData): Promise<CalendarBookingState> {
-  const parsed = calendarBookingSchema.safeParse(readText(formData, [
-    "unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang", "agreedTotal", "paid", "method", "reference", "fxRate", "bookingId", "paymentId", "note", "remindOn",
-  ]));
+  const values = readText(formData, [
+    "channel", "channelRef", "unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang",
+    "agreedTotal", "paid", "method", "reference", "fxRate", "bookingId", "paymentId", "note", "remindOn",
+  ]);
+  if (!formData.has("channel")) values.channel = "direct";
+  const parsed = calendarBookingSchema.safeParse(values);
   if (!parsed.success) return { ok: false, error: "Revisa los datos marcados.", fields: parsed.error.flatten().fieldErrors };
   try {
     const ctx = await getBookingsContext();

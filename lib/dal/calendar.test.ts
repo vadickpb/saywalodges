@@ -49,12 +49,14 @@ describe("authenticated calendar reads", () => {
   it("gives every block of a booking its summary and hides the balance when payments cannot be read (SD-1136)", async () => {
     const booking = { id: "bk1", guest_name: "Ana", guest_phone: null, guests: 2, email_lang: "es", guest_id: null, status: "confirmed", total_cents: 30000, quoted_total_cents: 44000, currency: "PEN" };
     const rows = ["u1", "u2"].map((unit_id, i) => ({ id: `blk${i}`, unit_id, period: "[2027-01-30,2027-02-02)", source: "booking", note: null, feed_id: null, derived_from: null, booking_id: "bk1", external_uid: null }));
-    const ok = fake([{ data: [unit, { ...unit, id: "u2" }], error: null }, { data: rows, error: null }, { data: [], error: null }, { data: [booking], error: null }, { data: [{ booking_id: "bk1", amount_cents: 10000 }, { booking_id: "bk1", amount_cents: 5000 }], error: null }]);
+    const ok = fake([{ data: [unit, { ...unit, id: "u2" }], error: null }, { data: rows, error: null }, { data: [{ id: "bk1", channel: "airbnb", channel_ref: "HMABC12345" }], error: null }, { data: [], error: null }, { data: [booking], error: null }, { data: [{ booking_id: "bk1", amount_cents: 10000 }, { booking_id: "bk1", amount_cents: 5000 }], error: null }]);
     const read = await readCalendar(ok.ctx, "2027-02", undefined);
+    expect(read.blocks[0]).toMatchObject({ channel: "airbnb", channelRef: "HMABC12345" });
     expect(read.blocks.map((b) => b.booking)).toEqual(Array(2).fill({ id: "bk1", status: "confirmed", currency: "PEN", totalCents: 30000, quotedTotalCents: 44000, paidCents: 15000, email: null }));
-    const failed = fake([{ data: [unit, { ...unit, id: "u2" }], error: null }, { data: rows, error: null }, { data: [], error: null }, { data: [booking], error: null }, { data: null, error: { code: "XX000", message: "secret" } }]);
+    const failed = fake([{ data: [unit, { ...unit, id: "u2" }], error: null }, { data: rows, error: null }, { data: null, error: { code: "42703" } }, { data: [], error: null }, { data: [booking], error: null }, { data: null, error: { code: "XX000", message: "secret" } }]);
     const unread = await readCalendar(failed.ctx, "2027-02", undefined);
     expect(unread.blocks.map((b) => b.booking?.paidCents)).toEqual([null, null]);
+    expect(unread.blocks[0]).toMatchObject({ channel: null, channelRef: null, stay: { name: "Ana" } });
     expect(unread.blocks).toHaveLength(2); // occupied dates are never hidden
   });
   it("clamps the number of months read to 1..3", async () => {

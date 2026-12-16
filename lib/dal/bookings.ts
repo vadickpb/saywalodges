@@ -123,6 +123,8 @@ export type PaymentRow = {
   reviewedAt: string | null;
 };
 export type BookingDetail = Omit<BookingRow, "hasVoucherToReview" | "guestName"> & {
+  channel: "direct" | "airbnb" | "booking" | "other";
+  channelRef: string | null;
   confirmedAt: string | null;
   cancelledAt: string | null;
   cancelReason: string | null;
@@ -140,6 +142,10 @@ export async function getBookingDetail(ctx: Context, bookingId: string): Promise
   if (booking.error) fail("detail", booking.error.code);
   const b = booking.data;
   if (!b) return null;
+  // Separate read preserves booking details while the additive migration awaits approval.
+  const channels = await supabase.from("bookings").select("channel, channel_ref")
+    .eq("org_id", orgId).eq("id", bookingId).maybeSingle();
+  if (channels.error) log("warn", "bookings.read_failed", { code: channels.error.code, outcome: "channel" });
   const [guest, unit, payments] = await Promise.all([
     b.guest_id ? supabase.from("guests").select("name, email, phone").eq("org_id", orgId).eq("id", b.guest_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     supabase.from("units").select("name").eq("org_id", orgId).eq("id", b.unit_id).maybeSingle(),
@@ -156,6 +162,7 @@ export async function getBookingDetail(ctx: Context, bookingId: string): Promise
   return {
     id: b.id, status: b.status, checkIn: b.check_in, checkOut: b.check_out, guests: b.guests, currency: b.currency,
     totalCents: b.total_cents, depositCents: b.deposit_cents, expiresAt: b.expires_at, createdAt: b.created_at,
+    channel: channels.data?.channel ?? "direct", channelRef: channels.data?.channel_ref ?? null,
     unitName: unit.data?.name ?? "—", confirmedAt: b.confirmed_at, cancelledAt: b.cancelled_at, cancelReason: b.cancel_reason,
     guest: { name: guest.data?.name ?? b.guest_name ?? "—", email: guest.data?.email ?? "", phone: guest.data?.phone ?? null },
     guestSnapshot: {
@@ -224,6 +231,9 @@ export async function createManualBooking(ctx: Context, input: ManualBookingInpu
 export async function createCalendarBooking(ctx: Context, input: CalendarBookingInput): Promise<ManualResult<{ bookingId: string; totalCents: number; paidCents: number; currency: "PEN" | "USD" }>> {
   if (!ctx.isOwner) return { ok: false, error: calendarBookingError("42501") };
   const { data, error } = await ctx.supabase.rpc("create_calendar_booking", {
+    ...(input.channel !== "direct" || input.channelRef ? {
+      p_channel: input.channel, p_channel_ref: input.channelRef ?? undefined,
+    } : {}),
     p_org_id: ctx.orgId, p_unit_id: input.unitId, p_check_in: input.checkIn, p_check_out: input.checkOut, p_guests: input.guests,
     p_guest_name: input.name ?? undefined, p_guest_email: input.email ?? undefined, p_guest_phone: input.phone ?? undefined, p_lang: input.lang,
     p_agreed_total_cents: input.agreedTotal ?? undefined,

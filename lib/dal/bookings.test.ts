@@ -28,7 +28,7 @@ function client(tables: Record<string, Result>, rpcResult: { error: { code?: str
   return { ctx: { supabase: supabase as never, orgId: ORG, isOwner: true }, used, rpc };
 }
 
-const booking = { id: "b1", status: "pending_payment", check_in: "2026-12-01", check_out: "2026-12-03", guests: 2, currency: "USD", total_cents: 60000, deposit_cents: 30000, expires_at: "2026-11-05T00:00:00Z", created_at: "2026-11-03T00:00:00Z", unit_id: "u1", guest_id: "g1" };
+const booking = { channel: "airbnb", channel_ref: "HMABC12345", id: "b1", status: "pending_payment", check_in: "2026-12-01", check_out: "2026-12-03", guests: 2, currency: "USD", total_cents: 60000, deposit_cents: 30000, expires_at: "2026-11-05T00:00:00Z", created_at: "2026-11-03T00:00:00Z", unit_id: "u1", guest_id: "g1" };
 
 describe("listBookings", () => {
   it("scopes every read to the organization and maps names and the voucher-to-review flag", async () => {
@@ -93,6 +93,7 @@ describe("getBookingDetail", () => {
     expect(d?.payments[0]).toMatchObject({ id: "p1", hasVoucher: true, status: "pending_review" });
     expect(JSON.stringify(d)).not.toContain("org/token/file.png");
     expect(d?.hasVoucherToReview).toBe(true);
+    expect(d).toMatchObject({ channel: "airbnb", channelRef: "HMABC12345" });
   });
 });
 
@@ -135,6 +136,22 @@ describe("createCalendarBooking (SD-1137)", () => {
     expect(f.rpc).toHaveBeenCalledWith("create_calendar_booking", expect.objectContaining({
       p_org_id: ORG, p_unit_id: input.unitId, p_guest_name: "Ana", p_guest_email: undefined, p_agreed_total_cents: 25000, p_paid_cents: 10000, p_payment_method: "yape", p_payment_id: input.paymentId, p_booking_id: input.bookingId,
     }));
+  });
+  it("omits new RPC arguments for a plain direct booking during rollout", async () => {
+    const f = client({}, { data: answer, error: null } as never);
+    await createCalendarBooking(f.ctx, input);
+    expect(f.rpc.mock.calls[0][1]).not.toHaveProperty("p_channel");
+    expect(f.rpc.mock.calls[0][1]).not.toHaveProperty("p_channel_ref");
+  });
+  it("sends channel arguments only when needed and maps missing functions safely", async () => {
+    for (const extra of [{ channel: "airbnb", channelRef: "HMABC12345", code: "PGRST202" },
+      { channel: "direct", channelRef: "ABC123", code: "42883" }]) {
+      const parsed = calendarBookingSchema.parse({ ...input, ...extra, agreedTotal: "250", paid: "100" });
+      const f = client({}, { error: { code: extra.code } });
+      expect(await createCalendarBooking(f.ctx, parsed)).toEqual({ ok: false, error:
+        "Esta opción estará disponible en unos minutos; registra la reserva como Directo o inténtalo luego." });
+      expect(f.rpc.mock.calls[0][1]).toMatchObject({ p_channel: extra.channel, p_channel_ref: extra.channelRef });
+    }
   });
   it("does not call the database for staff", async () => {
     const f = client({});

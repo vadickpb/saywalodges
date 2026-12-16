@@ -23,6 +23,9 @@ export function parseAgreedTotalToCents(value: string): number | null {
 }
 
 export const calendarBookingSchema = z.object({
+  channel: z.enum(["direct", "airbnb", "booking", "other"]).default("direct"),
+  channelRef: z.preprocess(blankToNull,
+    z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,40}$/).nullable()).optional().transform((v) => v ?? null),
   unitId: z.uuid(),
   checkIn: z.iso.date(),
   checkOut: z.iso.date(),
@@ -70,6 +73,9 @@ export const calendarBookingResultSchema = z.union([
 /** Screen messages (Spanish) for the RPC outcomes. Never the database text. */
 export function calendarBookingError(code: string | undefined): string {
   switch (code) {
+    case "PGRST202":
+    case "42883":
+      return "Esta opción estará disponible en unos minutos; registra la reserva como Directo o inténtalo luego.";
     case "42501":
       return "Solo el dueño puede registrar reservas, o la unidad no existe.";
     case "23P01":

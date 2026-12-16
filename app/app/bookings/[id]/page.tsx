@@ -1,3 +1,4 @@
+import { BOOKING_CHANNEL_LABEL } from "@/lib/domain/calendar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -43,6 +44,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-4">
       <Link href="/app/bookings" className="text-sm underline">← Volver a las reservas</Link>
+      <p>Canal: {BOOKING_CHANNEL_LABEL[b.channel]}{b.channelRef ? ` · ${b.channelRef}` : ""}</p>
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>{b.guest.name}</CardTitle>
