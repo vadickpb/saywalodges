@@ -1,6 +1,8 @@
 "use client";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useRef, useId, useState, useTransition } from "react";
 import { createCalendarBookingAction, convertBlockToBookingAction, type CalendarBookingState } from "@/app/app/calendar/actions";
+import { createCalendarBookingSchema } from "@/lib/domain/calendar-booking";
+import { bookingFieldErrors } from "@/lib/domain/booking-validation";
 import { formatPrice } from "@/lib/domain/rates-management";
 import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
 import { METHOD_LABEL } from "@/lib/domain/bookings";
@@ -26,11 +28,25 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
   const [paymentId] = useState(() => crypto.randomUUID());
   const [state, setState] = useState<CalendarBookingState | null>(null);
   const [pending, startTransition] = useTransition();
-  const fieldErrors = (name: string) => (state && !state.ok ? state.fields?.[name] : undefined)?.map((e) =>
-    <p key={e} role="alert" className="text-xs text-destructive">Revisa este dato.</p>);
+  const form = useRef<HTMLFormElement>(null);
+  const errors = state && !state.ok ? state.fieldErrors ?? {} : {};
+  useEffect(() => {
+    if (!pending && state && !state.ok) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([type="hidden"])')?.focus();
+  }, [state, pending]);
+  const fieldProps = (name: string, help?: string) => ({
+    "aria-invalid": errors[name] ? true : undefined,
+    "aria-describedby": [help, errors[name] ? `${id}-${name}-error` : undefined].filter(Boolean).join(" ") || undefined,
+  });
+  const fieldErrors = (name: string) => errors[name] ?
+    <p id={`${id}-${name}-error`} role="alert" className="text-xs text-destructive">{errors[name]}</p> : null;
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const checked = createCalendarBookingSchema({ suggested: data.get("checkIn") === start && data.get("checkOut") === end ? suggested : null, currency, block: replaceBlockId ? { start, end, unitId } : undefined }).safeParse(Object.fromEntries(data));
+    if (!checked.success) {
+      setState({ ok: false, error: "Revisa los datos marcados.", fieldErrors: bookingFieldErrors(checked.error) });
+      return;
+    }
     startTransition(async () => {
       try {
         const result = await (replaceBlockId ? convertBlockToBookingAction : createCalendarBookingAction)(null, data);
@@ -41,23 +57,20 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
       }
     });
   }
-  return <form onSubmit={submit} className="mt-5 space-y-4" aria-busy={pending}>
+  return <form ref={form} noValidate onSubmit={submit} className="mt-5 space-y-4" aria-busy={pending}>
     <input type="hidden" name="unitId" value={unitId} />
-    {replaceBlockId ? <>
-      <input type="hidden" name="replaceBlockId" value={replaceBlockId} />
+    <>
+      {replaceBlockId && <input type="hidden" name="replaceBlockId" value={replaceBlockId} />}
       <label className="block text-sm">Llegada
-        <input name="checkIn" type="date" min={start} max={end} defaultValue={start} required disabled={pending} className={FIELD} />
+        <input name="checkIn" {...fieldProps("checkIn")} type="date" readOnly={!replaceBlockId} min={replaceBlockId ? start : undefined} max={replaceBlockId ? end : undefined} defaultValue={start} required disabled={pending} className={FIELD} />
       </label>
       {fieldErrors("checkIn")}
       <label className="block text-sm">Salida
-        <input name="checkOut" type="date" min={start} max={end} defaultValue={end} required disabled={pending} className={FIELD} />
+        <input name="checkOut" {...fieldProps("checkOut")} type="date" readOnly={!replaceBlockId} min={replaceBlockId ? start : undefined} max={replaceBlockId ? end : undefined} defaultValue={end} required disabled={pending} className={FIELD} />
       </label>
-      <p className="text-sm text-muted-foreground">Las noches que no uses quedarán libres.</p>
+      {replaceBlockId && <p className="text-sm text-muted-foreground">Las noches que no uses quedarán libres.</p>}
       {fieldErrors("checkOut")}
-    </> : <>
-      <input type="hidden" name="checkIn" value={start} />
-      <input type="hidden" name="checkOut" value={end} />
-    </>}
+    </>
     <input type="hidden" name="lang" value="es" />
     <input type="hidden" name="bookingId" value={bookingId} />
     <input type="hidden" name="paymentId" value={paymentId} />
@@ -68,7 +81,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
           {Object.entries(BOOKING_CHANNEL_LABEL).map(([value, label]) => <label key={value}
             className={`flex-1 cursor-pointer rounded-md px-2 py-2 text-center text-sm focus-within:ring-2
               ${channel === value ? "bg-muted font-semibold" : ""}`}>
-            <input type="radio" name="channel" value={value} checked={channel === value}
+            <input type="radio" name="channel" {...fieldProps("channel")} value={value} checked={channel === value}
               onChange={() => setChannel(value)} className="sr-only" />{label}
           </label>)}
         </div>
@@ -79,31 +92,31 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
       </p>}
       {channel !== "direct" && <div className="space-y-2">
         <label htmlFor={`${id}-channel-ref`} className="block text-sm font-medium">Código de reserva (opcional)</label>
-        <input id={`${id}-channel-ref`} name="channelRef" maxLength={40} className={FIELD} autoComplete="off" />
+        <input id={`${id}-channel-ref`} name="channelRef" {...fieldProps("channelRef")} maxLength={40} className={FIELD} autoComplete="off" />
         {fieldErrors("channelRef")}
       </div>}
 
       <div className="space-y-2">
         <label htmlFor={`${id}-guests`} className="block text-sm font-medium">Huéspedes</label>
-        <input id={`${id}-guests`} name="guests" type="number" inputMode="numeric" min={1} max={50}
+        <input id={`${id}-guests`} name="guests" {...fieldProps("guests")} type="number" inputMode="numeric" min={1} max={50}
           defaultValue={2} required className={FIELD} />
         {fieldErrors("guests")}
       </div>
       <div className="space-y-2">
         <label htmlFor={`${id}-name`} className="block text-sm font-medium">Nombre (opcional)</label>
-        <input id={`${id}-name`} name="name" autoComplete="off" maxLength={200} className={FIELD} />
+        <input id={`${id}-name`} name="name" {...fieldProps("name")} autoComplete="off" maxLength={200} className={FIELD} />
         {fieldErrors("name")}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <label htmlFor={`${id}-phone`} className="block text-sm font-medium">Teléfono (opcional)</label>
-          <input id={`${id}-phone`} name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={30} className={FIELD} />
+          <input id={`${id}-phone`} name="phone" {...fieldProps("phone")} type="tel" inputMode="tel" autoComplete="off" maxLength={30} className={FIELD} />
           {fieldErrors("phone")}
         </div>
         <div className="space-y-2">
           <label htmlFor={`${id}-email`} className="block text-sm font-medium">Correo (opcional)</label>
           <input id={`${id}-email`} name="email" type="email" inputMode="email" autoComplete="off" maxLength={254}
-            className={FIELD} aria-describedby={`${id}-email-help`} />
+            className={FIELD} {...fieldProps("email", `${id}-email-help`)} />
           <p id={`${id}-email-help`} className="text-xs text-muted-foreground">Sin correo no se envían avisos al huésped.</p>
           {fieldErrors("email")}
         </div>
@@ -112,7 +125,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         <label htmlFor={`${id}-total`} className="block text-sm font-medium">Precio total acordado ({currency}, opcional)</label>
         <input id={`${id}-total`} name="agreedTotal" inputMode="decimal" maxLength={10}
           placeholder={suggested !== null ? (suggested / 100).toFixed(2) : "0.00"} className={FIELD}
-          aria-describedby={`${id}-total-help`} />
+          {...fieldProps("agreedTotal", `${id}-total-help`)} />
         <p id={`${id}-total-help`} className="text-xs text-muted-foreground">
           {suggested !== null ? `Con tus tarifas el sistema calcula ${formatPrice(suggested, currency)}.`
             : "Si faltan tarifas, escribe el precio acordado para registrar la reserva."}
@@ -125,12 +138,12 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-2">
             <label htmlFor={`${id}-paid`} className="block text-sm font-medium">Monto ({currency})</label>
-            <input id={`${id}-paid`} name="paid" inputMode="decimal" maxLength={10} placeholder="0.00" className={FIELD} />
+            <input id={`${id}-paid`} name="paid" {...fieldProps("paid")} inputMode="decimal" maxLength={10} placeholder="0.00" className={FIELD} />
             {fieldErrors("paid")}
           </div>
           <div className="space-y-2">
             <label htmlFor={`${id}-method`} className="block text-sm font-medium">Cómo pagó</label>
-            <select id={`${id}-method`} name="method" defaultValue="" className={FIELD}>
+            <select id={`${id}-method`} name="method" {...fieldProps("method")} defaultValue="" className={FIELD}>
               <option value="">—</option>
               {MANUAL_METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}
             </select>
@@ -139,11 +152,12 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         </div>
         <div className="space-y-2">
           <label htmlFor={`${id}-ref`} className="block text-sm font-medium">Referencia (opcional)</label>
-          <input id={`${id}-ref`} name="reference" maxLength={200} className={FIELD} />
+          <input id={`${id}-ref`} name="reference" {...fieldProps("reference")} maxLength={200} className={FIELD} />
+          {fieldErrors("reference")}
         </div>
         {currency === "USD" && <div className="space-y-2">
           <label htmlFor={`${id}-fx`} className="block text-sm font-medium">Tipo de cambio (S/ por 1 USD, opcional)</label>
-          <input id={`${id}-fx`} name="fxRate" inputMode="decimal" maxLength={8} className={FIELD} />
+          <input id={`${id}-fx`} name="fxRate" {...fieldProps("fxRate")} inputMode="decimal" maxLength={8} className={FIELD} />
           <p className="text-xs text-muted-foreground">
             Si lo dejas vacío se usa el último que registraste; en tu primer cobro en dólares es obligatorio.
           </p>
@@ -153,13 +167,13 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
       </div>
       <div className="space-y-2">
         <label htmlFor={`${id}-note`} className="block text-sm font-medium">Nota (opcional)</label>
-        <textarea id={`${id}-note`} name="note" defaultValue={initialNote ?? ""} maxLength={500} rows={3}
+        <textarea id={`${id}-note`} name="note" {...fieldProps("note")} defaultValue={initialNote ?? ""} maxLength={500} rows={3}
           className={`w-full rounded-md border p-3 ${FOCUS}`} />
         {fieldErrors("note")}
       </div>
       <div className="space-y-2">
         <label htmlFor={`${id}-remind`} className="block text-sm font-medium">Recordarme el día (opcional)</label>
-        <input id={`${id}-remind`} name="remindOn" type="date" className={FIELD} />
+        <input id={`${id}-remind`} name="remindOn" {...fieldProps("remindOn")} type="date" className={FIELD} />
         {fieldErrors("remindOn")}
       </div>
     </fieldset>

@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ context: vi.fn(), update: vi.fn(), create: vi.fn(), cancel: vi.fn(), revalidate: vi.fn() }));
 vi.mock("@/lib/dal/calendar", () => ({ getCalendarContext: mocks.context, updateManualBlockNote: mocks.update,
   CALENDAR_ERROR: "Error seguro" }));
@@ -15,7 +15,10 @@ const form = (values: Record<string, string>) => {
 const booking = { unitId: id, replaceBlockId: id, checkIn: "2027-01-02", checkOut: "2027-01-04", guests: "2",
   lang: "es", bookingId: id, paymentId: id, name: "", email: "", phone: "", agreedTotal: "", paid: "", method: "",
   reference: "", fxRate: "", note: "", remindOn: "" };
+afterEach(() => vi.useRealTimers());
 beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-16T17:00:00Z"));
   vi.clearAllMocks();
   mocks.context.mockResolvedValue(ctx);
   mocks.update.mockResolvedValue({ ok: true });
@@ -55,4 +58,14 @@ it("contains exceptions and does not revalidate failed mutations", async () => {
   mocks.create.mockRejectedValue(new Error("secret"));
   expect(await convertBlockToBookingAction(null, form(booking))).toMatchObject({ ok: false });
   expect(mocks.revalidate).not.toHaveBeenCalled();
+});
+
+it("returns Spanish field errors without reaching the DAL", async () => {
+  expect(await convertBlockToBookingAction(null, form({ ...booking, phone: "abc", email: "bad", guests: "0" })))
+    .toMatchObject({ ok: false, fieldErrors: { phone: expect.stringContaining("El teléfono"), email: "Escribe un correo válido", guests: "Debe haber al menos 1 huésped" } });
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+it("preserves contextual field errors returned by the DAL", async () => {
+  mocks.create.mockResolvedValue({ ok: false, error: "Revisa los datos marcados.", fieldErrors: { fxRate: "Indica el tipo de cambio" } });
+  expect(await convertBlockToBookingAction(null, form(booking))).toMatchObject({ ok: false, fieldErrors: { fxRate: "Indica el tipo de cambio" } });
 });

@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { approvePayment, cancelBooking, createManualBooking, getBookingsContext, recordManualPayment, rejectPayment, type ActionResult } from "@/lib/dal/bookings";
-import { manualActionError, manualBookingSchema, manualPaymentSchema } from "@/lib/domain/manual-booking";
+import { manualBookingSchema, manualPaymentSchema } from "@/lib/domain/manual-booking";
 import { approvePaymentSchema, cancelBookingSchema, rejectPaymentSchema } from "@/lib/domain/bookings";
+import { bookingFieldErrors, type BookingFieldErrors } from "@/lib/domain/booking-validation";
 import { readText } from "../site/_lib/form-state";
 
 // Owner actions on a booking (SD-406). Input is validated with zod; the amount of a payment is never accepted from here (the database
@@ -52,13 +53,12 @@ export async function cancelBookingAction(formData: FormData): Promise<ActionRes
 }
 
 // Manual booking and payment (SD-413). Owner only (the RPCs enforce it too). The price is never read from the form.
-export type ManualBookingActionResult = { ok: true; bookingId: string } | Failure;
+export type ManualBookingActionResult = { ok: true; bookingId: string } | (Failure & { fieldErrors?: BookingFieldErrors });
 
 export async function createManualBookingAction(formData: FormData): Promise<ManualBookingActionResult> {
   const parsed = manualBookingSchema.safeParse(readText(formData, ["unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang"]));
   if (!parsed.success) {
-    const dates = parsed.error.issues.some((issue) => issue.path[0] === "checkIn" || issue.path[0] === "checkOut");
-    return dates ? { ok: false, error: manualActionError("booking", "22023") } : INVALID;
+    return { ok: false, error: "Revisa los datos marcados.", fieldErrors: bookingFieldErrors(parsed.error) };
   }
   let outcome: Awaited<ReturnType<typeof createManualBooking>>;
   try {

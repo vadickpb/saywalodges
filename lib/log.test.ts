@@ -92,3 +92,10 @@ describe("newRequestId", () => {
     expect(sanitizeFields({ requestId: newRequestId() })).toHaveProperty("requestId");
   });
 });
+
+it("accepts only fixed booking field names for validation gap logs", () => {
+  expect(sanitizeFields({ code: "22023", nonEmptyFields: "checkIn,email,paid" })).toEqual({ code: "22023", nonEmptyFields: "checkIn,email,paid" });
+  for (const nonEmptyFields of ["email=guest@example.com", "email,secret", "Ana", "email,phone:12345"]) {
+    expect(sanitizeFields({ nonEmptyFields })).toEqual({});
+  }
+});

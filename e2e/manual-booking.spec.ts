@@ -20,6 +20,14 @@ test("owner registers a manual booking without e-mail and sees its name in detai
   await email.fill("malformed");
   expect(await email.evaluate((el: HTMLInputElement) => el.checkValidity())).toBe(false);
   await email.fill("");
+  const phone = page.getByLabel("Teléfono (opcional)", { exact: true });
+  await phone.fill("abc");
+  await page.getByRole("button", { name: "Crear reserva manual", exact: true }).click();
+  await expect(phone).toHaveAttribute("aria-invalid", "true");
+  await expect(phone).toHaveAttribute("aria-describedby", "manual-phone-error");
+  await expect(phone.locator("..").getByRole("alert")).toContainText("El teléfono debe tener entre 5 y 30 caracteres");
+  await expect(phone).toBeFocused();
+  await phone.fill("");
   await page.getByRole("button", { name: "Crear reserva manual", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/bookings\/[0-9a-f-]{36}$/);
   await expect(page.getByText(stay.guestName, { exact: true }).first()).toBeVisible();

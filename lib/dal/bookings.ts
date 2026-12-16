@@ -6,10 +6,11 @@ import {
   BOOKING_PAGE_SIZE, bookingActionError, type BookingAction, type BookingQuery, type BookingStatus, type PaymentStatus,
 } from "@/lib/domain/bookings";
 import {
-  manualActionError, manualBookingSchema, manualBookingResultSchema, manualPaymentResultSchema, PRICING_ERROR_MESSAGE, snapshotDiffers,
+  manualActionError, manualBookingResultSchema, manualPaymentResultSchema, PRICING_ERROR_MESSAGE, snapshotDiffers,
   type ManualBookingInput, type ManualPaymentInput,
 } from "@/lib/domain/manual-booking";
-import { calendarBookingError, calendarBookingPricingError, calendarBookingResultSchema, type CalendarBookingInput } from "@/lib/domain/calendar-booking";
+import { calendarBookingError, calendarBookingPricingError, calendarBookingResultSchema, calendarPaymentFieldErrors, type CalendarBookingInput } from "@/lib/domain/calendar-booking";
+import { nonEmptyBookingFields, type BookingFieldErrors } from "@/lib/domain/booking-validation";
 import { MANAGE_UNAVAILABLE } from "@/lib/domain/manage-calendar-blocks";
 
 // Bookings management (SD-406). Everything goes through the owner's own session: reads are limited by RLS (members of the active
@@ -199,7 +200,7 @@ export async function cancelBooking(ctx: Context, bookingId: string, reason: str
 }
 
 // ─── Owner-registered bookings and payments (SD-413). The RPCs are owner-only and price/validate in the database. ───────────────
-export type ManualResult<T> = ({ ok: true } & T) | { ok: false; error: string };
+export type ManualResult<T> = ({ ok: true } & T) | { ok: false; error: string; fieldErrors?: BookingFieldErrors };
 
 export async function listBookableUnits(ctx: Context): Promise<{ id: string; name: string; maxGuests: number }[]> {
   const { data, error } = await ctx.supabase.from("units").select("id, name, max_guests").eq("org_id", ctx.orgId).eq("active", true).order("name");
@@ -213,14 +214,12 @@ export async function createManualBooking(ctx: Context, input: ManualBookingInpu
     p_guest_name: input.name, p_guest_email: input.email, p_guest_phone: input.phone || undefined, p_lang: input.lang,
   });
   if (error) {
-    log("warn", "bookings.manual_failed", { code: error.code ?? "UNKNOWN", outcome: "create" });
-    return {
-      ok: false,
-      error: error.code === "22023" && input.email === null && manualBookingSchema.safeParse(input).success
-        ? "Por ahora este formulario necesita un correo; inténtalo de nuevo en unos minutos."
-        : manualActionError("booking", error.code),
-    };
+    log("warn", "bookings.manual_failed", error.code === "22023"
+      ? { code: error.code, nonEmptyFields: nonEmptyBookingFields(input) }
+      : { code: error.code ?? "UNKNOWN", outcome: "create" });
+    return { ok: false, error: manualActionError("booking", error.code) };
   }
+
   const parsed = manualBookingResultSchema.safeParse(data);
   if (!parsed.success) {
     log("error", "bookings.manual_failed", { code: "INVALID_RESPONSE", outcome: "create" });
@@ -236,6 +235,21 @@ export async function createManualBooking(ctx: Context, input: ManualBookingInpu
  */
 export async function createCalendarBooking(ctx: Context, input: CalendarBookingInput): Promise<ManualResult<{ bookingId: string; totalCents: number; paidCents: number; currency: "PEN" | "USD" }>> {
   if (!ctx.isOwner) return { ok: false, error: calendarBookingError("42501") };
+  if (input.paid && input.fxRate === null) {
+    const unit = await ctx.supabase.from("units").select("property_id").eq("org_id", ctx.orgId).eq("id", input.unitId).maybeSingle();
+    if (unit.error) return { ok: false, error: calendarBookingError(undefined) };
+    if (unit.data) {
+      const property = await ctx.supabase.from("properties").select("currency").eq("org_id", ctx.orgId).eq("id", unit.data.property_id).maybeSingle();
+      if (property.error) return { ok: false, error: calendarBookingError(undefined) };
+      if (property.data?.currency === "USD") {
+        const fx = await ctx.supabase.from("finance_entries").select("fx_rate_pen").eq("org_id", ctx.orgId).eq("currency", "USD")
+          .not("fx_rate_pen", "is", null).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1);
+        if (fx.error) return { ok: false, error: calendarBookingError(undefined) };
+        const fieldErrors = calendarPaymentFieldErrors(input, { currency: "USD", lastFxRate: fx.data[0]?.fx_rate_pen ?? null });
+        if (Object.keys(fieldErrors).length) return { ok: false, error: "Revisa los datos marcados.", fieldErrors };
+      }
+    }
+  }
   const { data, error } = await ctx.supabase.rpc("create_calendar_booking", {
     ...(input.replaceBlockId ? { p_replace_block_id: input.replaceBlockId } : {}),
     ...(input.channel !== "direct" || input.channelRef ? {
@@ -249,7 +263,9 @@ export async function createCalendarBooking(ctx: Context, input: CalendarBooking
     p_note: input.note ?? undefined, p_remind_on: input.remindOn ?? undefined, p_booking_id: input.bookingId,
   });
   if (error) {
-    log("warn", "bookings.calendar_booking_failed", { code: error.code ?? "UNKNOWN", outcome: "create" });
+    log("warn", "bookings.calendar_booking_failed", error.code === "22023"
+      ? { code: error.code, nonEmptyFields: nonEmptyBookingFields(input) }
+      : { code: error.code ?? "UNKNOWN", outcome: "create" });
     if (input.replaceBlockId && ["PGRST202", "42883"].includes(error.code)) {
       return { ok: false, error: MANAGE_UNAVAILABLE };
     }

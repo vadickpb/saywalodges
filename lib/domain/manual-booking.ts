@@ -1,37 +1,17 @@
 import { z } from "zod";
-import { addDays, daysBetween, isIsoDate, todayInLima } from "./dates";
+import { todayInLima } from "./dates";
+
+import { bookingDate, bookingGuests, bookingEmail, bookingPhone, cleanText, MAX_GUEST_NAME, validateBookingDates, MAX_PAYMENT_REFERENCE, CONTROL, INVALID_BOOKING_MESSAGE } from "./booking-validation";
 
 // Owner-registered bookings and payments (SD-413). Pure: input validation, money parsing and error mapping. The database is the
 // authority: it prices the stay, checks availability, enforces owner-only and caps payments at the total. Nothing here sends a price.
 
-const isoDate = z.string().refine(isIsoDate, "dates");
-
-// Same shape the guest checkout accepts (lib/domain/quote-checkout.ts): printable, no invisible/bidi characters.
-const NO_INVISIBLE = new RegExp("^[^" + ["\\u0000-\\u001f", "\\u007f-\\u009f", "\\u00ad", "\\u200b-\\u200f", "\\u2028-\\u202e", "\\u2060-\\u2064", "\\u2066-\\u206f", "\\ufeff"].join("") + "]*$");
-
 export function createManualBookingSchema(today: () => string = todayInLima) {
   return z.object({
-    unitId: z.uuid(),
-    checkIn: isoDate,
-    checkOut: isoDate,
-    guests: z.coerce.number().int().min(1).max(50),
-    name: z.string().trim().min(1).max(200).regex(NO_INVISIBLE),
-    email: z.preprocess(
-      (v) => v ?? null,
-      z.string().regex(NO_INVISIBLE).trim().toLowerCase().transform((v) => v || null)
-        .pipe(z.string().max(254).regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/).nullable()).nullable(),
-    ),
-    phone: z.string().trim().max(30).regex(/^([0-9+() -]{5,30})?$/),
-    lang: z.enum(["es", "en"]),
-  }).superRefine((v, ctx) => {
-    // Evaluate the Lima day at validation time, including on a long-lived server. Tests inject the clock.
-    if (!isIsoDate(v.checkIn) || !isIsoDate(v.checkOut)) return;
-    const day = today();
-    if (v.checkIn < addDays(day, -1)) ctx.addIssue({ code: "custom", path: ["checkIn"], message: "dates" });
-    if (v.checkOut <= v.checkIn || daysBetween(v.checkIn, v.checkOut) > 90 || v.checkOut > addDays(day, 731)) {
-      ctx.addIssue({ code: "custom", path: ["checkOut"], message: "dates" });
-    }
-  });
+    unitId: z.uuid(), checkIn: bookingDate, checkOut: bookingDate, guests: bookingGuests,
+    name: cleanText(MAX_GUEST_NAME, "Nombre").min(1, "Escribe el nombre del huésped"),
+    email: bookingEmail, phone: bookingPhone, lang: z.enum(["es", "en"]),
+  }).superRefine((v, ctx) => validateBookingDates(v, ctx, today));
 }
 export const manualBookingSchema = createManualBookingSchema();
 export type ManualBookingInput = z.infer<typeof manualBookingSchema>;
@@ -56,7 +36,7 @@ export const manualPaymentSchema = z.object({
     return cents ?? 0;
   }),
   method: z.enum(MANUAL_METHODS),
-  reference: z.string().trim().max(200).regex(NO_INVISIBLE),
+  reference: z.string().trim().max(MAX_PAYMENT_REFERENCE).refine((v) => !CONTROL.test(v), "Elimina los caracteres de control o invisibles"),
   fxRate: z.string().trim().transform((v, ctx) => {
     if (v === "") return null;
     const n = Number(v.replace(",", "."));
@@ -82,7 +62,7 @@ export function manualActionError(action: ManualAction, code: string | undefined
     case "22023":
       return action === "payment"
         ? "Revisa el monto: no puede superar lo que falta por cobrar, el adelanto debe cubrir el mínimo y en dólares hace falta el tipo de cambio."
-        : "Revisa los datos: fechas desde ayer, hasta 90 noches, salida dentro de 731 días y correo válido si lo indicas.";
+        : INVALID_BOOKING_MESSAGE;
     default:
       return "No se pudo completar la acción. Inténtalo de nuevo en unos minutos.";
   }

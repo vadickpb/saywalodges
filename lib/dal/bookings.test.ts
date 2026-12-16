@@ -12,8 +12,10 @@ import {
   listBookings,
   rejectPayment,
 } from "./bookings";
-import { calendarBookingSchema } from "@/lib/domain/calendar-booking";
+import { createCalendarBookingSchema } from "@/lib/domain/calendar-booking";
 import { createManualBookingSchema } from "@/lib/domain/manual-booking";
+
+const calendarBookingSchema = createCalendarBookingSchema({ today: () => "2026-12-16" });
 
 const ORG = "bf88f504-051f-4fdc-ab73-4fa12d715817";
 type Result = { data: unknown; error: { code?: string } | null; count?: number };
@@ -25,7 +27,7 @@ function query(result: Result) {
     then: (resolve: (r: Result) => unknown) => resolve(result),
     maybeSingle: () => Promise.resolve(result),
   };
-  for (const m of ["select", "eq", "in", "gte", "lte", "order", "range", "limit"]) {
+  for (const m of ["select", "eq", "in", "gte", "lte", "order", "range", "limit", "not"]) {
     q[m] = (...args: unknown[]) => {
       calls.push([m, args]);
       return q;
@@ -300,6 +302,44 @@ describe("createCalendarBooking (SD-1137)", () => {
       expect(f.rpc.mock.calls[0][1]).toMatchObject({ p_channel: extra.channel, p_channel_ref: extra.channelRef });
     }
   });
+  it("validates first USD payment against the property's currency and latest organization FX", async () => {
+    for (const currency of ["PEN", "USD"]) {
+      for (const rate of [null, 3.75]) {
+        const f = client({
+          units: { data: { property_id: "property-1" }, error: null },
+          properties: { data: { currency }, error: null },
+          finance_entries: { data: rate === null ? [] : [{ fx_rate_pen: rate }], error: null },
+        }, { data: answer, error: null } as never);
+        const result = await createCalendarBooking(f.ctx, input);
+        if (currency === "USD" && rate === null) {
+          expect(result).toMatchObject({ ok: false, fieldErrors: { fxRate: "Indica el tipo de cambio para tu primer cobro en dólares" } });
+          expect(f.rpc).not.toHaveBeenCalled();
+        } else expect(result.ok).toBe(true);
+        if (currency === "USD") {
+          expect(f.used.finance_entries.calls).toContainEqual(["eq", ["org_id", ORG]]);
+          expect(f.used.finance_entries.calls).toContainEqual(["order", ["id", { ascending: false }]]);
+        } else expect(f.used.finance_entries).toBeUndefined();
+      }
+    }
+  });
+  it("does not look up FX without a payment or with an explicit rate", async () => {
+    for (const extra of [{ paid: null }, { fxRate: 3.75 }]) {
+      const f = client({}, { data: answer, error: null } as never);
+      expect((await createCalendarBooking(f.ctx, { ...input, ...extra })).ok).toBe(true);
+      expect(f.used.units).toBeUndefined();
+    }
+  });
+  it("logs only the code and nonempty field names for an unexpected 22023", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = client({}, { error: { code: "22023", message: "private guest data" } } as never);
+    expect(await createCalendarBooking(f.ctx, { ...input, email: "private@example.com" })).toMatchObject({ ok: false, error: expect.stringContaining("algún dato no es válido") });
+    expect(warn).toHaveBeenCalledOnce();
+    const entry = JSON.parse(warn.mock.calls[0][0]);
+    expect(Object.keys(entry).sort()).toEqual(["code", "event", "level", "nonEmptyFields"]);
+    expect(entry.nonEmptyFields.split(",")).toContain("email");
+    expect(JSON.stringify(entry)).not.toMatch(/private|Ana/);
+    warn.mockRestore();
+  });
   it("does not call the database for staff", async () => {
     const f = client({});
     const result = await createCalendarBooking({ ...f.ctx, isOwner: false }, input);
@@ -359,7 +399,7 @@ describe("manual booking optional e-mail", () => {
       { checkIn: "2029-01-10", checkOut: "2029-01-12" }, { phone: "1234" },
     ]) {
       expect(await createManualBooking(f.ctx, { ...input, ...dates })).toEqual({
-        ok: false, error: expect.stringContaining("fechas desde ayer, hasta 90 noches"),
+        ok: false, error: expect.stringContaining("algún dato no es válido"),
       });
     }
   });
@@ -369,12 +409,12 @@ describe("manual booking optional e-mail", () => {
     expect(await createManualBooking(f.ctx, input)).toEqual({ ok: true, bookingId });
     expect(f.rpc).toHaveBeenCalledWith("create_manual_booking", expect.objectContaining({ p_guest_email: null }));
   });
-  it("maps the old RPC rejection to the rollout message only for missing e-mail", async () => {
+  it("reports an honest fallback regardless of whether e-mail is present", async () => {
     const f = client({}, { error: { code: "22023", message: "invalid input secret" } } as never);
     expect(await createManualBooking(f.ctx, input)).toEqual({
-      ok: false, error: "Por ahora este formulario necesita un correo; inténtalo de nuevo en unos minutos.",
+      ok: false, error: expect.stringContaining("algún dato no es válido"),
     });
     expect(await createManualBooking(f.ctx, { ...input, email: "ana@example.com" }))
-      .toEqual({ ok: false, error: expect.stringContaining("Revisa los datos") });
+      .toEqual({ ok: false, error: expect.stringContaining("algún dato no es válido") });
   });
 });
