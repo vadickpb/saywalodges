@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { daysBetween } from "../dates";
+import { daysBetween, isIsoDate } from "../dates";
 import { calendarBookingSchema } from "../calendar-booking";
 import { MANUAL_METHODS } from "../manual-booking";
 
 export const rangeSchema = z.strictObject({ from: z.iso.date(), to: z.iso.date() })
-  .refine((v) => v.to >= v.from && daysBetween(v.from, v.to) < 62, "El rango admite hasta 62 días.");
+  .refine((v) => isIsoDate(v.from) && isIsoDate(v.to) && v.to >= v.from && daysBetween(v.from, v.to) < 62, "El rango admite hasta 62 días.");
 // Nullable fields are required in the wire schema, as required by strict tool use.
 export const draftSchema = z.strictObject({
   unitId: z.uuid(), checkIn: z.iso.date(), checkOut: z.iso.date(), guests: z.number().int().min(1).max(50),
@@ -12,6 +12,7 @@ export const draftSchema = z.strictObject({
   agreedTotal: z.string().max(12).nullable(), paid: z.string().max(12).nullable(),
   method: z.enum(MANUAL_METHODS).nullable(), note: z.string().max(500).nullable(),
 }).superRefine((v, ctx) => {
+  if (!isIsoDate(v.checkIn) || !isIsoDate(v.checkOut)) { ctx.addIssue({ code: "custom", path: ["checkOut"], message: "Fechas inválidas." }); return; }
   const parsed = calendarBookingSchema.safeParse(draftFormValues(v, "00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"));
   if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({ code: "custom", path: issue.path, message: "Revisa los datos de la reserva." });
 });
@@ -21,7 +22,7 @@ export function draftFormValues(v: DraftInput, bookingId: string, paymentId: str
     agreedTotal: v.agreedTotal ?? "", paid: v.paid ?? "", method: v.method ?? "", note: v.note ?? "", email: "", lang: "es", reference: "", fxRate: "", remindOn: "", bookingId, paymentId };
 }
 export const toolSchemas = {
-  list_stays: rangeSchema.extend({ unitId: z.uuid().nullable() }),
+  list_stays: rangeSchema.safeExtend({ unitId: z.uuid().nullable() }),
   get_balances: z.strictObject({}),
   get_reminders: rangeSchema,
   list_units: z.strictObject({}),

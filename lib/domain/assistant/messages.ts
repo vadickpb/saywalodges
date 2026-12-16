@@ -2,7 +2,7 @@ import { z } from "zod";
 import { draftSchema } from "./tools";
 
 const control = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
-export const messageTextSchema = z.string().trim().min(1).max(1000).refine((v) => !control.test(v), "Evita caracteres de control.");
+export const messageTextSchema = z.string().refine((v) => !control.test(v), "Evita caracteres de control.").trim().min(1).max(1000);
 export const historySchema = z.array(z.strictObject({ role: z.enum(["user", "assistant"]), content: messageTextSchema })).max(10);
 export const askSchema = z.strictObject({ history: historySchema, text: messageTextSchema });
 export const stayCardSchema = z.object({ kind: z.literal("stay"), unit: z.string().max(200), name: z.string().max(200), checkIn: z.iso.date(), checkOut: z.iso.date() });

@@ -1,0 +1,49 @@
+# Killa · asistente del dueño
+
+Abre el botón de luna, abajo a la derecha del panel. Solo lo ve el dueño con el módulo `assistant` activo.
+Los botones «¿Qué hay hoy?», «Llegadas y salidas de mañana», «Esta semana», «¿Quién me debe?» y «Recordatorios»
+consultan datos del alojamiento sin llamar a IA. «Registrar una reserva» explica cómo hacerlo y enlaza al calendario.
+Funcionan sin clave API y no consumen mensajes.
+
+Con IA activa puedes escribir «¿Quién llega el viernes?» o «Registra a Ana del 31 de enero al 2 de febrero en la cabaña 1,
+2 huéspedes, total 300, pagó 200 por Yape». Si faltan la unidad o fechas, Killa pide aclaración.
+La IA prepara un borrador: revisa unidad, fechas, huéspedes, moneda, total y pago.
+«Confirmar y guardar» usa la misma acción del calendario. Si las fechas ya están ocupadas, verás el mensaje del calendario.
+«Editar en el calendario» abre esa unidad y mes para seleccionar fechas y completar el formulario existente;
+los datos del borrador no se transfieren al formulario. «Cancelar» descarta la tarjeta sin guardar nada.
+
+## Configuración por instalación
+
+Variables solo de servidor en Vercel → Project → Settings → Environment Variables; requieren un nuevo despliegue:
+
+| Variable | Valor por defecto | Uso |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | Sin clave | Activa consultas de texto libre; nunca se envía al navegador. |
+| `ASSISTANT_NAME` | `Killa` | Nombre entre 1 y 30 caracteres, sin espacios exteriores. |
+| `ASSISTANT_MODEL` | `claude-haiku-5-5` | También acepta `claude-sonnet-5-5` y `claude-opus-5-5`. |
+| `ASSISTANT_MONTHLY_LIMIT` | `300` | Entero de 0 a 100000, por organización y mes de Lima; 0 apaga IA. |
+| `MODULES_DISABLED` | Vacío | Añade `assistant` para ocultar y bloquear todo el módulo. |
+
+El pie muestra «Mensajes con IA este mes: usados de límite». Al agotarse, los botones siguen funcionando.
+La cuota se consume antes de consultar al proveedor, incluso si falla. Se reinicia por mes civil en `America/Lima`.
+Los tokens de entrada, caché y salida se acumulan para control operativo, sin almacenar conversaciones.
+Antes del primer uso debe desplegarse la migración `assistant_usage` mediante el workflow **Deploy database**.
+La falta temporal del esquema muestra cuota desconocida y deshabilita las llamadas de IA por precaución;
+las consultas gratuitas siguen funcionando.
+
+## Coste y privacidad
+
+La referencia aproximada del ticket es US$0.001 por mensaje breve con Haiku 5.5; no es una tarifa fija ni un presupuesto garantizado.
+El coste real depende de tokens, caché, número de herramientas y modelo. Sonnet y Opus pueden costar más.
+Consulta las tarifas vigentes del proveedor y su consola de consumo antes de cambiar modelo o ampliar el límite.
+El cliente usa el SDK oficial de Anthropic, con esfuerzo bajo, caché efímera y sin reintentos automáticos.
+
+La conversación vive únicamente en memoria del cliente. Cerrar el panel la conserva mientras no se recargue la página;
+recargar o cambiar de organización la descarta. No se guarda en la BD ni en localStorage.
+Anthropic recibe el texto que escribes, hasta diez mensajes previos y datos mínimos de las herramientas:
+primer nombre, unidad, fechas, importes y notas necesarias de recordatorios con contactos filtrados.
+No escribas datos sensibles innecesarios. Anthropic actúa como encargado del tratamiento; revisa la información de privacidad de tu instalación.
+La IA nunca guarda reservas ni pagos: siempre hace falta tu clic de confirmación.
+No incluye WhatsApp, voz, bloqueo de fechas ni edición de pagos por chat, historial persistente o interfaz en inglés.
+
+Decisión: [ADR 0021](adr/0021-owner-assistant.md).

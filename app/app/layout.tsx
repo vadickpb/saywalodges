@@ -7,7 +7,8 @@ import { cn } from "cn";
 import { ExternalLink, LogOut } from "lucide-react";
 import { PRODUCT_NAME, SITE_URL } from "@/config/site";
 import { env } from "@/lib/env";
-import { disabledNavHrefs } from "@/lib/modules";
+import { disabledNavHrefs, moduleEnabled } from "@/lib/modules";
+import { AssistantWidget } from "@/components/dashboard/assistant/assistant-widget";
 import { createClient } from "@/lib/supabase/server";
 import { requireActiveOrg, getOrgProperty } from "@/lib/dal/organizations";
 import { getSiteUrl } from "@/lib/dal/public/site";
@@ -143,6 +144,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </div>
         </div>
         <Toaster theme={isDark ? "dark" : "light"} />
+        {activeOrg.role === "owner" && moduleEnabled("assistant") && <AssistantWidget key={activeOrg.id} orgId={activeOrg.id} name={env.ASSISTANT_NAME} aiEnabled={Boolean(env.ANTHROPIC_API_KEY) && env.ASSISTANT_MONTHLY_LIMIT > 0} />}
       </body>
     </html>
   );

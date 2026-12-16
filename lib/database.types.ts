@@ -2458,6 +2458,9 @@ isOneToOne: true
       [_ in never]: never;
     };
     Functions: {
+      assistant_consume: { Args: { p_org_id: string; p_limit: number }; Returns: Json };
+      assistant_record_tokens: { Args: { p_org_id: string; p_input: number; p_output: number }; Returns: undefined };
+      assistant_usage_summary: { Args: { p_org_id: string }; Returns: Json };
 "create_house_guide_link":
 { Args: { "p_expires_at": string,"p_label": string,"p_org_id": string,"p_password": string,"p_token_hash": string }; Returns: string
                            },

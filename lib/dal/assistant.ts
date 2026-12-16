@@ -6,11 +6,12 @@ import { requireModule } from "@/lib/modules";
 import { getCalendarContext, readCalendar } from "./calendar";
 import { getBookingsContext, listBookableUnits } from "./bookings";
 import { listReminders } from "./stay-details";
-import { addDays, todayInLima } from "@/lib/domain/dates";
+import { addDays, monthBounds, todayInLima } from "@/lib/domain/dates";
 import { assistantTools, rangeSchema, toolNameSchema, toolSchemas } from "@/lib/domain/assistant/tools";
 import { answer, answerSchema, askSchema, ASSISTANT_ERROR, AI_OFF, type AssistantAnswer, type AssistantCard } from "@/lib/domain/assistant/messages";
 import { buildQuickAnswer, intentRange, quickIntentSchema } from "@/lib/domain/assistant/quick-intents";
 import { assistantPrompt } from "@/lib/domain/assistant/prompt";
+import { toolResultJSON } from "@/lib/domain/assistant/privacy";
 
 const firstName = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] || "Sin nombre";
 const consumeSchema = z.object({ ok: z.boolean(), used: z.number().int().nonnegative(), limit: z.number().int() });
@@ -26,11 +27,20 @@ async function context() {
 async function stays(ctx: Context, raw: unknown): Promise<AssistantCard[]> {
   const { from, to, unitId } = toolSchemas.list_stays.parse(raw);
   // Include check-outs on the first day, including across a month boundary.
-  const calendar = await readCalendar(ctx, addDays(from, -1).slice(0, 7), unitId ?? undefined, 3);
-  const units = new Map(calendar.units.map((u) => [u.id, u.name]));
+  const blocks = [];
+  const units = new Map<string, string>();
+  let month = from === "0001-01-01" ? "0001-01" : addDays(from, -1).slice(0, 7);
+  while (month <= to.slice(0, 7)) {
+    const calendar = await readCalendar(ctx, month, unitId ?? undefined);
+    blocks.push(...calendar.blocks);
+    for (const u of calendar.units) units.set(u.id, u.name);
+    const next = monthBounds(month).endExclusive;
+    if (!next) break;
+    month = next.slice(0, 7);
+  }
   const seen = new Set<string>();
-  return calendar.blocks.filter((b) => {
-    if (b.derived || b.source === "manual" || (b.booking && b.booking.status !== "confirmed")) return false;
+  return blocks.filter((b) => {
+    if (b.derived || b.source === "manual" || (b.source === "booking" && b.booking?.status !== "confirmed")) return false;
     const key = `${b.unitId}:${b.start}:${b.end}`;
     if (seen.has(key) || b.start > to || b.end < from) return false;
     seen.add(key); return true;
@@ -80,8 +90,8 @@ export async function answerQuickIntent(raw: unknown): Promise<AssistantAnswer> 
   const ctx = await context();
   try {
     const range = intentRange(intent, todayInLima());
-    if (intent === "new_booking") return buildQuickAnswer(intent, []);
-    if (intent === "reminders") return buildQuickAnswer(intent, [], (await reminders(range)).map((r) => `${r.date} · ${r.name}: ${r.note || r.requests.join(", ") || "Revisar estadía"}`));
+    if (intent === "new_booking") return answerSchema.parse(buildQuickAnswer(intent, []));
+    if (intent === "reminders") return answerSchema.parse(buildQuickAnswer(intent, [], (await reminders(range)).map((r) => `${r.date} · ${r.name}: ${r.note.slice(0, 120) || r.requests.join(", ") || "Revisar estadía"}`)));
     return answerSchema.parse(buildQuickAnswer(intent, intent === "balances" ? await balances(ctx) : await stays(ctx, { ...range, unitId: null })));
   } catch { return answer(ASSISTANT_ERROR); }
 }
@@ -107,7 +117,7 @@ async function executeTool(ctx: Context, name: string, raw: unknown, cards: Assi
   const units = await listBookableUnits(bookingCtx);
   const unit = units.find((u) => u.id === draft.unitId && draft.guests <= u.maxGuests);
   if (!unit) throw new Error(ASSISTANT_ERROR);
-  const currencyResult = await ctx.supabase.from("units").select("currency").eq("id", unit.id).eq("org_id", ctx.orgId).single();
+  const currencyResult = await ctx.supabase.from("properties").select("currency").eq("id", ctx.propertyId).eq("org_id", ctx.orgId).single();
   if (currencyResult.error) throw new Error(ASSISTANT_ERROR);
   const card = { kind: "draft" as const, unit: unit.name, currency: currencyResult.data.currency, bookingId: crypto.randomUUID(), paymentId: crypto.randomUUID(), input: draft };
   cards.push(card);
@@ -115,7 +125,8 @@ async function executeTool(ctx: Context, name: string, raw: unknown, cards: Assi
   return { draft: true, unit: unit.name, checkIn: draft.checkIn, checkOut: draft.checkOut, guests: draft.guests, name: firstName(draft.name), requiresOwnerConfirmation: true };
 }
 
-export type AssistantClient = { messages: { create: (params: Anthropic.MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }) => Promise<Anthropic.Message> } };
+type AssistantResponse = Pick<Anthropic.Message, "content" | "stop_reason"> & { usage: Pick<Anthropic.Usage, "input_tokens" | "output_tokens" | "cache_creation_input_tokens" | "cache_read_input_tokens"> };
+export type AssistantClient = { messages: { create: (params: Anthropic.MessageCreateParamsNonStreaming, options?: { signal?: AbortSignal }) => Promise<AssistantResponse> } };
 export async function askAssistant(history: unknown, text: unknown, client?: AssistantClient): Promise<AssistantAnswer> {
   const input = askSchema.parse({ history, text });
   const ctx = await context();
@@ -144,7 +155,7 @@ export async function askAssistant(history: unknown, text: unknown, client?: Ass
       }
       const results: Anthropic.ToolResultBlockParam[] = [];
       for (const block of response.content) if (block.type === "tool_use") {
-        try { results.push({ type: "tool_result", tool_use_id: block.id, content: JSON.stringify(await executeTool(ctx, block.name, block.input, cards)) }); }
+        try { results.push({ type: "tool_result", tool_use_id: block.id, content: toolResultJSON(await executeTool(ctx, block.name, block.input, cards)) }); }
         catch { results.push({ type: "tool_result", tool_use_id: block.id, is_error: true, content: "No se pudo consultar o validar esos datos. Revisa la unidad, las fechas y los importes." }); }
       }
       messages.push({ role: "user", content: results });

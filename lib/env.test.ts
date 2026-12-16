@@ -23,6 +23,31 @@ describe("env", () => {
     process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
   }
 
+  it("defaults the assistant without an API key", async () => {
+    setValidEnv();
+    for (const key of ["ANTHROPIC_API_KEY", "ASSISTANT_NAME", "ASSISTANT_MODEL", "ASSISTANT_MONTHLY_LIMIT"]) delete process.env[key];
+    const { env } = await import("./env");
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(env.ASSISTANT_NAME).toBe("Killa");
+    expect(env.ASSISTANT_MODEL).toBe("claude-haiku-5-5");
+    expect(env.ASSISTANT_MONTHLY_LIMIT).toBe(300);
+  });
+
+  it("validates assistant limits, closed model names and trimmed names", async () => {
+    setValidEnv();
+    for (const [key, values] of Object.entries({ ASSISTANT_NAME: [" ", "a".repeat(31)], ASSISTANT_MODEL: ["arbitrary", "claude-haiku-4"], ASSISTANT_MONTHLY_LIMIT: ["-1", "100001", "1.2", "NaN"] })) {
+      for (const value of values) {
+        process.env[key] = value; vi.resetModules();
+        await expect(import("./env")).rejects.toThrow(key);
+      }
+      delete process.env[key];
+    }
+    process.env.ASSISTANT_NAME = "  Luna  "; process.env.ASSISTANT_MONTHLY_LIMIT = "0"; process.env.ANTHROPIC_API_KEY = "";
+    vi.resetModules();
+    const { env } = await import("./env");
+    expect(env.ASSISTANT_NAME).toBe("Luna"); expect(env.ASSISTANT_MONTHLY_LIMIT).toBe(0); expect(env.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
   it("throws a clear error when SUPABASE_URL is missing", async () => {
     setValidEnv();
     delete process.env.SUPABASE_URL;
