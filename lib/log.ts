@@ -21,6 +21,7 @@ const matches = (re: RegExp): Check => (v) => typeof v === "string" && re.test(v
 const count: Check = (v) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
 const FIELDS = {
+  nonEmptyFields: matches(/^(?:unitId|checkIn|checkOut|guests|name|email|phone|lang|channel|channelRef|agreedTotal|paid|method|reference|fxRate|note|remindOn|bookingId|paymentId|replaceBlockId)(?:,(?:unitId|checkIn|checkOut|guests|name|email|phone|lang|channel|channelRef|agreedTotal|paid|method|reference|fxRate|note|remindOn|bookingId|paymentId|replaceBlockId))*$/),
   requestId: matches(REQUEST_ID),
   route: matches(ROUTE),
   method: matches(/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/),

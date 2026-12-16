@@ -1,0 +1,45 @@
+import { z } from "zod";
+import { addDays, daysBetween, isIsoDate, todayInLima } from "./dates";
+
+export const MAX_BOOKING_NIGHTS = 90;
+export const MAX_BOOKING_ADVANCE_DAYS = 731;
+export const MAX_BOOKING_GUESTS = 50;
+export const MAX_GUEST_NAME = 200;
+export const MAX_BOOKING_EMAIL = 254;
+export const MAX_BOOKING_NOTE = 500;
+export const MAX_PAYMENT_REFERENCE = 200;
+export const INVALID_BOOKING_MESSAGE = "No se pudo guardar: algún dato no es válido. Revisa fechas, teléfono, correo y montos.";
+export const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+export const blankToNull = (v: unknown) => typeof v === "string" && v.trim() === "" && !CONTROL.test(v) ? null : v;
+export const cleanText = (max: number, label: string, normalizeWhitespace = true) => z.string()
+  .overwrite((v) => normalizeWhitespace ? v.replace(/[\n\r\t]/g, " ") : v)
+  .refine((v) => !CONTROL.test(v), `${label}: elimina los caracteres de control o invisibles`)
+  .trim().refine((v) => [...v].length <= max, `${label}: máximo ${max} caracteres`);
+export const optionalText = (max: number, label: string) => z.preprocess(blankToNull, cleanText(max, label).nullable());
+export const bookingEmail = z.preprocess((v) => blankToNull(v ?? null), cleanText(MAX_BOOKING_EMAIL, "Correo", false)
+  .toLowerCase().regex(/^[^@\s]+@[^@\s]+\.[^@\s]+$/, "Escribe un correo válido").nullable());
+export const bookingPhone = z.string().trim().regex(/^([0-9+() -]{5,30})?$/, "El teléfono debe tener entre 5 y 30 caracteres: solo números, +, paréntesis, espacios o guiones");
+export const bookingGuests = z.coerce.number().int("Indica un número entero de huéspedes").min(1, "Debe haber al menos 1 huésped").max(MAX_BOOKING_GUESTS, "Máximo 50 huéspedes");
+export const bookingDate = z.string().refine(isIsoDate, "Escribe una fecha válida");
+export function validateBookingDates(v: { checkIn: string; checkOut: string }, ctx: z.RefinementCtx, today: () => string = todayInLima) {
+  if (!isIsoDate(v.checkIn) || !isIsoDate(v.checkOut)) return;
+  const day = today();
+  if (v.checkIn < addDays(day, -1)) ctx.addIssue({ code: "custom", path: ["checkIn"], message: "La entrada no puede ser anterior a ayer" });
+  if (v.checkOut <= v.checkIn) ctx.addIssue({ code: "custom", path: ["checkOut"], message: "La salida debe ser posterior a la entrada" });
+  if (daysBetween(v.checkIn, v.checkOut) > MAX_BOOKING_NIGHTS) ctx.addIssue({ code: "custom", path: ["checkOut"], message: "La estancia no puede superar 90 noches" });
+  if (v.checkOut > addDays(day, MAX_BOOKING_ADVANCE_DAYS)) ctx.addIssue({ code: "custom", path: ["checkOut"], message: "La salida no puede ser posterior a 731 días desde hoy" });
+}
+export type BookingFieldErrors = Record<string, string>;
+export function bookingFieldErrors(error: z.ZodError): BookingFieldErrors {
+  const fields: BookingFieldErrors = {};
+  for (const issue of error.issues) {
+    const field = issue.path.join(".");
+    if (field && !fields[field]) fields[field] = issue.message;
+  }
+  return fields;
+}
+// Only fixed schema keys reach logs; never caller-provided keys or values.
+const BOOKING_FIELDS = ["unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang", "channel", "channelRef", "agreedTotal", "paid", "method", "reference", "fxRate", "note", "remindOn", "bookingId", "paymentId", "replaceBlockId"] as const;
+export function nonEmptyBookingFields(input: object): string {
+  return BOOKING_FIELDS.filter((key) => { const value = Reflect.get(input, key); return value !== null && value !== undefined && value !== ""; }).join(",");
+}

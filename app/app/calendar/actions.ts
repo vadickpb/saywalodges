@@ -10,6 +10,7 @@ import { clearPriceRangeSchema, priceRangeSchema } from "@/lib/domain/price-rang
 import { clearPriceRange, setPriceRange } from "@/lib/dal/rates";
 import { cancelBooking, createCalendarBooking, getBookingsContext } from "@/lib/dal/bookings";
 import { calendarBookingError, calendarBookingSchema } from "@/lib/domain/calendar-booking";
+import { bookingFieldErrors, type BookingFieldErrors } from "@/lib/domain/booking-validation";
 import { readText, type FormState } from "@/app/app/site/_lib/form-state";
 import { updateManualBlockNoteSchema, cancelBookingFromCalendarSchema } from "@/lib/domain/manage-calendar-blocks";
 
@@ -60,7 +61,7 @@ export async function clearPriceRangeAction(_previous: FormState, formData: Form
 
 // SD-1137: register a booking for the selected dates. Owner only; the form sends text, the schema turns it into cents and the database
 // prices the stay, so the only amount that can come from here is the total the owner agreed (ADR 0020).
-export type CalendarBookingState = { ok: true; message: string } | { ok: false; error: string; fields?: Record<string, string[] | undefined> };
+export type CalendarBookingState = { ok: true; message: string } | { ok: false; error: string; fieldErrors?: BookingFieldErrors };
 
 export async function createCalendarBookingAction(_previous: CalendarBookingState | null, formData: FormData): Promise<CalendarBookingState> {
   return saveCalendarBooking(formData, false);
@@ -78,12 +79,12 @@ async function saveCalendarBooking(formData: FormData, converting: boolean): Pro
   if (!formData.has("channel")) values.channel = "direct";
   if (converting) values.replaceBlockId = String(formData.get("replaceBlockId") ?? "");
   const parsed = calendarBookingSchema.safeParse(values);
-  if (!parsed.success) return { ok: false, error: "Revisa los datos marcados.", fields: parsed.error.flatten().fieldErrors };
+  if (!parsed.success) return { ok: false, error: "Revisa los datos marcados.", fieldErrors: bookingFieldErrors(parsed.error) };
   try {
     const ctx = converting ? await getCalendarContext() : await getBookingsContext();
     if (!ctx) return { ok: false, error: "No tienes una propiedad activa." };
     const result = await createCalendarBooking(ctx, parsed.data);
-    if (!result.ok) return { ok: false, error: result.error };
+    if (!result.ok) return result;
     revalidatePath("/app/calendar");
     revalidatePath("/app/bookings");
     return { ok: true, message: result.paidCents > 0 ? "Reserva registrada con su pago." : "Reserva registrada." };

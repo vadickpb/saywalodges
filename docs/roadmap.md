@@ -2621,3 +2621,7 @@ reembolsos y operaciones masivas. Para moverla, cancélala y regístrala de nuev
 
 Calendario admite el precio acordado del dueño cuando solo faltan tarifas; conserva las validaciones y no inventa precio de lista.
 Nueva reserva manual indica cómo configurar tarifas o registrar desde el calendario.
+
+### [x] SD-1148 · fix(bookings): field-level errors when registering a reservation
+
+Validadores compartidos con mensajes por campo para reservas del calendario y manuales; foco y errores accesibles, límites de fechas de Lima, textos y pagos, y fallback 22023 sin datos personales. Sin migraciones.

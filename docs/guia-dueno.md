@@ -245,3 +245,17 @@ Aunque esa noche no tenga tarifa, la reserva queda confirmada con ese total y el
 Sin tarifa no se muestra una comparación con un precio de lista inventado. Los límites de capacidad y las demás validaciones siguen vigentes.
 Si dejas el precio vacío, configura primero la tarifa en **Tarifas**. En **Nueva reserva manual**, si faltan tarifas,
 configúralas o registra la reserva desde el calendario con tu precio.
+
+## Qué significa cada error al registrar una reserva
+
+El mensaje aparece debajo del campo que debes corregir y el cursor va al primer error.
+
+- **Fechas:** entrada desde ayer (hora de Lima), salida después de la entrada, hasta 90 noches y salida dentro de 731 días desde hoy.
+- **Huéspedes:** un número entero entre 1 y 50; la capacidad de la unidad también se comprueba al guardar.
+- **Teléfono:** entre 5 y 30 caracteres; admite números, +, paréntesis, espacios y guiones. Puedes dejarlo vacío.
+- **Correo:** una dirección válida de hasta 254 caracteres, o vacío si no quieres enviar avisos.
+- **Nombre, nota y referencia:** hasta 200, 500 y 200 caracteres, respectivamente; elimina caracteres invisibles o de control.
+- **Montos:** total acordado entre 0 y 1 000 000.00, con hasta dos decimales; lo pagado no puede superar el total. Si registras un pago, elige cómo pagó (Mercado Pago no se registra manualmente).
+- **Tipo de cambio:** para un pago en USD, indica un valor mayor que 0 y menor que 100 si todavía no registraste ninguno; de lo contrario se reutiliza el último. Sin pago o en PEN no es necesario.
+
+Si aparece «No se pudo guardar: algún dato no es válido», la base de datos rechazó un dato que el formulario no pudo identificar. Revisa fechas, teléfono, correo y montos; si persiste, comunica el problema sin enviar datos personales del huésped.

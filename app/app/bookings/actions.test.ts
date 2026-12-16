@@ -109,9 +109,17 @@ describe("manual booking and payment", () => {
       { checkIn: "2032-01-10", checkOut: "2032-01-12" },
     ]) {
       const result = await createManualBookingAction(form({ ...booking, email: "", ...dates }));
-      expect(result).toEqual({ ok: false, error: expect.stringContaining("fechas desde ayer, hasta 90 noches") });
+      expect(result).toMatchObject({ ok: false, error: "Revisa los datos marcados.", fieldErrors: expect.any(Object) });
+      if (!result.ok) expect(Object.keys(result.fieldErrors ?? {})).toContain("checkIn" in dates && dates.checkIn === "2030-01-08" ? "checkIn" : "checkOut");
       expect(JSON.stringify(result)).not.toContain("necesita un correo");
     }
+    expect(dal.createManualBooking).not.toHaveBeenCalled();
+  });
+  it("maps phone, email and guests before calling the DAL", async () => {
+    const result = await createManualBookingAction(form({ ...booking, phone: "abc", email: "bad", guests: "51" }));
+    expect(result).toMatchObject({ ok: false, fieldErrors: {
+      phone: expect.stringContaining("El teléfono"), email: "Escribe un correo válido", guests: "Máximo 50 huéspedes",
+    } });
     expect(dal.createManualBooking).not.toHaveBeenCalled();
   });
   it("creates a booking from validated input only (no price anywhere) and refreshes the list", async () => {
