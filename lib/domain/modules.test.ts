@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isModuleEnabled, parseDisabledModules } from "./modules";
+import { isModuleEnabled, parseDisabledModules, MODULE_NAV_HREFS } from "./modules";
 
 describe("parseDisabledModules", () => {
+  it("can disable the floating assistant without navigation links", () => {
+    const parsed = parseDisabledModules("assistant");
+    expect(parsed.ok && isModuleEnabled(parsed.disabled, "assistant")).toBe(false);
+    expect(MODULE_NAV_HREFS.assistant).toEqual([]);
+  });
   it("is empty by default: every module on", () => {
     for (const raw of [undefined, null, "", "  ", ","]) {
       const r = parseDisabledModules(raw);

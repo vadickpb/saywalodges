@@ -2191,6 +2191,12 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
   día y destinatario. pgTAP `0052`, Vitest (DAL, ruta, plantilla). Detalle operativo en `docs/cron.md`.
 - **Fuera de alcance**: elegir la hora o desactivar el resumen desde el panel; el resumen siempre sale en español.
 
+### [x] SD-1142 · feat(assistant): owner chat assistant "Killa"
+`M` · Depende: SD-1137, SD-1138 · Review: `R+S`
+- **Alcance**: asistente flotante del dueño con consultas gratuitas predefinidas e IA configurable, cuota mensual por organización y borradores de reserva confirmados por el dueño.
+- **Hecho**: módulo `assistant`, configuración de nombre/modelo/límite, SDK oficial Anthropic con herramientas validadas, lectura con sesión/RLS y ledger por RPC; tarjetas de estadías, saldos y borradores que reutilizan `createCalendarBookingAction`. Conversación solo en memoria del cliente. ADR 0021 y guía `docs/assistant.md`; Vitest y pgTAP `0053`.
+- **Fuera de alcance**: canal WhatsApp, notas de voz, bloquear fechas/pagos vía chat, historial de conversación e interfaz en inglés.
+
 ### [ ] SD-1112 · feat(marketing): SEO content
 `S` · Depende: SD-1110 · Review: `R`
 - **Alcance**: páginas por intención de búsqueda, metadatos, Open Graph, sitemap y datos estructurados.

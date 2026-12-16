@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // Per-installation product modules (SD-1103, ADR 0019). Everything is ON unless the installation lists it in
 // MODULES_DISABLED, so an existing installation keeps working with no configuration.
-export const MODULES = ["finance", "guide", "whatsapp", "online_payments", "crm"] as const;
+export const MODULES = ["finance", "guide", "whatsapp", "online_payments", "crm", "assistant"] as const;
 export type ModuleId = (typeof MODULES)[number];
 
 const moduleSchema = z.enum(MODULES);
@@ -26,4 +26,5 @@ export const MODULE_NAV_HREFS: Readonly<Record<ModuleId, readonly string[]>> = {
   whatsapp: ["/app/whatsapp"],
   online_payments: [],
   crm: ["/app/guests"],
+  assistant: [],
 };
