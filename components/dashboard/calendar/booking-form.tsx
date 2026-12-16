@@ -115,7 +115,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
           aria-describedby={`${id}-total-help`} />
         <p id={`${id}-total-help`} className="text-xs text-muted-foreground">
           {suggested !== null ? `Con tus tarifas el sistema calcula ${formatPrice(suggested, currency)}.`
-            : "El sistema calculará el precio con tus tarifas."}
+            : "Si faltan tarifas, escribe el precio acordado para registrar la reserva."}
           {" "}Déjalo vacío para usar ese precio o escribe el que acordaron con el huésped.
         </p>
         {fieldErrors("agreedTotal")}

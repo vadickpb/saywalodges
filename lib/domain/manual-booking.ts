@@ -94,7 +94,7 @@ export const PRICING_ERROR_MESSAGE: Record<string, string> = {
   INVALID_DATES: "Las fechas no son válidas.",
   CAPACITY_EXCEEDED: "Se supera la capacidad de la unidad.",
   MIN_NIGHTS: "No se alcanza el mínimo de noches de esa tarifa.",
-  MISSING_RATE: "Faltan tarifas para alguna noche: configúralas en Tarifas.",
+  MISSING_RATE: "Esa noche no tiene tarifa. Configúrala en Tarifas o registra la reserva desde el calendario con tu precio.",
   AMBIGUOUS_SEASON: "Hay dos temporadas con la misma prioridad en esas fechas.",
   INVALID_CONFIGURATION: "La configuración de la unidad no es válida.",
   AMOUNT_OVERFLOW: "El importe es demasiado grande.",

@@ -438,8 +438,13 @@ test("owner blocks 31 Dec → 2 Jan across a month change", async ({ page, stay 
   expect(data).toEqual({ period: `[${start},${end})`, source: "manual" });
 });
 
-// SD-1137: the owner registers a stay from the selected dates with an agreed price and a first payment; the database keeps both prices.
-test("owner registers a booking from the calendar with an agreed price and a payment", async ({ page, stay }) => {
+// SD-1146: reuse the owner registration journey for one night without rates (no extra E2E case).
+test("owner registers a one-night booking without rates with an agreed price and a payment", async ({ page, stay }) => {
+  const stack = localBookingStack();
+  const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const removedRates = await admin.from("unit_rates").delete().eq("unit_id", stay.unitId);
+  expect(removedRates.error).toBeNull();
+  const checkOut = new Date(Date.parse(`${stay.checkIn}T12:00:00Z`) + 86400000).toISOString().slice(0, 10);
   await page.goto("http://app.localhost:3410/login");
   await page.getByLabel("Email", { exact: true }).fill("owner@saywalodges.com");
   await page.getByLabel("Password", { exact: true }).fill("devpassword123");
@@ -453,8 +458,8 @@ test("owner registers a booking from the calendar with an agreed price and a pay
     await page.locator(`[data-date="${stay.checkIn}"]`).click();
     await expect(bar).toBeVisible({ timeout: 1_000 });
   }).toPass();
-  await page.locator(`[data-date="${stay.checkOut}"]`).click();
-  await expect(bar.getByText("2 noches")).toBeVisible();
+  await page.locator(`[data-date="${checkOut}"]`).click();
+  await expect(bar.getByText("1 noche")).toBeVisible();
   await bar.getByRole("button", { name: "Registrar reserva", exact: true }).click();
 
   const dialog = page.getByRole("dialog");
@@ -465,6 +470,8 @@ test("owner registers a booking from the calendar with an agreed price and a pay
   await expect(dialog.getByRole("radio", { name: "Airbnb", exact: true })).toBeChecked();
   await dialog.getByLabel("Código de reserva (opcional)").fill("hmabc12345");
   await dialog.getByLabel("Nombre (opcional)").fill("Ana E2E");
+  await dialog.getByRole("button", { name: "Registrar reserva", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Esa noche no tiene tarifa. Escribe el precio acordado o configúralo en Tarifas.");
   await dialog.getByLabel(/^Precio total acordado/).fill("300");
   await dialog.getByLabel(/^Monto/).fill("100");
   await dialog.getByLabel("Cómo pagó").selectOption("cash");
@@ -473,12 +480,10 @@ test("owner registers a booking from the calendar with an agreed price and a pay
   await dialog.getByRole("button", { name: "Registrar reserva", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
 
-  const stack = localBookingStack();
-  const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const booking = await admin.from("bookings").select("id, status, total_cents, quoted_total_cents, guest_id, guest_name, expires_at").eq("unit_id", stay.unitId).single();
   expect(booking.error).toBeNull();
-  // The system priced 2 nights x 220.00; the owner agreed 300.00; no guest row without an e-mail; confirmed, so it never expires.
-  expect(booking.data).toMatchObject({ status: "confirmed", total_cents: 30000, quoted_total_cents: 44000, guest_id: null, guest_name: "Ana E2E", expires_at: null });
+  // No list price exists; the agreed total is sufficient. The booking is confirmed and never expires.
+  expect(booking.data).toMatchObject({ status: "confirmed", total_cents: 30000, quoted_total_cents: null, guest_id: null, guest_name: "Ana E2E", expires_at: null });
   const payment = await admin.from("payments").select("status, amount_cents").eq("booking_id", booking.data!.id).single();
   expect(payment.data).toEqual({ status: "approved", amount_cents: 10000 });
 
@@ -492,6 +497,7 @@ test("owner registers a booking from the calendar with an agreed price and a pay
   await expect(panel.getByRole("link", { name: "Abrir en Airbnb" })).toBeVisible();
   await expect(panel.getByText("Confirmada", { exact: true })).toBeVisible();
   await expect(panel.getByText("Saldo", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/Tarifa del sistema:/)).toHaveCount(0);
   await panel.getByRole("link", { name: "Ver reserva completa y pagos" }).click();
   await expect(page.getByText("Canal: Airbnb · HMABC12345", { exact: true })).toBeVisible();
 });

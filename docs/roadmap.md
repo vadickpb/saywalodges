@@ -2604,3 +2604,8 @@ Pruebas Vitest, pgTAP y Playwright de notas, conversión y cancelación, incluid
 
 **Fuera de alcance:** mover fechas, precio o canal de una reserva existente (términos inmutables, ADR 0020),
 reembolsos y operaciones masivas. Para moverla, cancélala y regístrala de nuevo.
+
+### [x] SD-1146 · fix(bookings): manual reservation with own price without rates
+
+Calendario admite el precio acordado del dueño cuando solo faltan tarifas; conserva las validaciones y no inventa precio de lista.
+Nueva reserva manual indica cómo configurar tarifas o registrar desde el calendario.
