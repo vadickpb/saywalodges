@@ -25,7 +25,7 @@ import {
   quickIntentSchema,
 } from "@/lib/domain/assistant/quick-intents";
 import { assistantPrompt } from "@/lib/domain/assistant/prompt";
-import { routeQuickIntent, isSmallTalk, looksLikeNoise } from "@/lib/domain/assistant/router";
+import { routeQuickIntent, smallTalkKind, looksLikeNoise } from "@/lib/domain/assistant/router";
 import type { QuickIntentId } from "@/lib/domain/assistant/intent-schema";
 import { boundToolResult, toolResultJSON } from "@/lib/domain/assistant/privacy";
 
@@ -235,6 +235,10 @@ async function quickAnswer(ctx: Context, intent: z.infer<typeof quickIntentSchem
 export async function answerQuickIntent(raw: unknown): Promise<AssistantAnswer> {
   const intent = quickIntentSchema.parse(raw);
   const ctx = await context();
+  return answerQuickIntentWithContext(ctx, intent);
+}
+
+async function answerQuickIntentWithContext(ctx: Context, intent: QuickIntentId): Promise<AssistantAnswer> {
   try {
     return answerSchema.parse(await quickAnswer(ctx, intent));
   } catch {
@@ -414,15 +418,18 @@ export async function askAssistant(
   const ctx = await context();
   const intent = routeQuickIntent(input.text);
   if (intent) {
-    try {
-      return answerSchema.parse(await quickAnswer(ctx, intent));
-    } catch {
-      return answer(ASSISTANT_ERROR);
-    }
+    return answerQuickIntentWithContext(ctx, intent);
   }
   const suggestions: QuickIntentId[] = ["today", "balances", "reminders", "new_booking"];
-  if (isSmallTalk(input.text)) {
-    return answer(`¡Hola! Soy ${env.ASSISTANT_NAME} 👋. Aquí estoy para ayudarte con tu alojamiento.`, suggestions);
+  const kind = smallTalkKind(input.text);
+  if (kind) {
+    const replies = {
+      greeting: `¡Hola! Soy ${env.ASSISTANT_NAME} 👋. Aquí estoy para ayudarte con tu alojamiento.`,
+      thanks: "¡Con gusto!",
+      goodbye: "¡Hasta pronto!",
+      acknowledgement: "Listo 👍",
+    };
+    return answer(replies[kind], suggestions);
   }
   if (looksLikeNoise(input.text)) {
     return answer("No te entendí 🙈. Prueba con una de estas opciones:", suggestions);
@@ -475,7 +482,10 @@ export async function askAssistant(
         const reply = response.content
           .flatMap((block) => (block.type === "text" ? [block.text] : []))
           .join("\n");
-        return answerSchema.parse(boundedAnswer(reply || "Revisa los datos en las tarjetas.", cards));
+        return answerSchema.parse({
+          ...boundedAnswer(reply || "Revisa los datos en las tarjetas.", cards),
+          fromModel: reply ? true : undefined,
+        });
       }
       messages.push({ role: "user", content: await toolResults(ctx, response.content, cards) });
     }

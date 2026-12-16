@@ -14,6 +14,8 @@ Siempre puedes escribir: «que hay hoy», «mañana», «esta semana», «quien 
 «pagos pendientes», «recordatorios» o «nueva reserva» responden igual que los botones, sin IA ni cuota.
 Los saludos y el ruido evidente (por ejemplo «asdfgh») se resuelven localmente y ofrecen hasta cuatro opciones gratuitas.
 Sin IA, las consultas desconocidas ofrecen esas opciones y piden reformular. El campo siempre está habilitado.
+Las respuestas breves como «hoy» u «ok» se interceptan localmente, incluso si el modelo acaba de hacer una pregunta;
+en ese caso, escribe una respuesta más completa para continuar con la IA.
 
 Con IA activa puedes escribir «¿Quién llega el viernes?» o «Registra a Ana del 31 de enero al 2 de febrero en la cabaña 1,
 2 huéspedes, total 300, pagó 200 por Yape». Si faltan la unidad o fechas, Luma pide aclaración.

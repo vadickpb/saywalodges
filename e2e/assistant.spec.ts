@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import { bookingAppEnv } from "../scripts/booking-e2e-env.mjs";
 
 test("owner types free queries, noise and greetings without an Anthropic key or quota use", async ({ page }) => {
@@ -13,9 +14,9 @@ test("owner types free queries, noise and greetings without an Anthropic key or 
   async function usage() {
     const result = await supabase.rpc("assistant_usage_summary", { p_org_id: membership.data!.org_id });
     expect(result.error).toBeNull();
-    expect(result.data).toMatchObject({ messages: 0 });
+    return z.object({ messages: z.number().int().nonnegative() }).parse(result.data).messages;
   }
-  await usage();
+  const usageBefore = await usage();
   await page.goto("http://app.localhost:3410/login");
   await page.getByLabel("Email", { exact: true }).fill("owner@saywalodges.com");
   await page.getByLabel("Password", { exact: true }).fill("devpassword123");
@@ -39,14 +40,14 @@ test("owner types free queries, noise and greetings without an Anthropic key or 
   await expect(log).toContainText(/No hay llegadas|estadía\(s\).*hoy/);
   await send("asdfgh");
   await expect(log).toContainText("No te entendí");
-  const suggestions = log.getByLabel("Opciones sugeridas").last();
+  const suggestions = log.getByRole("group", { name: "Opciones sugeridas" }).last();
   await expect(suggestions.getByRole("button")).toHaveCount(4);
   await suggestions.getByRole("button", { name: "¿Qué hay hoy?", exact: true }).click();
   await expect(log.getByText(/No hay llegadas|estadía\(s\).*hoy/)).toHaveCount(2);
   await send("hola");
   await expect(log).toContainText("¡Hola! Soy Luma");
   await expect(dialog).not.toContainText("Mensajes con IA este mes");
-  await usage();
+  expect(await usage()).toBe(usageBefore);
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(trigger).toBeFocused();

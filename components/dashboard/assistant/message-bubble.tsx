@@ -45,7 +45,7 @@ export function MessageBubble({ message, onEdit, onSuggestion, pending }: {
     <div className={`space-y-2 rounded-xl p-3 text-sm ${color}`}>
       <p className="whitespace-pre-wrap break-words">{message.text}</p>
       {message.role === "assistant" && message.suggestions && (
-        <div className="flex flex-wrap gap-2" aria-label="Opciones sugeridas">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Opciones sugeridas">
           {message.suggestions.map((id) => (
             <Button key={id} size="sm" variant="outline" disabled={pending} onClick={() => onSuggestion(id)}>
               {QUICK_INTENTS.find((chip) => chip.id === id)?.label}

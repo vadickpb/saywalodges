@@ -26,7 +26,7 @@ export function AssistantWidget({ name, aiEnabled, orgId }: Props) {
   const [text, setText] = useState("");
   const [pending, startTransition] = useTransition();
   const [usagePending, startUsageTransition] = useTransition();
-  const [aiReplies, setAiReplies] = useState(0);
+  const [modelReplies, setModelReplies] = useState(0);
   const [usage, setUsage] = useState<{ used: number | null; limit: number } | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -43,7 +43,7 @@ export function AssistantWidget({ name, aiEnabled, orgId }: Props) {
         setUsage(null);
       }
     });
-  }, [open, aiReplies, aiEnabled]);
+  }, [open, modelReplies, aiEnabled]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: "smooth" });
@@ -88,8 +88,8 @@ export function AssistantWidget({ name, aiEnabled, orgId }: Props) {
           id: nextId.current++,
         },
       ]);
-      if (!intent) {
-        setAiReplies((count) => count + 1);
+      if (result.fromModel) {
+        setModelReplies((count) => count + 1);
       }
       input.current?.focus();
     });

@@ -45,6 +45,7 @@ export const answerSchema = z.object({
   text: z.string().max(12000),
   cards: z.array(cardSchema),
   suggestions: z.array(quickIntentSchema).max(4).optional(),
+  fromModel: z.literal(true).optional(),
 });
 export type AssistantAnswer = z.infer<typeof answerSchema>;
 export type AssistantCard = z.infer<typeof cardSchema>;

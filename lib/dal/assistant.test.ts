@@ -102,10 +102,17 @@ describe("assistant DAL", () => {
     const ai = client();
     for (const key of ["test", ""]) {
       mocks.env.ANTHROPIC_API_KEY = key;
-      for (const text of ["hola", "gracias", "ok", "chau", "asdfgh", "!!!"]) {
+      for (const [text, reply] of [
+        ["hola", "¡Hola! Soy Luma"], ["hola buenas", "¡Hola! Soy Luma"],
+        ["hey", "¡Hola! Soy Luma"], ["saludos", "¡Hola! Soy Luma"],
+        ["gracias", "¡Con gusto!"], ["muchas gracias", "¡Con gusto!"],
+        ["ok", "Listo 👍"], ["perfecto", "Listo 👍"], ["chau", "¡Hasta pronto!"], ["adiós", "¡Hasta pronto!"],
+        ["asdfgh", "No te entendí"], ["!!!", "No te entendí"], ["asdfg asdfg", "No te entendí"],
+      ]) {
         const result = await askAssistant([], text, ai);
         expect(result.suggestions).toEqual(["today", "balances", "reminders", "new_booking"]);
-        expect(result.text).toContain(["asdfgh", "!!!"].includes(text) ? "No te entendí" : "Luma");
+        expect(result.text).toContain(reply);
+        expect(result.fromModel).toBeUndefined();
       }
     }
     expect(ai.messages.create).not.toHaveBeenCalled();
@@ -117,9 +124,17 @@ describe("assistant DAL", () => {
     expect((await askAssistant([], "cuanto cuesta una noche", ai)).suggestions).toHaveLength(4);
     expect(mocks.rpc).not.toHaveBeenCalled();
     mocks.env.ANTHROPIC_API_KEY = "test";
-    await askAssistant([], "cuanto cuesta una noche", ai);
+    expect((await askAssistant([], "cuanto cuesta una noche", ai)).fromModel).toBe(true);
     expect(ai.messages.create).toHaveBeenCalledOnce();
     expect(mocks.rpc).toHaveBeenCalledWith("assistant_consume", { p_org_id: ID, p_limit: 300 });
+  });
+  it("does not mark local fallbacks, quota refusals or mapped provider refusals as model replies", async () => {
+    const empty = client(response([]));
+    expect((await askAssistant([], "Unidades", empty)).fromModel).toBeUndefined();
+    const refused = client(response([], "refusal"));
+    expect((await askAssistant([], "Unidades", refused)).fromModel).toBeUndefined();
+    mocks.rpc.mockResolvedValue({ data: { ok: false, used: 300, limit: 300 }, error: null });
+    expect((await askAssistant([], "Unidades", client())).fromModel).toBeUndefined();
   });
   it("refuses more than 500 characters locally while allowing exactly 500 on the AI path", async () => {
     const ai = client(response());
