@@ -12,6 +12,8 @@ export const rangeSchema = z
 // Nullable fields are required in the wire schema, as required by strict tool use.
 export const draftSchema = z
   .strictObject({
+    channel: z.enum(["direct", "airbnb", "booking", "other"]).nullable(),
+    channelRef: z.string().nullable(),
     unitId: z.uuid(),
     checkIn: z.iso.date(),
     checkOut: z.iso.date(),
@@ -40,6 +42,8 @@ export const draftSchema = z
 export type DraftInput = z.infer<typeof draftSchema>;
 export function draftFormValues(v: DraftInput, bookingId: string, paymentId: string): Record<string, string> {
   return {
+    channel: v.channel ?? "direct",
+    channelRef: v.channelRef ?? "",
     unitId: v.unitId,
     checkIn: v.checkIn,
     checkOut: v.checkOut,
@@ -83,6 +87,8 @@ const descriptions = {
     "Prepara una reserva sin guardarla.",
     "Importes como texto decimal en soles o moneda de la unidad, nunca céntimos.",
     "Campos opcionales: null. El dueño debe confirmar la tarjeta.",
+    "Usa channel airbnb, booking u other solo si el dueño menciona ese canal; de lo contrario null o direct.",
+    "Completa channelRef solo si el dueño proporciona un código de reserva; de lo contrario null.",
   ].join(" "),
 };
 const unsupportedKeys = new Set([

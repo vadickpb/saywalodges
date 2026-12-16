@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { createCalendarBookingAction } from "@/app/app/calendar/actions";
 import { draftFormValues } from "@/lib/domain/assistant/tools";
 import type { BookingDraftCard as Draft } from "@/lib/domain/assistant/messages";
+import { BOOKING_CHANNEL_LABEL } from "@/lib/domain/calendar";
 import { daysBetween } from "@/lib/domain/dates";
 
 const methodLabel = { cash: "Efectivo", yape: "Yape", plin: "Plin", bank_transfer: "Transferencia bancaria" };
@@ -43,6 +44,7 @@ export function BookingDraftCard({ card, onEdit }: { card: Draft; onEdit: () => 
       <p>
         {v.guests} {v.guests === 1 ? "huésped" : "huéspedes"} · {v.name || "Sin nombre"}
       </p>
+      <p>Canal: {BOOKING_CHANNEL_LABEL[v.channel ?? "direct"]}{v.channelRef ? ` · ${v.channelRef.trim().toUpperCase()}` : ""}</p>
       <p>Teléfono: {v.phone || "Sin teléfono"}</p>
       <p>Total: {v.agreedTotal === null ? "precio según tarifas" : `${v.agreedTotal} ${card.currency}`}</p>
       <p>

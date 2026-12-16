@@ -10,7 +10,10 @@ import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
 import { MAX_CALENDAR_BOOKING_NIGHTS } from "@/lib/domain/calendar-booking";
 import { METHOD_LABEL } from "@/lib/domain/bookings";
 import type { FormState } from "@/app/app/site/_lib/form-state";
-import { BOOKING_STATUS_LABEL, calendarMonth, compactPrice, blockStyle, monthLabel, monthWeeks, rangeTotal, shortDateLabel, visibleMonths, weekBars, type CalendarBlock } from "@/lib/domain/calendar";
+import {
+  BOOKING_CHANNEL_LABEL, BOOKING_STATUS_LABEL, calendarMonth, compactPrice, blockStyle, monthLabel, monthWeeks,
+  rangeTotal, shortDateLabel, visibleMonths, weekBars, type CalendarBlock,
+} from "@/lib/domain/calendar";
 import { calendarKeyboardDate, selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
 import { rangeContains } from "@/lib/domain/availability";
 import { daysBetween, monthOf } from "@/lib/domain/dates";
@@ -385,6 +388,7 @@ function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved 
   unitId: string; start: string; end: string; currency: "PEN" | "USD"; suggested: number | null; onBack: () => void; onSaved: (message: string) => void;
 }) {
   const id = useId();
+  const [channel, setChannel] = useState("direct");
   const [bookingId] = useState(() => crypto.randomUUID());
   const [paymentId] = useState(() => crypto.randomUUID());
   const [state, setState] = useState<CalendarBookingState | null>(null);
@@ -411,6 +415,27 @@ function BookingForm({ unitId, start, end, currency, suggested, onBack, onSaved 
     <input type="hidden" name="bookingId" value={bookingId} />
     <input type="hidden" name="paymentId" value={paymentId} />
     <fieldset disabled={pending} className="space-y-4">
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Canal</legend>
+        <div className="flex rounded-lg border p-1">
+          {Object.entries(BOOKING_CHANNEL_LABEL).map(([value, label]) => <label key={value}
+            className={`flex-1 cursor-pointer rounded-md px-2 py-2 text-center text-sm focus-within:ring-2
+              ${channel === value ? "bg-muted font-semibold" : ""}`}>
+            <input type="radio" name="channel" value={value} checked={channel === value}
+              onChange={() => setChannel(value)} className="sr-only" />{label}
+          </label>)}
+        </div>
+        {fieldErrors("channel")}
+      </fieldset>
+      {channel === "airbnb" && <p className="text-xs text-muted-foreground">
+        Si ya conectaste el calendario de Airbnb, esa reserva aparece sola: tócala para completar sus datos.
+      </p>}
+      {channel !== "direct" && <div className="space-y-2">
+        <label htmlFor={`${id}-channel-ref`} className="block text-sm font-medium">Código de reserva (opcional)</label>
+        <input id={`${id}-channel-ref`} name="channelRef" maxLength={40} className={FIELD} autoComplete="off" />
+        {fieldErrors("channelRef")}
+      </div>}
+
       <div className="space-y-2">
         <label htmlFor={`${id}-guests`} className="block text-sm font-medium">Huéspedes</label>
         <input id={`${id}-guests`} name="guests" type="number" inputMode="numeric" min={1} max={50} defaultValue={2} required className={FIELD} />
@@ -519,7 +544,9 @@ function StaySummary({ block }: { block: CalendarBlock }) {
   const party = block.stay?.party ?? null;
   const nights = daysBetween(block.start, block.end);
   const whatsapp = whatsappChatUrl(phone);
-  const airbnb = airbnbReservationUrl(block.stay?.refCode ?? null);
+  const airbnb = block.source === "booking"
+    ? (block.channel === "airbnb" ? airbnbReservationUrl(block.channelRef ?? null) : null)
+    : airbnbReservationUrl(block.stay?.refCode ?? null);
   const money = (cents: number) => (booking ? formatPrice(cents, booking.currency) : "");
   const paidKnown = booking !== null && booking.paidCents !== null;
   const balance = booking && booking.paidCents !== null ? Math.max(booking.totalCents - booking.paidCents, 0) : 0;
@@ -529,6 +556,8 @@ function StaySummary({ block }: { block: CalendarBlock }) {
       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${style.bar}`}>{style.label}</span>
       {booking && <span className="rounded-full border px-2.5 py-1 text-xs font-medium">{BOOKING_STATUS_LABEL[booking.status]}</span>}
     </div>
+    {booking && <p className="text-sm">Canal: {BOOKING_CHANNEL_LABEL[block.channel === "vrbo" ? "other" : block.channel ?? "direct"]}
+      {block.channelRef ? ` · ${block.channelRef}` : ""}</p>}
     <h3 className="break-words text-xl font-semibold">{name ?? (block.source === "manual" ? "Bloqueo" : "Sin nombre")}</h3>
     <dl className="grid grid-cols-2 gap-3 rounded-xl border p-3 text-sm">
       <div><dt className="text-muted-foreground">Llegada</dt><dd className="font-medium">{shortDateLabel(block.start)}</dd></div>
@@ -540,7 +569,7 @@ function StaySummary({ block }: { block: CalendarBlock }) {
       {whatsapp && <a className={LINK} href={whatsapp} target="_blank" rel="noreferrer noopener">WhatsApp</a>}
       {phone && <a className={LINK} href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>Llamar</a>}
       {email && <a className={LINK} href={`mailto:${email}`}>Correo</a>}
-      {airbnb && <a className={LINK} href={airbnb} target="_blank" rel="noreferrer noopener">Ver en Airbnb</a>}
+      {airbnb && <a className={LINK} href={airbnb} target="_blank" rel="noreferrer noopener">Abrir en Airbnb</a>}
     </div>}
     {booking && <dl className="space-y-1 rounded-xl border p-3 text-sm">
       <div className="flex justify-between gap-3"><dt className="text-muted-foreground">Total</dt><dd className="font-medium">{money(booking.totalCents)}</dd></div>

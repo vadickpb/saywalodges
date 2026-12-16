@@ -17,6 +17,8 @@ const draft = {
   agreedTotal: "300",
   paid: "200",
   method: "yape",
+  channel: null,
+  channelRef: null,
   note: null,
 };
 describe("assistant domain", () => {
@@ -125,6 +127,10 @@ describe("assistant domain", () => {
   });
   it("validates drafts with the calendar schema, including cents and payment rules", () => {
     expect(draftSchema.safeParse(draft).success).toBe(true);
+    const channelDraft = draftSchema.parse({ ...draft, channel: "airbnb", channelRef: " hmabc12345 " });
+    expect(calendarBookingSchema.parse(draftFormValues(channelDraft, ID, ID)))
+      .toMatchObject({ channel: "airbnb", channelRef: "HMABC12345" });
+    expect(draftSchema.safeParse({ ...draft, channelRef: "x" }).success).toBe(false);
     expect(calendarBookingSchema.parse(draftFormValues(draftSchema.parse(draft), ID, ID))).toMatchObject({
       agreedTotal: 30000,
       paid: 20000,

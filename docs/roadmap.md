@@ -2191,6 +2191,16 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
   día y destinatario. pgTAP `0052`, Vitest (DAL, ruta, plantilla). Detalle operativo en `docs/cron.md`.
 - **Fuera de alcance**: elegir la hora o desactivar el resumen desde el panel; el resumen siempre sale en español.
 
+### [x] SD-1139 · feat(calendar): booking channel and reservation code
+`M` · Depende: SD-1137 · Review: `R+S`
+- **Alcance**: canal Directo (predeterminado), Airbnb, Booking u Otro y código de reserva opcional al registrar desde el calendario.
+- **Hecho**: columnas `channel` y `channel_ref` inmutables, código normalizado y validado; pagos manuales con el canal de la reserva
+  en Finanzas. Calendario con color del canal, panel y detalle con canal/código y enlace Airbnb; borradores de Killa con los mismos
+  campos. RPC compatible para reservas directas antes de aprobar la migración y error amable para canales aún no disponibles.
+  Vitest, pgTAP `0054` (más regresión `0051`) y Playwright `e2e/calendar.spec.ts`.
+- **Fuera de alcance**: el resumen diario del dueño aún etiqueta las reservas registradas como directas; editar el canal después
+  de guardar; comisiones. `confirm_payment` conserva su canal directo para reservas web.
+
 ### [x] SD-1142 · feat(assistant): owner chat assistant "Killa"
 `M` · Depende: SD-1137, SD-1138 · Review: `R+S`
 - **Alcance**: asistente flotante del dueño con consultas gratuitas predefinidas e IA configurable, cuota mensual por organización y borradores de reserva confirmados por el dueño.

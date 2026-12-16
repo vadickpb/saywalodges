@@ -239,6 +239,8 @@ isOneToOne: true
       };
       bookings: {
         Row: {
+          channel: Database["public"]["Enums"]["finance_channel"];
+          channel_ref: string | null;
           cancel_reason: string | null;
           cancelled_at: string | null;
           check_in: string;
@@ -267,6 +269,8 @@ isOneToOne: true
         };
         ComputedFields: never;
         Insert: {
+          channel?: Database["public"]["Enums"]["finance_channel"];
+          channel_ref?: string | null;
           cancel_reason?: string | null;
           cancelled_at?: string | null;
           check_in: string;
@@ -292,6 +296,8 @@ isOneToOne: true
           updated_at?: string;
         };
         Update: {
+          channel?: Database["public"]["Enums"]["finance_channel"];
+          channel_ref?: string | null;
           cancel_reason?: string | null;
           cancelled_at?: string | null;
           check_in?: string;
@@ -2579,6 +2585,8 @@ isOneToOne: true
       };
       create_calendar_booking: {
         Args: {
+          p_channel?: Database["public"]["Enums"]["finance_channel"];
+          p_channel_ref?: string;
           p_agreed_total_cents?: number;
           p_booking_id?: string;
           p_check_in: string;

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getBookingDetail, getBookingsContext } from "@/lib/dal/bookings";
 import { PAYMENT_STATUS_LABEL, METHOD_LABEL, bookingStateLabel, canCancel, canReview } from "@/lib/domain/bookings";
+import { BOOKING_CHANNEL_LABEL } from "@/lib/domain/calendar";
 import { nightsBetween, showDate, showStamp } from "@/lib/domain/booking-format";
 import { formatPrice } from "@/lib/domain/rates-management";
 import { BookingBadge } from "@/components/dashboard/booking-badge";
@@ -43,6 +44,7 @@ export default async function BookingDetailPage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-4">
       <Link href="/app/bookings" className="text-sm underline">← Volver a las reservas</Link>
+      <p>Canal: {BOOKING_CHANNEL_LABEL[b.channel]}{b.channelRef ? ` · ${b.channelRef}` : ""}</p>
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>{b.guest.name}</CardTitle>

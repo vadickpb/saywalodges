@@ -57,3 +57,8 @@ La IA nunca guarda reservas ni pagos: siempre hace falta tu clic de confirmació
 No incluye WhatsApp, voz, bloqueo de fechas ni edición de pagos por chat, historial persistente o interfaz en inglés.
 
 Decisión: [ADR 0021](adr/0021-owner-assistant.md).
+
+Los borradores de reserva admiten canal (Directo, Airbnb, Booking u Otro) y código opcional (SD-1139).
+La tarjeta muestra ambos antes de confirmar; usa la misma validación y acción del calendario.
+
+«Abrir en Airbnb» solo aparece para códigos que coinciden con `^[A-Z0-9]{6,20}$`; otros códigos válidos se muestran sin enlace.

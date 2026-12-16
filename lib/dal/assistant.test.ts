@@ -380,6 +380,8 @@ describe("assistant DAL", () => {
       agreedTotal: "300",
       paid: "200",
       method: "yape",
+      channel: null,
+      channelRef: null,
       note: null,
     };
     const ai = client(response([tool("draft_booking", draft)], "tool_use"), response());
@@ -402,6 +404,8 @@ describe("assistant DAL", () => {
       agreedTotal: null,
       paid: null,
       method: null,
+      channel: null,
+      channelRef: null,
       note: null,
     };
     const ai = client(response([tool("draft_booking", draft)], "tool_use"), response());
