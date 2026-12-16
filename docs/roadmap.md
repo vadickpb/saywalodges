@@ -2571,3 +2571,9 @@ Alcance:
   impidiéndola el constraint de `calendar_blocks`).
 - Dependencias: SD-307 (sincronización iCal automática) y SD-419 (datos históricos). Quién: Codex (UI) con revisión
   de Claude; Claude solo si hace falta un RPC para cambiar precios por rango.
+
+### [x] SD-1141 · feat(calendar): touch drag selection and clearer iCal stay panel
+
+- **Alcance:** seleccionar fechas libres con pulsación larga y arrastre táctil/lápiz; aclarar el panel de estadías importadas.
+- **Hecho:** gesto de 300 ms con cancelación por movimiento previo o scroll, selección entre ambos meses, ayuda táctil, tap-tap y teclado conservados; título por canal o nombre propio, código y teléfono parcial cuando existen, nota honesta sobre iCal y enlace al flujo de Finanzas. Tests de dominio y calendario, eliminación de bloqueos manuales en escritorio y móvil y liberación de sombras en unidades combinadas. Sin migración ni dependencias nuevas.
+- **Fuera de alcance:** el resumen del dueño aún lista bloqueos iCal «Not available» como estadías sin nombre (requiere una nueva migración); mover o redimensionar estadías existentes arrastrando; selección de varias unidades.

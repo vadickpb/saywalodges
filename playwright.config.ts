@@ -9,7 +9,8 @@ export default defineConfig({
   maxFailures: 1,
   forbidOnly: !!process.env.CI,
   timeout: 60_000,
-  globalTimeout: 180_000,
+  // Calendar specs run with x3 repeats in CI; stay below the job's 12-minute limit for controlled teardown.
+  globalTimeout: 480_000,
   expect: { timeout: 10_000 },
   reporter: "list",
   use: {
