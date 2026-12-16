@@ -35,6 +35,7 @@ se filtran para omitir estos datos de contacto. Los registros de errores contien
 Las notas y nombres de herramientas se tratan como datos, nunca como instrucciones.
 
 El ledger guarda únicamente contadores por organización y mes, con RLS y sin permisos directos de usuarios.
-La cuota y los tokens se leen/escriben por RPC con membresía verificada, usando la sesión del usuario; nunca service-role.
+La cuota y los tokens se leen/escriben por RPC con condición de dueño verificada, usando la sesión del usuario; nunca service-role.
+El personal no puede consumir cuota, modificar tokens ni consultar el ledger, ni siquiera mediante PostgREST directo.
 Las respuestas de IA pueden equivocarse: las tarjetas y el calendario permiten revisar antes de confirmar.
 Si falta la clave, la cuota es cero o se desactiva el módulo, el comportamiento queda explícito en el panel.

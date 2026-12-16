@@ -4,6 +4,11 @@ Abre el botón de luna, abajo a la derecha del panel. Solo lo ve el dueño con e
 Los botones «¿Qué hay hoy?», «Llegadas y salidas de mañana», «Esta semana», «¿Quién me debe?» y «Recordatorios»
 consultan datos del alojamiento sin llamar a IA. «Registrar una reserva» explica cómo hacerlo y enlaza al calendario.
 Funcionan sin clave API y no consumen mensajes.
+Las tarjetas indican «Llega», «Sale» o «Alojado» según el período consultado.
+Cada respuesta muestra como máximo 50 tarjetas, e indica «y N más» cuando hay más resultados.
+Las herramientas envían al modelo como máximo 50 elementos e incluyen el total y si la consulta fue truncada.
+Los saldos incluyen reservas confirmadas cuya salida fue hace como máximo 60 días, o es futura;
+para saldos más antiguos revisa las reservas en el panel. Así cada consulta evita recorrer todo el historial.
 
 Con IA activa puedes escribir «¿Quién llega el viernes?» o «Registra a Ana del 31 de enero al 2 de febrero en la cabaña 1,
 2 huéspedes, total 300, pagó 200 por Yape». Si faltan la unidad o fechas, Killa pide aclaración.
@@ -36,13 +41,18 @@ las consultas gratuitas siguen funcionando.
 La referencia aproximada del ticket es US$0.001 por mensaje breve con Haiku 5.5; no es una tarifa fija ni un presupuesto garantizado.
 El coste real depende de tokens, caché, número de herramientas y modelo. Sonnet y Opus pueden costar más.
 Consulta las tarifas vigentes del proveedor y su consola de consumo antes de cambiar modelo o ampliar el límite.
-El cliente usa el SDK oficial de Anthropic, con esfuerzo bajo, caché efímera y sin reintentos automáticos.
+El cliente usa el SDK oficial de Anthropic, con esfuerzo bajo y sin reintentos automáticos.
+Se solicita caché efímera: se aprovecha cuando la conversación crece y supera el mínimo cacheable del modelo;
+el prompt inicial por sí solo no garantiza caché ni ahorro.
 
 La conversación vive únicamente en memoria del cliente. Cerrar el panel la conserva mientras no se recargue la página;
 recargar o cambiar de organización la descarta. No se guarda en la BD ni en localStorage.
 Anthropic recibe el texto que escribes, hasta diez mensajes previos y datos mínimos de las herramientas:
 primer nombre, unidad, fechas, importes y notas necesarias de recordatorios con contactos filtrados.
-No escribas datos sensibles innecesarios. Anthropic actúa como encargado del tratamiento; revisa la información de privacidad de tu instalación.
+Tu propio texto y el historial se envían tal como los escribiste, sin anonimizar contactos;
+el filtrado de correos y teléfonos se aplica a los resultados de herramientas, no a tus mensajes.
+No escribas datos sensibles innecesarios. Anthropic actúa como encargado del tratamiento;
+revisa la información de privacidad de tu instalación.
 La IA nunca guarda reservas ni pagos: siempre hace falta tu clic de confirmación.
 No incluye WhatsApp, voz, bloqueo de fechas ni edición de pagos por chat, historial persistente o interfaz en inglés.
 

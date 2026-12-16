@@ -25,6 +25,9 @@ import "@/app/globals.css";
 const geist = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const THEME_COOKIE = "dashboard-theme";
 
+// The assistant is available throughout this segment; its provider timeout remains 25 seconds.
+export const maxDuration = 60;
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: PRODUCT_NAME, template: `%s · ${PRODUCT_NAME}` },
