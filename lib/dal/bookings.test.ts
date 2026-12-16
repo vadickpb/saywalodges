@@ -237,6 +237,14 @@ describe("createCalendarBooking (SD-1137)", () => {
     paid_cents: 10000,
     currency: "PEN",
   };
+  it("accepts an absent list price and maps missing rates from the old RPC during deployment", async () => {
+    const f = client({}, { data: { ...answer, quoted_total_cents: null }, error: null } as never);
+    expect(await createCalendarBooking(f.ctx, input)).toMatchObject({ ok: true, totalCents: 25000 });
+    const old = client({}, { data: { ok: false, error: "MISSING_RATE", message: "private database text" }, error: null } as never);
+    expect(await createCalendarBooking(old.ctx, input)).toEqual({
+      ok: false, error: "Esa noche no tiene tarifa. Escribe el precio acordado o configúralo en Tarifas.",
+    });
+  });
   it("sends the organization from the session and only the agreed total as an amount", async () => {
     const f = client({}, { data: answer, error: null } as never);
     const result = await createCalendarBooking(f.ctx, input);

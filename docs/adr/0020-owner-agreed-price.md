@@ -17,8 +17,10 @@ Solo la RPC `public.create_calendar_booking` acepta un total acordado (`p_agreed
 
 1. quien llama es **dueño** de la organización (`private.is_owner`); el personal y el huésped no pueden;
 2. el monto es un entero entre 0 y 100 000 000 céntimos y se guarda en la moneda de la propiedad (nunca la envía el cliente);
-3. el sistema **calcula siempre** el precio con `private.price_stay` y lo guarda aparte en `bookings.quoted_total_cents`, de modo
-   que el original y el acordado quedan registrados y auditables.
+3. el sistema consulta `private.price_stay` y guarda el precio calculado en `bookings.quoted_total_cents`. Desde SD-1146,
+   si devuelve únicamente `MISSING_RATE` y hay precio acordado, permite registrar la reserva sin tarifa: el precio de lista
+   queda `NULL`, la cotización privada lleva `manual: true` en su desglose y el adelanto usa el porcentaje de la propiedad.
+   Los demás errores de precio siguen rechazándose; sin precio acordado también se rechaza `MISSING_RATE`.
 
 Sin total acordado, el total de la reserva es el calculado. Los flujos públicos (`create_booking_from_quote`,
 `create_localized_booking_from_quote`) no cambian: siguen ignorando cualquier monto del cliente.

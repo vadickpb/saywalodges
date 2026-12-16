@@ -221,3 +221,11 @@ Villa Completa también lo refleja. El panel muestra «Ocupada por …» y permi
 Desde ese mismo panel puedes editar o eliminar el bloqueo original, convertirlo en reserva en su unidad original,
 o cancelar la reserva original. Eliminar o cancelar libera las fechas en ambas unidades y en las demás relacionadas;
 confirma el nombre antes de hacerlo. Si procede de iCal, aparece el canal y la unidad: se cambia en el canal de origen.
+
+### Reservas con precio propio sin tarifas (SD-1146)
+
+En Calendario, selecciona llegada y salida → **Registrar reserva** → escribe **Precio total acordado**.
+Aunque esa noche no tenga tarifa, la reserva queda confirmada con ese total y el adelanto según el porcentaje de tu propiedad.
+Sin tarifa no se muestra una comparación con un precio de lista inventado. Los límites de capacidad y las demás validaciones siguen vigentes.
+Si dejas el precio vacío, configura primero la tarifa en **Tarifas**. En **Nueva reserva manual**, si faltan tarifas,
+configúralas o registra la reserva desde el calendario con tu precio.

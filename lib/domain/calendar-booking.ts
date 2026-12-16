@@ -65,7 +65,7 @@ export type CalendarBookingInput = z.output<typeof calendarBookingSchema>;
 
 export const calendarBookingResultSchema = z.union([
   z.object({
-    ok: z.literal(true), booking_id: z.uuid(), total_cents: z.number().int(), quoted_total_cents: z.number().int(),
+    ok: z.literal(true), booking_id: z.uuid(), total_cents: z.number().int(), quoted_total_cents: z.number().int().nullable(),
     paid_cents: z.number().int(), currency: z.enum(["PEN", "USD"]), replayed: z.boolean().optional(),
   }),
   z.object({ ok: z.literal(false), error: z.string().max(40) }),
@@ -89,5 +89,6 @@ export function calendarBookingError(code: string | undefined): string {
 }
 
 export function calendarBookingPricingError(code: string): string {
+  if (code === "MISSING_RATE") return "Esa noche no tiene tarifa. Escribe el precio acordado o configúralo en Tarifas.";
   return PRICING_ERROR_MESSAGE[code] ?? calendarBookingError(undefined);
 }

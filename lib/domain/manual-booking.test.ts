@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createManualBookingSchema, manualActionError, manualPaymentSchema, parseMoneyToCents, snapshotDiffers }
+import { createManualBookingSchema, PRICING_ERROR_MESSAGE, manualActionError, manualPaymentSchema, parseMoneyToCents, snapshotDiffers }
   from "./manual-booking";
 import { addDays, todayInLima } from "./dates";
 
@@ -98,4 +98,8 @@ describe("manualActionError / snapshotDiffers", () => {
     expect(snapshotDiffers({ name: "Ana Perez", phone: "+51 900 000 000" }, guest)).toBe(true);
     expect(snapshotDiffers({ name: null, phone: null }, guest)).toBe(false);
   });
+});
+
+it("directs manual bookings without rates to calendar pricing or rate configuration", () => {
+  expect(PRICING_ERROR_MESSAGE.MISSING_RATE).toBe("Esa noche no tiene tarifa. Configúrala en Tarifas o registra la reserva desde el calendario con tu precio.");
 });

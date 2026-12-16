@@ -65,6 +65,7 @@ describe("outcomes", () => {
   it("validates the RPC answer", () => {
     const ok = { ok: true, booking_id: base.paymentId, total_cents: 25000, quoted_total_cents: 30000, paid_cents: 10000, currency: "PEN" };
     expect(calendarBookingResultSchema.safeParse(ok).success).toBe(true);
+    expect(calendarBookingResultSchema.safeParse({ ...ok, quoted_total_cents: null }).success).toBe(true);
     expect(calendarBookingResultSchema.safeParse({ ok: false, error: "MIN_NIGHTS" }).success).toBe(true);
     expect(calendarBookingResultSchema.safeParse({ ok: true }).success).toBe(false);
   });
@@ -74,6 +75,7 @@ describe("outcomes", () => {
     expect(calendarBookingError("22023")).toContain("Revisa los datos");
     expect(calendarBookingError("XX000")).toBe(calendarBookingError(undefined));
     expect(calendarBookingPricingError("MIN_NIGHTS")).toContain("mínimo de noches");
+    expect(calendarBookingPricingError("MISSING_RATE")).toBe("Esa noche no tiene tarifa. Escribe el precio acordado o configúralo en Tarifas.");
     expect(calendarBookingPricingError("SOMETHING_NEW")).toBe(calendarBookingError(undefined));
   });
 });
