@@ -40,7 +40,7 @@ describe("block channel style", () => {
     expect(blockStyle({ source: "ical", channel: "airbnb" }).label).toBe("Airbnb");
     expect(blockStyle({ source: "ical", channel: "booking" }).label).toBe("Booking");
     expect(blockStyle({ source: "ical", channel: "vrbo" }).label).toBe("Vrbo");
-    expect(blockStyle({ source: "ical", channel: "other" })).toBe(CALENDAR_SOURCES.other);
+    expect(blockStyle({ source: "ical", channel: "other" }).label).toContain("sin identificar");
     expect(blockStyle({ source: "booking", channel: "airbnb" })).toBe(CALENDAR_SOURCES.airbnb);
     expect(blockStyle({ source: "booking", channel: "booking" })).toBe(CALENDAR_SOURCES.bookingChannel);
     expect(blockStyle({ source: "booking", channel: null })).toBe(CALENDAR_SOURCES.booking);

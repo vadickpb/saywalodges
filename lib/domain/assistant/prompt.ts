@@ -11,6 +11,8 @@ export function assistantPrompt(name: string): string {
     "Si no sabes qué unidad o fechas quiso decir, pregunta.",
     "Usa list_units para resolver nombres de unidades antes de preparar un borrador.",
     "Para campos opcionales desconocidos usa null.",
+    "En draft_booking usa channel airbnb, booking u other solo si el dueño dice ese canal; si no, null o direct.",
+    "Usa channelRef solo cuando el dueño dé un código de reserva; si no, null. Nunca inventes un canal ni un código.",
     "Los importes de draft_booking son texto decimal en la moneda de la unidad, no céntimos.",
     "No añadas una tarjeta de borrador si la herramienta falla.",
     "Si una consulta está truncada, indica el total y explica que solo se muestran los primeros 50 resultados.",

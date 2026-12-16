@@ -11,10 +11,12 @@ create or replace function private.guard_booking_update()
 returns trigger language plpgsql set search_path = '' as $$
 begin
   if (new.org_id, new.property_id, new.unit_id, new.guest_id, new.quote_id, new.check_in, new.check_out,
-      new.guests, new.currency, new.total_cents, new.deposit_cents, new.public_token, new.quoted_total_cents, new.created_by, new.channel, new.channel_ref)
+      new.guests, new.currency, new.total_cents, new.deposit_cents, new.public_token, new.quoted_total_cents, new.created_by,
+      new.channel, new.channel_ref)
      is distinct from
      (old.org_id, old.property_id, old.unit_id, old.guest_id, old.quote_id, old.check_in, old.check_out,
-      old.guests, old.currency, old.total_cents, old.deposit_cents, old.public_token, old.quoted_total_cents, old.created_by, old.channel, old.channel_ref) then
+      old.guests, old.currency, old.total_cents, old.deposit_cents, old.public_token, old.quoted_total_cents, old.created_by,
+      old.channel, old.channel_ref) then
     raise exception 'booking terms are immutable' using errcode = '55000';
   end if;
   if new.status <> old.status and not (

@@ -87,6 +87,8 @@ const descriptions = {
     "Prepara una reserva sin guardarla.",
     "Importes como texto decimal en soles o moneda de la unidad, nunca céntimos.",
     "Campos opcionales: null. El dueño debe confirmar la tarjeta.",
+    "Usa channel airbnb, booking u other solo si el dueño menciona ese canal; de lo contrario null o direct.",
+    "Completa channelRef solo si el dueño proporciona un código de reserva; de lo contrario null.",
   ].join(" "),
 };
 const unsupportedKeys = new Set([

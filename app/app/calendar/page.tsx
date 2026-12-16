@@ -86,7 +86,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <h2 className="font-semibold">{month}</h2>
         {bounds.next ? <Link className="rounded border px-3 py-2 text-sm" href={href(bounds.next)}>Siguiente →</Link> : <span />}
       </nav>}
-      <ul aria-label="Leyenda de fuentes" className="flex flex-wrap gap-2 text-xs">{Object.entries(CALENDAR_SOURCES).map(([key, source]) => <li key={key} className={`rounded border px-2 py-1 ${source.className}`}>{source.short} · {source.label}</li>)}</ul>
+      <ul aria-label="Leyenda de fuentes" className="flex flex-wrap gap-2 text-xs">
+        {Object.entries(CALENDAR_SOURCES).filter(([key]) => key !== "other").map(([key, source]) => (
+          <li key={key} className={`rounded border px-2 py-1 ${source.className}`}>{source.short} · {source.label}</li>
+        ))}
+      </ul>
       <p className="text-xs text-muted-foreground">Los bloques importados por iCal toman el canal del calendario conectado (Airbnb, Booking, Vrbo). · = libre.</p>
       {units.length === 0 ? <p>Aún no hay unidades. <Link href="/app/site/units" className="underline">Configurar unidades</Link></p> : selected ? <AirbnbCalendar key={selected.id} month={month} unit={selected} blocks={blocks} prices={prices} currency={currency} library={library} today={today} secrets={secrets} canRegister={activeOrg?.role === "owner"} /> : <div className="space-y-4">{units.map((unit) => {
         const unitBlocks = blocks.filter((block) => block.unitId === unit.id);

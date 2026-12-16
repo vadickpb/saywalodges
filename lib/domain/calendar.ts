@@ -49,7 +49,7 @@ export function blockStyle(block: Pick<CalendarBlock, "source" | "channel">) {
     if (block.channel === "airbnb") return CALENDAR_SOURCES.airbnb;
     if (block.channel === "booking") return CALENDAR_SOURCES.bookingChannel;
     if (block.channel === "vrbo") return CALENDAR_SOURCES.vrbo;
-    if (block.channel === "other") return CALENDAR_SOURCES.other;
+    if (block.source === "booking" && block.channel === "other") return CALENDAR_SOURCES.other;
   }
   return CALENDAR_SOURCES[block.source];
 }

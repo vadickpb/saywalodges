@@ -1,9 +1,9 @@
-import { BOOKING_CHANNEL_LABEL } from "@/lib/domain/calendar";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { getBookingDetail, getBookingsContext } from "@/lib/dal/bookings";
 import { PAYMENT_STATUS_LABEL, METHOD_LABEL, bookingStateLabel, canCancel, canReview } from "@/lib/domain/bookings";
+import { BOOKING_CHANNEL_LABEL } from "@/lib/domain/calendar";
 import { nightsBetween, showDate, showStamp } from "@/lib/domain/booking-format";
 import { formatPrice } from "@/lib/domain/rates-management";
 import { BookingBadge } from "@/components/dashboard/booking-badge";

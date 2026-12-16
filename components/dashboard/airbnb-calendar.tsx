@@ -1,5 +1,4 @@
 "use client";
-import { BOOKING_CHANNEL_LABEL } from "@/lib/domain/calendar";
 
 import { formatPrice } from "@/lib/domain/rates-management";
 import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
@@ -11,7 +10,10 @@ import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
 import { MAX_CALENDAR_BOOKING_NIGHTS } from "@/lib/domain/calendar-booking";
 import { METHOD_LABEL } from "@/lib/domain/bookings";
 import type { FormState } from "@/app/app/site/_lib/form-state";
-import { BOOKING_STATUS_LABEL, calendarMonth, compactPrice, blockStyle, monthLabel, monthWeeks, rangeTotal, shortDateLabel, visibleMonths, weekBars, type CalendarBlock } from "@/lib/domain/calendar";
+import {
+  BOOKING_CHANNEL_LABEL, BOOKING_STATUS_LABEL, calendarMonth, compactPrice, blockStyle, monthLabel, monthWeeks,
+  rangeTotal, shortDateLabel, visibleMonths, weekBars, type CalendarBlock,
+} from "@/lib/domain/calendar";
 import { calendarKeyboardDate, selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
 import { rangeContains } from "@/lib/domain/availability";
 import { daysBetween, monthOf } from "@/lib/domain/dates";
