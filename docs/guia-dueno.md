@@ -170,8 +170,14 @@ Sin esto el auto-merge queda apagado y todo sigue funcionando como antes (Claude
 ### Bloquear fechas desde el calendario
 
 1. En `/app/calendar`, selecciona el mes y una unidad y pulsa **Ver calendario**.
-2. Toca el día de inicio y la fecha de salida (queda libre); en escritorio también puedes arrastrar entre ambos días.
+2. Toca el día de inicio y la fecha de salida (queda libre); en escritorio también puedes arrastrar entre ambos días. En celular o con lápiz, mantén presionado un día libre durante unos 300 ms y arrastra hasta la salida. Si deslizas antes, se conserva el desplazamiento normal; también puedes seguir tocando llegada y salida.
 3. En el panel inferior, revisa las noches, añade una nota opcional y pulsa **Bloquear fechas**; toca un bloqueo manual para ver su detalle o eliminarlo.
+
+Al tocar una estadía iCal verás el nombre que hayas guardado o su canal de origen, las fechas y las noches. Si Airbnb comparte un código o los últimos cuatro dígitos del teléfono, aparecen en el resumen, junto al enlace para abrir la reserva en Airbnb. Un bloqueo de Airbnb sin código se indica como tal: el feed no permite confirmar si es una reserva.
+
+El panel explica qué comparte el canal. Puedes escribir el nombre y los datos del huésped aquí: se guardan en este panel y no se envían a Airbnb o Booking. Las fechas se actualizan solas desde el canal; para cambiarlas, hazlo allí. Cuando la estadía ya empezó y Finanzas está habilitado, **Registrar el ingreso en Finanzas** abre el flujo existente de alquileres por completar.
+
+Para quitar un bloqueo manual, toca cualquiera de sus noches, pulsa **Eliminar bloqueo** y confirma. Si aparece «Ocupada por…», es una sombra de una unidad combinada: abre la unidad indicada y elimina el bloqueo original allí; se liberan también sus sombras.
 
 ### Cambiar el precio de unas fechas
 

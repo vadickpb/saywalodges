@@ -2,6 +2,222 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../lib/database.types";
 import { localBookingStack } from "../scripts/booking-e2e-env.mjs";
 import { test, expect } from "./booking.fixture";
+import type { Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+
+async function openCalendar(page: Page, unitId: string, month: string) {
+  await page.goto("http://app.localhost:3410/login");
+  await page.getByLabel("Email", { exact: true }).fill("owner@saywalodges.com");
+  await page.getByLabel("Password", { exact: true }).fill("devpassword123");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/app(?:\/.*)?$/);
+  await page.goto(`http://app.localhost:3410/app/calendar?${new URLSearchParams({ month, unit: unitId })}`);
+  // A working selection verifies hydration before sending low-level pointer/touch input.
+  await expect(async () => {
+    await page.locator('[data-date][aria-label*="Libre"]').first().click();
+    await expect(page.getByRole("region", { name: "Fechas seleccionadas" })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.keyboard.press("Escape");
+}
+
+test("mouse drag crosses December into January", async ({ page, stay }) => {
+  await page.setViewportSize({ width: 1500, height: 1800 });
+  await openCalendar(page, stay.unitId, "2027-12");
+  const start = page.locator('[data-date="2027-12-31"]');
+  const end = page.locator('[data-date="2028-01-02"]');
+  const a = (await start.boundingBox())!;
+  const b = (await end.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByRole("region", { name: "Fechas seleccionadas" })).toContainText("31 dic → 2 ene · 2 noches");
+});
+
+test("pen long press crosses visible months and Escape cancels the preview", async ({ page, stay }) => {
+  await page.setViewportSize({ width: 1500, height: 1800 });
+  await openCalendar(page, stay.unitId, "2027-12");
+  const start = page.locator('[data-date="2027-12-31"]');
+  const end = page.locator('[data-date="2028-01-02"]');
+  const a = (await start.boundingBox())!;
+  const b = (await end.boundingBox())!;
+  const pen = { pointerType: "pen", pointerId: 32, isPrimary: true, button: 0, buttons: 1 };
+  const from = { ...pen, clientX: a.x + a.width / 2, clientY: a.y + a.height / 2 };
+  const to = { ...pen, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 };
+  await start.dispatchEvent("pointerdown", from);
+  await page.waitForTimeout(350);
+  await end.dispatchEvent("pointermove", to);
+  await expect(end).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(end).toHaveAttribute("aria-pressed", "false");
+  await end.dispatchEvent("pointerup", { ...to, buttons: 0 });
+  await expect(page.getByRole("region", { name: "Fechas seleccionadas" })).toHaveCount(0);
+  await start.dispatchEvent("pointerdown", from);
+  await page.waitForTimeout(350);
+  await end.dispatchEvent("pointermove", to);
+  await end.dispatchEvent("pointerup", { ...to, buttons: 0 });
+  await expect(page.getByRole("region", { name: "Fechas seleccionadas" })).toContainText("31 dic → 2 ene · 2 noches");
+});
+
+test.describe("touch calendar", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("long press and real touch drag select a range; cancellation and short taps remain available", async ({ page, stay }) => {
+    await openCalendar(page, stay.unitId, "2027-12");
+    const start = page.locator('[data-date="2027-12-08"]');
+    const end = page.locator('[data-date="2027-12-10"]');
+    await start.scrollIntoViewIfNeeded();
+    const a = (await start.boundingBox())!;
+    const b = (await end.boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const from = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
+    const to = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+    await page.waitForTimeout(350);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const bar = page.getByRole("region", { name: "Fechas seleccionadas" });
+    await expect(bar).toContainText("8 dic → 10 dic · 2 noches");
+    await expect(page.getByText("Mantén presionado un día y arrastra, o toca llegada y salida.")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await start.scrollIntoViewIfNeeded();
+    await start.dispatchEvent("pointerdown", {
+      pointerType: "touch", pointerId: 22, isPrimary: true, button: 0, clientX: from.x, clientY: from.y,
+    });
+    await page.waitForTimeout(350);
+    await expect(start).toHaveAttribute("aria-pressed", "true");
+    await start.dispatchEvent("pointercancel", { pointerType: "touch", pointerId: 22 });
+    await expect(start).toHaveAttribute("aria-pressed", "false");
+    await start.tap();
+    await end.tap();
+    await expect(bar).toContainText("2 noches");
+    await cdp.detach();
+  });
+});
+
+for (const mobile of [false, true]) {
+  test.describe(mobile ? "mobile manual blocks" : "desktop manual blocks", () => {
+    test.use({ hasTouch: mobile, viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 } });
+    test("owner creates, opens and deletes a multiweek manual block", async ({ page, stay }) => {
+      await openCalendar(page, stay.unitId, "2027-12");
+      const start = page.locator('[data-date="2027-12-08"]');
+      const end = page.locator('[data-date="2027-12-27"]');
+      const activate = async (target: typeof start) => mobile ? target.tap() : target.click();
+      await activate(start);
+      await activate(end);
+      await page.getByRole("region", { name: "Fechas seleccionadas" })
+        .getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+      await page.getByRole("dialog").getByLabel("Nota (opcional)").fill("Mantenimiento E2E");
+      await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Bloqueo creado." })).toBeVisible();
+      await expect(start).toHaveAttribute("aria-label", /Manual/);
+      await activate(start);
+      const detail = page.getByRole("dialog");
+      await expect(detail.getByText("Mantenimiento E2E", { exact: true })).toBeVisible();
+      await expect(detail.getByText("19", { exact: true })).toBeVisible();
+      await expect(detail.getByText(/Se libera sola/)).toHaveCount(0);
+      await detail.getByRole("button", { name: "Eliminar bloqueo", exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar bloqueo", exact: true }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Bloqueo eliminado." })).toBeVisible();
+      await expect(start).toHaveAttribute("aria-label", /Libre/);
+      await expect(page.locator('[data-date="2027-12-20"]')).toHaveAttribute("aria-label", /Libre/);
+      await expect(end).toHaveAttribute("aria-label", /Libre/);
+    });
+  });
+}
+
+test("iCal stay shows the channel title, code, partial phone and explanation", async ({ page, stay }) => {
+  const stack = localBookingStack();
+  // The same isolated local fixture credentials as booking.fixture; never hosted credentials.
+  const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const orgId = "bf88f504-051f-4fdc-ab73-4fa12d715817";
+  const feed = await admin.from("ical_feeds").insert({ org_id: orgId, unit_id: stay.unitId, channel: "airbnb" })
+    .select("id").single();
+  expect(feed.error).toBeNull();
+  const feedId = feed.data!.id;
+  const externalUid = "a".repeat(64);
+  const start = new Date(Date.parse(`${stay.checkIn}T12:00:00Z`) - 61 * 86_400_000).toISOString().slice(0, 10);
+  const end = new Date(Date.parse(`${stay.checkOut}T12:00:00Z`) - 61 * 86_400_000).toISOString().slice(0, 10);
+  try {
+    const block = await admin.from("calendar_blocks").insert({
+      org_id: orgId, property_id: "131583b5-785e-4127-81f0-e097163c5654", unit_id: stay.unitId,
+      source: "ical", period: `[${start},${end})`, feed_id: feedId, external_uid: externalUid,
+    });
+    expect(block.error).toBeNull();
+    const details = await admin.from("stay_details").insert({
+      org_id: orgId, feed_id: feedId, external_uid: externalUid, ref_code: "HMABC12345", phone_last4: "0123",
+    });
+    expect(details.error).toBeNull();
+    // Hydration probe uses a free day, outside the imported stay.
+    await openCalendar(page, stay.unitId, start.slice(0, 7));
+    await page.locator(`[data-date="${start}"]`).click();
+    const panel = page.getByRole("dialog");
+    await expect(panel.getByRole("heading", { name: "Reserva de Airbnb", exact: true })).toBeVisible();
+    await expect(panel.getByText("Código de reserva: HMABC12345", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Teléfono: …0123", { exact: true })).toBeVisible();
+    await expect(panel.getByText(/^Airbnb solo comparte fechas/)).toBeVisible();
+    await expect(panel.getByText("Se actualiza sola desde Airbnb. Para cambiarla, hazlo allí.")).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Abrir en Airbnb", exact: true })).toHaveAttribute("href", /HMABC12345$/);
+    await panel.getByRole("link", { name: "Registrar el ingreso en Finanzas", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/finance#ical-rentals$/);
+    await expect(page.getByRole("heading", { name: "Alquileres por completar" })).toBeVisible();
+  } finally {
+    await admin.from("calendar_blocks").delete().eq("feed_id", feedId);
+    await admin.from("stay_details").delete().eq("feed_id", feedId);
+    await admin.from("ical_feeds").delete().eq("id", feedId);
+  }
+});
+
+test("combined-unit shadows explain their origin and release when the parent manual block is deleted", async ({ page, stay }) => {
+  const stack = localBookingStack();
+  const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+  const orgId = "bf88f504-051f-4fdc-ab73-4fa12d715817";
+  const propertyId = "131583b5-785e-4127-81f0-e097163c5654";
+  const childId = randomUUID();
+  const child = await admin.from("units").insert({
+    id: childId, org_id: orgId, property_id: propertyId, name: `E2E child ${childId}`,
+    kind: "entire_place", max_guests: 2, included_guests: 2, active: true,
+  });
+  expect(child.error).toBeNull();
+  try {
+    const relation = await admin.from("unit_components").insert({
+      org_id: orgId, property_id: propertyId, parent_unit_id: stay.unitId, child_unit_id: childId,
+    });
+    expect(relation.error).toBeNull();
+    await openCalendar(page, stay.unitId, "2027-12");
+    await page.locator('[data-date="2027-12-08"]').click();
+    await page.locator('[data-date="2027-12-10"]').click();
+    await page.getByRole("region", { name: "Fechas seleccionadas" })
+      .getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
+    await expect(page.locator('[data-date="2027-12-08"]')).toHaveAttribute("aria-label", /Manual/);
+    await page.goto(`http://app.localhost:3410/app/calendar?month=2027-12&unit=${childId}`);
+    await expect(async () => {
+      await page.locator('[data-date="2027-12-08"]').click();
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    const shadow = page.getByRole("dialog");
+    await expect(shadow.getByText(`Ocupada por «${stay.unitName}»`, { exact: true })).toBeVisible();
+    await expect(shadow.getByText("Se libera sola al eliminar el bloqueo o cancelar la reserva en la unidad de origen."))
+      .toBeVisible();
+    await expect(shadow.getByRole("button", { name: "Eliminar bloqueo", exact: true })).toHaveCount(0);
+    await page.goto(`http://app.localhost:3410/app/calendar?month=2027-12&unit=${stay.unitId}`);
+    await expect(async () => {
+      await page.locator('[data-date="2027-12-08"]').click();
+      await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
+    }).toPass();
+    await page.getByRole("dialog").getByRole("button", { name: "Eliminar bloqueo", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar bloqueo", exact: true }).click();
+    await expect(page.locator('[data-date="2027-12-08"]')).toHaveAttribute("aria-label", /Libre/);
+    const shadows = await admin.from("calendar_blocks").select("id").eq("unit_id", childId);
+    expect(shadows.error).toBeNull();
+    expect(shadows.data).toEqual([]);
+  } finally {
+    await admin.from("calendar_blocks").delete().eq("unit_id", stay.unitId);
+    await admin.from("unit_components").delete().eq("parent_unit_id", stay.unitId);
+    await admin.from("units").delete().eq("id", childId);
+  }
+});
 
 // SD-1135: a stay that crosses a month boundary (31 dic → 2 ene) can be picked in the owner calendar,
 // even after moving to the next month between the two taps.

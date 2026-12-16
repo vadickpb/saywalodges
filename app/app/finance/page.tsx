@@ -171,7 +171,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       )}
 
       {pendingRentals.length > 0 && (
-        <Card>
+        <Card id="ical-rentals">
           <CardContent className="flex flex-col gap-3 pt-6">
             <div>
               <h2 className="font-medium text-foreground">Alquileres por completar</h2>
