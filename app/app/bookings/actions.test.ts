@@ -102,6 +102,12 @@ describe("manual booking and payment", () => {
   const U = "ee204001-0000-4000-8000-000000000001";
   const PID = "a4130000-0000-4000-8000-000000000001";
   const booking = { unitId: U, checkIn: "2030-01-10", checkOut: "2030-01-12", guests: "2", name: "Ana", email: "ana@example.com", phone: "", lang: "es" };
+  it.each(["", "Revisa los datos marcados."])("uses a generic message for an unexplained manual DAL failure (%s)", async (error) => {
+    dal.createManualBooking.mockResolvedValue({ ok: false, error });
+    expect(await createManualBookingAction(form(booking))).toEqual({
+      ok: false, error: "No se pudo registrar la reserva. Inténtalo de nuevo en unos minutos.",
+    });
+  });
   it("returns the date message for a blank e-mail and bad dates without calling the RPC", async () => {
     for (const dates of [
       { checkIn: "2030-01-08" },

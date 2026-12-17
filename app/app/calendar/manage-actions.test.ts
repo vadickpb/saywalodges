@@ -69,3 +69,10 @@ it("preserves contextual field errors returned by the DAL", async () => {
   mocks.create.mockResolvedValue({ ok: false, error: "Revisa los datos marcados.", fieldErrors: { fxRate: "Indica el tipo de cambio" } });
   expect(await convertBlockToBookingAction(null, form(booking))).toMatchObject({ ok: false, fieldErrors: { fxRate: "Indica el tipo de cambio" } });
 });
+it.each(["", "Revisa los datos marcados."])("replaces an unexplained DAL failure (%s) with an honest fallback", async (error) => {
+  mocks.create.mockResolvedValue({ ok: false, error });
+  expect(await convertBlockToBookingAction(null, form(booking))).toEqual({
+    ok: false, error: "No se pudo registrar la reserva. Inténtalo de nuevo en unos minutos.",
+  });
+  expect(mocks.revalidate).not.toHaveBeenCalled();
+});

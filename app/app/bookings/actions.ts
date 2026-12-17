@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { approvePayment, cancelBooking, createManualBooking, getBookingsContext, recordManualPayment, rejectPayment, type ActionResult } from "@/lib/dal/bookings";
 import { manualBookingSchema, manualPaymentSchema } from "@/lib/domain/manual-booking";
 import { approvePaymentSchema, cancelBookingSchema, rejectPaymentSchema } from "@/lib/domain/bookings";
-import { bookingFieldErrors, type BookingFieldErrors } from "@/lib/domain/booking-validation";
+import { bookingFailureMessage, bookingFieldErrors, type BookingFieldErrors } from "@/lib/domain/booking-validation";
 import { readText } from "../site/_lib/form-state";
 
 // Owner actions on a booking (SD-406). Input is validated with zod; the amount of a payment is never accepted from here (the database
@@ -70,7 +70,7 @@ export async function createManualBookingAction(formData: FormData): Promise<Man
     return { ok: false, error: "No se pudo completar la acción. Inténtalo de nuevo en unos minutos." };
   }
   revalidatePath("/app/bookings");
-  return outcome;
+  return outcome.ok ? outcome : { ...outcome, error: bookingFailureMessage(outcome.error, outcome.fieldErrors, "No se pudo registrar la reserva. Inténtalo de nuevo en unos minutos.") };
 }
 
 export async function recordManualPaymentAction(formData: FormData): Promise<ActionResult> {
