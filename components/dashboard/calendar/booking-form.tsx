@@ -1,4 +1,5 @@
 "use client";
+import { showCalendarError } from "./feedback";
 import { useEffect, useRef, useId, useState, useTransition } from "react";
 import { createCalendarBookingAction, convertBlockToBookingAction, type CalendarBookingState } from "@/app/app/calendar/actions";
 import { conversionCheckIn, createCalendarBookingSchema } from "@/lib/domain/calendar-booking";
@@ -60,6 +61,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         setState(result);
         if (result.ok) onSaved(result.message);
       } catch {
+        showCalendarError("No se pudo registrar la reserva. Inténtalo de nuevo.");
         setState({ ok: false, error: "No se pudo registrar la reserva. Inténtalo de nuevo." });
       }
     });

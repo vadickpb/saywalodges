@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { parseDateRange, type DateRange } from "./availability";
 import { addDays, dayOfWeek, daysBetween, monthBounds, monthOf, type IsoMonth } from "./dates";
-import type { StayDetails, StayKey } from "./stay-details";
+import { firstName, type StayDetails, type StayKey } from "./stay-details";
 
 export const MAX_MANUAL_NIGHTS = 366;
 export const manualBlockSchema = z.object({
@@ -53,6 +53,14 @@ export function blockStyle(block: Pick<CalendarBlock, "source" | "channel">) {
     if (block.source === "booking" && block.channel === "other") return CALENDAR_SOURCES.other;
   }
   return CALENDAR_SOURCES[block.source];
+}
+
+/** Shadows are stored as manual blocks even when their origin is a reservation. Display the origin's current identity. */
+export function calendarBlockPresentation(block: CalendarBlock) {
+  const origin = block.derived && block.origin ? block.origin : block;
+  const style = blockStyle(origin);
+  const guest = firstName(origin.stay?.name ?? null);
+  return { style, guest, label: guest ?? (origin.source === "manual" ? "Bloqueado" : origin.source === "booking" ? "Reserva" : style.label) };
 }
 
 /** Decode the finite canonical date range returned by PostgREST; fail closed on unexpected data. */

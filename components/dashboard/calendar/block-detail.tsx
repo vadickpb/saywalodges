@@ -9,6 +9,7 @@ import { calendarPanelTarget } from "@/lib/domain/manage-calendar-blocks";
 import { ManualBlockControls } from "./manual-block-controls";
 import { CancelBookingControls } from "./cancel-booking-controls";
 import { StaySummary } from "./stay-summary";
+import { showCalendarSuccess, showCalendarError } from "./feedback";
 
 export function BlockDetail({ block, unitName, library, today, secrets, financeEnabled, onDeleted, canRegister, currency, onSaved }: {
   canRegister: boolean; currency: "PEN" | "USD"; onSaved: (message: string) => void;
@@ -43,6 +44,8 @@ export function BlockDetail({ block, unitName, library, today, secrets, financeE
     >Registrar el ingreso en Finanzas</Link>}
     {!block.derived && block.stayKey && block.stay && <StayDetailsCard
       key={block.id} stayKey={block.stayKey} initial={block.stay} messages={messages}
+      onSaved={() => showCalendarSuccess("Datos de la estadía guardados.")}
+      onUnexpectedError={() => showCalendarError("Sin conexión. Se reintentará al volver a editar.")}
     />}
     {target?.source === "manual" && <ManualBlockControls target={target} originName={originName}
       currency={currency} canRegister={canRegister} onDeleted={onDeleted} onSaved={onSaved} />}

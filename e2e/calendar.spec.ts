@@ -168,7 +168,7 @@ for (const mobile of [false, true]) {
         .getByRole("button", { name: "Bloquear fechas", exact: true }).click();
       await page.getByRole("dialog").getByLabel("Nota (opcional)").fill("Mantenimiento E2E");
       await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
-      await expect(page.getByRole("status").filter({ hasText: "Bloqueo creado." })).toBeVisible();
+      await expect(page.locator("p[role=status]").filter({ hasText: "Bloqueo creado." })).toBeVisible();
       await expect(start).toHaveAttribute("aria-label", /Manual/);
       if (mobile) {
         // Occupied days never enter drag mode, even when held longer than the activation threshold.
@@ -188,7 +188,7 @@ for (const mobile of [false, true]) {
       await expect(detail.getByText(/Se libera sola/)).toHaveCount(0);
       await detail.getByRole("button", { name: "Eliminar bloqueo", exact: true }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Eliminar bloqueo", exact: true }).click();
-      await expect(page.getByRole("status").filter({ hasText: "Bloqueo eliminado." })).toBeVisible();
+      await expect(page.locator("p[role=status]").filter({ hasText: "Bloqueo eliminado." })).toBeVisible();
       await expect(start).toHaveAttribute("aria-label", /Libre/);
       await expect(page.locator('[data-date="2027-12-20"]')).toHaveAttribute("aria-label", /Libre/);
       await expect(end).toHaveAttribute("aria-label", /Libre/);
@@ -365,15 +365,21 @@ for (const fromShadow of [false, true]) {
       const fx = panel.getByLabel(/^Tipo de cambio/);
       if (await fx.count()) await fx.fill("3.75");
       await panel.getByRole("button", { name: "Registrar reserva", exact: true }).click();
-      await expect(page.getByRole("status").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
+      await expect(page.locator("p[role=status]").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
+      await expect(page.locator("[data-sonner-toast]").getByText("Reserva registrada con su pago.", { exact: true })).toBeVisible();
+      await expect(panel).not.toBeVisible();
+      await expect(page.getByTitle(/^Bloqueado · /)).toHaveCount(0);
+      await expect(page.getByTitle(/^Conversión · /).first()).toBeVisible();
+      await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("aria-label", /Directa, Conversión/);
       const removed = await admin.from("calendar_blocks").select("id").eq("id", original.data!.id);
       expect(removed.error).toBeNull();
       expect(removed.data).toEqual([]);
       const booking = await admin.from("bookings").select("id, unit_id, check_out").eq("unit_id", stay.unitId).single();
       expect(booking.error).toBeNull();
       expect(booking.data).toMatchObject({ unit_id: stay.unitId, check_out: shortenedEnd });
+      if (fromShadow) await page.reload();
+      await expect(page.getByTitle(/^Conversión · /).first()).toHaveClass(/bg-emerald-600/);
       await expect(page.locator(`[data-date="${shortenedEnd}"]`)).toHaveAttribute("aria-label", /Libre/);
-      if (!fromShadow) await expect(page.getByTitle(/^Conversión · /).first()).toBeVisible();
       await page.locator(`[data-date="${stay.checkIn}"]`).click();
       await expect(panel.getByText(/Esta reserva tiene pagos registrados/)).toBeVisible();
       await panel.getByLabel("Motivo de cancelación (opcional)").fill("Cambio de planes");
@@ -429,7 +435,7 @@ test("owner blocks 31 Dec → 2 Jan across a month change", async ({ page, stay 
   await expect(bar.getByText("31 dic → 2 ene · 2 noches")).toBeVisible();
   await bar.getByRole("button", { name: "Bloquear fechas", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Bloqueo creado." })).toBeVisible();
+  await expect(page.locator("p[role=status]").filter({ hasText: "Bloqueo creado." })).toBeVisible();
 
   const stack = localBookingStack();
   const admin = createClient<Database>(stack.API_URL, stack.SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -478,7 +484,7 @@ test("owner registers a one-night booking without rates with an agreed price and
   const fx = dialog.getByLabel(/^Tipo de cambio/);
   if (await fx.count()) await fx.fill("3.75");
   await dialog.getByRole("button", { name: "Registrar reserva", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
+  await expect(page.locator("p[role=status]").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
 
   const booking = await admin.from("bookings").select("id, status, total_cents, quoted_total_cents, guest_id, guest_name, expires_at").eq("unit_id", stay.unitId).single();
   expect(booking.error).toBeNull();

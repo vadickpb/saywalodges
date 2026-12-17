@@ -3,7 +3,7 @@ import { moduleEnabled } from "@/lib/modules";
 import { requireActiveOrg } from "@/lib/dal/organizations";
 import { z } from "zod";
 import { getCalendarContext, readCalendar, CALENDAR_ERROR } from "@/lib/dal/calendar";
-import { calendarMonth, blockStyle, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
+import { calendarMonth, calendarBlockPresentation, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
 import { addDays, currentMonthInLima, isIsoMonth, todayInLima } from "@/lib/domain/dates";
 import { blockedDatesInMonth, rangeContains } from "@/lib/domain/availability";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -18,7 +18,7 @@ import { deleteManualBlockAction } from "./actions";
 import { listReminders } from "@/lib/dal/stay-details";
 import { getMessageLibrary } from "@/lib/dal/message-templates";
 import { inSensitiveWindow, splitSecrets } from "@/lib/domain/message-templates";
-import { firstName, reminderSummary } from "@/lib/domain/stay-details";
+import { reminderSummary } from "@/lib/domain/stay-details";
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const ctx = await getCalendarContext();
@@ -104,15 +104,18 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         const occupied = blockedDatesInMonth(unitBlocks, month).length;
         return <section key={unit.id} className="rounded-lg border p-3"><Link href={`/app/calendar?${new URLSearchParams({ month, unit: unit.id })}`} className="font-semibold underline">{unit.name}{unit.active ? "" : " (inactiva)"}</Link><p className="mb-2 text-xs text-muted-foreground">{occupied} de {bounds.days} noches ocupadas</p><div className="flex flex-wrap gap-1" aria-label={`Días de ${unit.name}`}>{bounds.dates.map((date) => {
           const block = unitBlocks.find((block) => rangeContains(block, date));
-          const source = block ? blockStyle(block) : null;
-          return <span key={date} role="img" className={`flex h-10 w-10 flex-col items-center justify-center rounded border text-xs ${source?.className ?? "bg-background"}`} aria-label={`${date}: ${source?.label ?? "Libre"}`}><span aria-hidden="true">{Number(date.slice(-2))}<br />{source?.short ?? "·"}</span></span>;
+          const presentation = block ? calendarBlockPresentation(block) : null;
+          const source = presentation?.style;
+          return <span key={date} role="img" className={`flex h-10 w-10 flex-col items-center justify-center rounded border text-xs ${source?.className ?? "bg-background"}`} aria-label={`${date}: ${source ? `${source.label}${presentation?.guest ? `, ${presentation.guest}` : ""}` : "Libre"}`}><span aria-hidden="true">{Number(date.slice(-2))}<br />{source?.short ?? "·"}</span></span>;
         })}</div></section>;
       })}</div>}
     </CardContent></Card>
     {units.length > 0 && !selected && <Card><CardHeader><CardTitle>Crear bloqueo manual</CardTitle></CardHeader><CardContent><CalendarBlockForm key={`${month}-${unitId ?? "all"}`} units={units} unitId={unitId} start={bounds.start} end={addDays(bounds.start, 1)} /></CardContent></Card>}
     <Card><CardHeader><CardTitle>Bloques de {shownMonths.map(monthLabel).join(" y ")}{selected ? ` · ${selected.name}` : ""}</CardTitle></CardHeader><CardContent>
-      {blocks.length === 0 ? <p className="text-sm text-muted-foreground">No hay bloques en estas fechas.</p> : <ul className="space-y-3">{blocks.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((block) => <li key={block.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 space-y-1"><p className="break-words font-medium">{units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad"}</p><p className="text-sm">{block.start} → {block.end} (salida libre)</p><span className={`inline-block rounded border px-2 py-1 text-xs ${blockStyle(block).className}`}>{blockStyle(block).label}</span>{firstName(block.stay?.name ?? null) && <p className="break-words text-sm font-medium">{block.stay?.name}</p>}{block.note && <p className="whitespace-pre-wrap break-words text-sm">{block.note}</p>}</div>
+      {blocks.length === 0 ? <p className="text-sm text-muted-foreground">No hay bloques en estas fechas.</p> : <ul className="space-y-3">{blocks.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((block) => {
+        const presentation = calendarBlockPresentation(block);
+        return <li key={block.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1"><p className="break-words font-medium">{units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad"}</p><p className="text-sm">{block.start} → {block.end} (salida libre)</p><span className={`inline-block rounded border px-2 py-1 text-xs ${presentation.style.className}`}>{presentation.style.label}</span>{presentation.guest && <p className="break-words text-sm font-medium">{presentation.guest}</p>}{block.note && <p className="whitespace-pre-wrap break-words text-sm">{block.note}</p>}</div>
         {block.derived ? <p className="text-sm text-muted-foreground">
           Se libera sola al eliminar el bloqueo o cancelar la reserva en la unidad de origen.
         </p> : block.source === "manual" && <RowAction
@@ -122,7 +125,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             title: "¿Eliminar bloqueo manual?",
             description: `${block.start} → ${block.end}. ${block.note ?? "Sin nota."} Las noches quedarán libres.`,
           }} successMessage="Bloqueo eliminado" />}
-      </li>)}</ul>}
+      </li>;
+      })}</ul>}
     </CardContent></Card>
   </div>;
 }
