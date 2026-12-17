@@ -6,13 +6,14 @@ import { formatPrice } from "@/lib/domain/rates-management";
 import { useActionState, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
+import { toast } from "sonner";
 import {
   clearPriceRangeAction, createManualBlockAction, setPriceRangeAction,
 } from "@/app/app/calendar/actions";
 import { MAX_CALENDAR_BOOKING_NIGHTS } from "@/lib/domain/calendar-booking";
 import type { FormState } from "@/app/app/site/_lib/form-state";
 import {
-  calendarMonth, compactPrice, blockStyle, monthLabel, monthWeeks,
+  calendarMonth, compactPrice, calendarBlockPresentation, monthLabel, monthWeeks,
   rangeTotal, shortDateLabel, visibleMonths, weekBars, type CalendarBlock,
 } from "@/lib/domain/calendar";
 import { calendarKeyboardDate, selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
@@ -20,12 +21,12 @@ import { rangeContains } from "@/lib/domain/availability";
 import { daysBetween, monthOf } from "@/lib/domain/dates";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { firstName } from "@/lib/domain/stay-details";
 import type { HouseInfo, Template } from "@/lib/domain/message-templates";
 
 import { BookingForm } from "./calendar/booking-form";
 import { BlockDetail } from "./calendar/block-detail";
 import { useTouchDrag } from "./calendar/use-touch-drag";
+import { showCalendarSuccess } from "./calendar/feedback";
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -146,6 +147,9 @@ export function AirbnbCalendar({
     closeDialog();
     setSelection(null);
     setMessage(text);
+    showCalendarSuccess(text);
+    // Re-read this unit/month after the action invalidates the server route. Never keep a local block snapshot.
+    navigate(() => router.refresh());
   }
 
   function cancelSelection() {
@@ -202,10 +206,11 @@ export function AirbnbCalendar({
           {week.map((date, col) => {
             if (!date) return <span key={`pad-${weekIndex}-${col}`} aria-hidden="true" className={`min-h-24 bg-muted/30 sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"}`} />;
             const block = blocks.find((item) => rangeContains(item, date));
-            const source = block ? blockStyle(block) : null;
+            const presentation = block ? calendarBlockPresentation(block) : null;
+            const source = presentation?.style;
             const selected = !!highlighted && (date === highlighted.start || (highlighted.end !== null && date > highlighted.start && date <= highlighted.end));
             const departure = highlighted?.end === date;
-            const guest = block ? firstName(block.stay?.name ?? null) : null; // SD-1129: who is staying, at a glance
+            const guest = presentation?.guest; // SD-1129: who is staying, at a glance
             return <button key={date} type="button" data-date={date} tabIndex={date === tabDate ? 0 : -1}
               aria-pressed={selected}
               aria-label={`${date}: ${source ? `${source.label}${guest ? `, ${guest}` : ""}. Ver detalle` : typeof prices[date] === "number" ? `Libre, ${formatPrice(prices[date], currency)} por noche` : "Libre"}${departure ? ". Salida libre del rango seleccionado" : ""}`}
@@ -244,8 +249,7 @@ export function AirbnbCalendar({
             </button>;
           })}
           {weekBars(blocks, week).map((bar) => {
-            const style = blockStyle(bar.block);
-            const label = firstName(bar.block.stay?.name ?? null) ?? (bar.block.source === "manual" ? "Bloqueado" : style.label);
+            const { style, label } = calendarBlockPresentation(bar.block);
             return <span key={`${bar.block.id}-${weekIndex}`} aria-hidden="true" title={`${label} · ${bar.block.start} → ${bar.block.end}`}
               style={{ left: `${(bar.left / 7) * 100}%`, width: `${((bar.right - bar.left) / 7) * 100}%` }}
               className={`pointer-events-none absolute bottom-6 z-20 flex h-7 items-center truncate px-2.5 text-xs font-semibold shadow-sm ${style.bar} ${bar.opensHere ? "rounded-l-full" : ""} ${bar.closesHere ? "rounded-r-full" : ""}`}><span className="truncate">{label}</span></span>;
@@ -311,6 +315,7 @@ function RangeForm({ unitId, start, end, onBack, onSaved }: { unitId: string; st
       if (result.ok) onSaved();
       return result;
     } catch {
+      toast.error("No se pudo guardar el bloqueo. Inténtalo de nuevo.");
       const note = formData.get("note");
       return { ok: false, formError: "No se pudo guardar el bloqueo. Inténtalo de nuevo.", values: { note: typeof note === "string" ? note : "" } };
     }
@@ -340,6 +345,7 @@ function PriceRangeForm({ unitId, start, end, currency, onBack, onSaved }: {
       if (result.ok) onSaved(false);
       return result;
     } catch {
+      toast.error("No se pudo cambiar el precio. Inténtalo de nuevo.");
       return { ok: false, formError: "No se pudo cambiar el precio. Inténtalo de nuevo.", values: { price: String(formData.get("price") ?? ""), minNights: String(formData.get("minNights") ?? "") } };
     }
   }, { ok: false });
@@ -349,6 +355,7 @@ function PriceRangeForm({ unitId, start, end, currency, onBack, onSaved }: {
       if (result.ok) onSaved(true);
       return result;
     } catch {
+      toast.error("No se pudo quitar el cambio de precio. Inténtalo de nuevo.");
       return { ok: false, formError: "No se pudo quitar el cambio de precio. Inténtalo de nuevo." };
     }
   }, { ok: false });

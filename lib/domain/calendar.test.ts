@@ -1,6 +1,44 @@
 import { describe, expect, it } from "vitest";
-import { calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
+import { calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
+import { rangeContains } from "./availability";
+import { EMPTY_STAY } from "./stay-details";
 const input = { unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", start: "2027-12-31", end: "2028-01-02", note: "  Mantenimiento  " };
+
+describe("converted block presentation (SD-1152)", () => {
+  const manual: CalendarBlock = { id: "old", unitId: "villa", start: "2026-12-26", end: "2026-12-28", source: "manual", note: null, derived: false };
+  const booking: CalendarBlock = { ...manual, id: "new", source: "booking", end: "2026-12-27", stay: { ...EMPTY_STAY, name: "Ana Pérez" } };
+  const shadow = (origin: CalendarBlock): CalendarBlock => ({ ...origin, id: `shadow-${origin.id}`, unitId: "part", source: "manual", derived: true, stay: null, origin: { ...origin, unitName: "Casa completa" } });
+
+  it.each([false, true])("replaces manual identity with the one-night reservation, shadow=%s", (derived) => {
+    const before = derived ? shadow(manual) : manual;
+    const after = derived ? shadow(booking) : booking;
+    expect(calendarBlockPresentation(before).label).toBe("Bloqueado");
+    expect(calendarBlockPresentation(after)).toEqual({ style: CALENDAR_SOURCES.booking, guest: "Ana", label: "Ana" });
+    // Fresh props contain only the new booking/shadow; the unused last night is free.
+    expect([after].find((block) => block.id === before.id)).toBeUndefined();
+    expect(rangeContains(after, "2026-12-26")).toBe(true);
+    expect(rangeContains(after, "2026-12-27")).toBe(false);
+    expect(weekBars([after], monthWeeks("2026-12")[3]).every((bar) => bar.block.id === after.id)).toBe(true);
+  });
+
+  it("labels a reservation without guest or payment data as Reserva", () => {
+    expect(calendarBlockPresentation({ ...booking, stay: null }).label).toBe("Reserva");
+    expect(calendarBlockPresentation(shadow({ ...booking, stay: null })).style).toBe(CALENDAR_SOURCES.booking);
+  });
+
+  it("shows a converted December 26 one-night shadow as a reservation even after a full reload", () => {
+    const old = { ...manual, end: "2026-12-27" };
+    expect(calendarBlockPresentation(shadow(old)).style).toBe(CALENDAR_SOURCES.manual);
+    // These are the actual persisted row shapes: booking origin + source=manual shadow.
+    const persisted = shadow({ ...booking, stay: null });
+    expect(persisted.source).toBe("manual");
+    expect(calendarBlockPresentation(persisted)).toEqual({ style: CALENDAR_SOURCES.booking, guest: null, label: "Reserva" });
+  });
+
+  it("keeps a shadow occupied when its origin could not be read", () => {
+    expect(calendarBlockPresentation({ ...shadow(booking), origin: undefined }).label).toBe("Bloqueado");
+  });
+});
 describe("manual calendar input", () => {
   it("accepts year crossings and trims optional notes", () => {
     expect(manualBlockSchema.parse(input).note).toBe("Mantenimiento");

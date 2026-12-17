@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
+import { toast } from "sonner";
 import { cancelBookingFromCalendarAction } from "@/app/app/calendar/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -27,7 +28,10 @@ export function CancelBookingControls({ booking, originName, onSaved }: {
         data.set("bookingId", booking.id); data.set("reason", reason);
         const result = await cancelBookingFromCalendarAction(data);
         if (result.ok) onSaved("Reserva cancelada. Las fechas quedaron libres."); else setError(result.error);
-      } catch { setError("No se pudo cancelar la reserva. Inténtalo de nuevo."); }
+      } catch {
+        toast.error("No se pudo cancelar la reserva. Inténtalo de nuevo.");
+        setError("No se pudo cancelar la reserva. Inténtalo de nuevo.");
+      }
     });
   }
   return <div className="space-y-3">

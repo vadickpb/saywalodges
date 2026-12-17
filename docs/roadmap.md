@@ -2643,3 +2643,11 @@ El resumen permanece visible al enfocar un campo y recibe foco y scroll si el er
 ### [x] SD-1151 · fix(bookings): absent optional form fields count as not provided
 
 El formulario de reserva del calendario no dibuja el tipo de cambio cuando la propiedad está en soles; la validación de SD-1148 lo trataba como dato inválido y bloqueaba toda reserva en soles. `blankToNull` ahora trata un campo ausente como no indicado (test de regresión).
+
+### [x] SD-1152 · fix(calendar): visible success feedback
+
+Todas las operaciones del calendario anuncian su éxito con un toast accesible de cinco segundos y conservan el estado en línea.
+Al cerrar tras guardar se limpia el detalle y la selección y se refresca la ruta actual. Las sombras de unidades combinadas
+usan el color y el huésped de su origen: aunque se almacenan como `manual`, una reserva ya no se dibuja como «Bloqueado».
+Regresión de una noche, noches liberadas al convertir parcialmente y e2e existente ampliado para el origen y la sombra.
+Sin migración ni dependencia nueva.

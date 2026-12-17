@@ -1,16 +1,20 @@
 "use client";
 
 import { useId, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { deleteManualBlockAction, updateManualBlockNoteAction } from "@/app/app/calendar/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { CalendarBlock } from "@/lib/domain/calendar";
 import { BookingForm } from "./booking-form";
+import { showCalendarSuccess } from "./feedback";
 
 export function ManualBlockControls({ target, originName, currency, canRegister, onDeleted, onSaved }: {
   target: CalendarBlock; originName?: string; currency: "PEN" | "USD"; canRegister: boolean;
   onDeleted: () => void; onSaved: (message: string) => void;
 }) {
+  const router = useRouter();
   const id = useId();
   const [note, setNote] = useState(target.note ?? "");
   const [editing, setEditing] = useState(!originName);
@@ -28,8 +32,15 @@ export function ManualBlockControls({ target, originName, currency, canRegister,
         const result = await (remove ? deleteManualBlockAction : updateManualBlockNoteAction)(data);
         if (!result.ok) setError(result.error);
         else if (remove) onDeleted();
-        else setMessage("Nota guardada.");
-      } catch { setError("No se pudo completar la operación. Inténtalo de nuevo."); }
+        else {
+          setMessage("Nota guardada.");
+          showCalendarSuccess("Nota guardada.");
+          router.refresh();
+        }
+      } catch {
+        toast.error("No se pudo completar la operación. Inténtalo de nuevo.");
+        setError("No se pudo completar la operación. Inténtalo de nuevo.");
+      }
     });
   }
   if (converting) return <div className="space-y-3">

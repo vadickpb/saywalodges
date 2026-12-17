@@ -19,7 +19,9 @@ const toForm = (s: StayDetails): Form => ({
   requests: s.requests, note: s.note ?? "", remindOn: s.remindOn ?? "",
 });
 
-export function StayDetailsCard({ stayKey, initial, messages }: { stayKey: StayKey; initial: StayDetails; messages?: MessagesData | null }) {
+export function StayDetailsCard({ stayKey, initial, messages, onSaved, onUnexpectedError }: {
+  stayKey: StayKey; initial: StayDetails; messages?: MessagesData | null; onSaved?: () => void; onUnexpectedError?: () => void;
+}) {
   const [form, setForm] = useState<Form>(() => toForm(initial));
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");
@@ -29,11 +31,15 @@ export function StayDetailsCard({ stayKey, initial, messages }: { stayKey: StayK
   const [autosave] = useState(() => createAutosave<Form>({
     initial: toForm(initial),
     // The card is remounted (key={block.id}) for another stay, so the stay key is fixed for the life of this engine.
-    send: (f) => saveStayDetailsAction(stayKey.kind === "booking" ? { bookingId: stayKey.bookingId } : { feedId: stayKey.feedId, externalUid: stayKey.externalUid }, { name: f.name, phone: f.phone, lang: f.lang, party: f.party, arrival: f.arrival, requests: f.requests, note: f.note, remindOn: f.remindOn }),
+    send: (f) => saveStayDetailsAction(stayKey.kind === "booking" ? { bookingId: stayKey.bookingId } : { feedId: stayKey.feedId, externalUid: stayKey.externalUid }, { name: f.name, phone: f.phone, lang: f.lang, party: f.party, arrival: f.arrival, requests: f.requests, note: f.note, remindOn: f.remindOn })
+      .catch((error: unknown) => { onUnexpectedError?.(); throw error; }),
     onStatus: (s) => {
       setStatus(s.state);
       setMessage(s.message ?? "");
-      if (s.state === "saved") setFieldErrors({});
+      if (s.state === "saved") {
+        setFieldErrors({});
+        onSaved?.();
+      }
       if (s.state === "error") setFieldErrors(s.fields ?? {});
     },
   }));
