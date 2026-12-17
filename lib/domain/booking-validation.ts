@@ -24,19 +24,49 @@ export const bookingDate = z.string().refine(isIsoDate, "Escribe una fecha váli
 export function validateBookingDates(v: { checkIn: string; checkOut: string }, ctx: z.RefinementCtx, today: () => string = todayInLima) {
   if (!isIsoDate(v.checkIn) || !isIsoDate(v.checkOut)) return;
   const day = today();
-  if (v.checkIn < addDays(day, -1)) ctx.addIssue({ code: "custom", path: ["checkIn"], message: "La entrada no puede ser anterior a ayer" });
+  if (v.checkIn < addDays(day, -1)) ctx.addIssue({ code: "custom", path: ["checkIn"], message: "La entrada no puede ser anterior a ayer: elige desde ayer en adelante" });
   if (v.checkOut <= v.checkIn) ctx.addIssue({ code: "custom", path: ["checkOut"], message: "La salida debe ser posterior a la entrada" });
   if (daysBetween(v.checkIn, v.checkOut) > MAX_BOOKING_NIGHTS) ctx.addIssue({ code: "custom", path: ["checkOut"], message: "La estancia no puede superar 90 noches" });
   if (v.checkOut > addDays(day, MAX_BOOKING_ADVANCE_DAYS)) ctx.addIssue({ code: "custom", path: ["checkOut"], message: "La salida no puede ser posterior a 731 días desde hoy" });
 }
+/** Multiple issues for a field are newline-separated; summaries render each as its own item. */
 export type BookingFieldErrors = Record<string, string>;
 export function bookingFieldErrors(error: z.ZodError): BookingFieldErrors {
-  const fields: BookingFieldErrors = {};
+  const fields = new Map<string, string>();
   for (const issue of error.issues) {
-    const field = issue.path.join(".");
-    if (field && !fields[field]) fields[field] = issue.message;
+    const field = issue.path.join(".") || "_form";
+    // Keep multiple issues on the same field, including root issues.
+    fields.set(field, [fields.get(field), issue.message].filter(Boolean).join("\n"));
   }
-  return fields;
+  return Object.fromEntries(fields);
+}
+
+/** Errors without a rendered control must still be shown at form level. */
+export function unrenderedBookingErrors(errors: BookingFieldErrors, renderedFields: readonly string[]): BookingFieldErrors {
+  return Object.fromEntries(Object.entries(errors).filter(([field]) => !renderedFields.includes(field)));
+}
+
+const BOOKING_FIELD_LABELS: Record<string, string> = {
+  unitId: "Unidad", checkIn: "Entrada", checkOut: "Salida", guests: "Huéspedes", name: "Nombre",
+  email: "Correo", phone: "Teléfono", lang: "Idioma", channel: "Canal", channelRef: "Código de reserva",
+  agreedTotal: "Precio total acordado", paid: "Monto pagado", method: "Cómo pagó", reference: "Referencia",
+  fxRate: "Tipo de cambio", note: "Nota", remindOn: "Recordatorio", replaceBlockId: "Bloqueo",
+  bookingId: "Reserva", paymentId: "Pago",
+};
+
+export function bookingErrorSummary(errors: BookingFieldErrors, renderedFields: readonly string[]) {
+  const unrendered = unrenderedBookingErrors(errors, renderedFields);
+  return Object.entries(errors).flatMap(([field, messages]) => messages.split("\n").map((message) => ({
+    field, message: Object.hasOwn(BOOKING_FIELD_LABELS, field) && !message.startsWith(`${BOOKING_FIELD_LABELS[field]}:`)
+      ? `${BOOKING_FIELD_LABELS[field]}: ${message}` : message,
+    focusable: !Object.hasOwn(unrendered, field),
+  })));
+}
+
+/** A validation instruction is only useful when accompanied by actual issues. */
+export function bookingFailureMessage(error: string, errors: BookingFieldErrors | undefined, fallback: string): string {
+  return !error.trim() || (/^Revisa los datos marcados[.:]?$/u.test(error.trim()) && !Object.keys(errors ?? {}).length)
+    ? fallback : error;
 }
 // Only fixed schema keys reach logs; never caller-provided keys or values.
 const BOOKING_FIELDS = ["unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang", "channel", "channelRef", "agreedTotal", "paid", "method", "reference", "fxRate", "note", "remindOn", "bookingId", "paymentId", "replaceBlockId"] as const;

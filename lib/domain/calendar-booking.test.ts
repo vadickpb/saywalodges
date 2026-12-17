@@ -1,4 +1,5 @@
 import { addDays } from "./dates";
+import { calendarPanelTarget } from "./manage-calendar-blocks";
 import { bookingFieldErrors, INVALID_BOOKING_MESSAGE, nonEmptyBookingFields } from "./booking-validation";
 import { manualActionError } from "./manual-booking";
 import { describe, expect, it } from "vitest";
@@ -188,5 +189,48 @@ describe("field errors (SD-1148)", () => {
     expect(calendarBookingError("22023")).toBe(INVALID_BOOKING_MESSAGE);
     expect(manualActionError("booking", "22023")).toBe(INVALID_BOOKING_MESSAGE);
     expect(nonEmptyBookingFields({ email: "secret@example.com", name: "Ana", paid: 0, phone: null, note: "", secret: "value" })).toBe("name,email,paid");
+  });
+});
+
+describe("manual block conversion (SD-1149)", () => {
+  const block = { start: base.checkIn, end: base.checkOut, unitId: base.unitId };
+  const input = { ...base, replaceBlockId: base.bookingId };
+  function errors(values = {}, origin = block) {
+    const parsed = createCalendarBookingSchema({ today: () => "2026-12-16", block: origin }).safeParse({ ...input, ...values });
+    return parsed.success ? {} : bookingFieldErrors(parsed.error);
+  }
+  it("converts a normal block and identifies a missing block in Spanish", () => {
+    expect(errors()).toEqual({});
+    expect(errors({ replaceBlockId: "" })).toEqual({ replaceBlockId: "No se pudo identificar el bloqueo; cierra y vuelve a abrir el panel" });
+  });
+  it("matches the RPC yesterday bound and allows converting only the remaining nights", () => {
+    const oldBlock = { ...block, start: "2026-12-01", end: "2026-12-20" };
+    expect(errors({ checkIn: oldBlock.start, checkOut: oldBlock.end }, oldBlock)).toEqual({
+      checkIn: "La entrada no puede ser anterior a ayer: elige desde ayer en adelante",
+    });
+    for (const checkIn of ["2026-12-15", "2026-12-16"]) {
+      expect(errors({ checkIn, checkOut: oldBlock.end }, oldBlock)).toEqual({});
+    }
+  });
+  it("converts a combined-unit shadow using the real origin, rejecting a mismatched hidden unit", () => {
+    const origin = { ...block, id: input.replaceBlockId, source: "manual" as const, derived: false, unitName: "Villa", note: null };
+    const shadow = { ...origin, id: base.paymentId, unitId: base.paymentId, derived: true, origin };
+    const target = calendarPanelTarget(shadow)!;
+    expect(target.unitId).not.toBe(shadow.unitId);
+    expect(errors({ unitId: target.unitId, replaceBlockId: target.id }, target)).toEqual({});
+    expect(errors({ unitId: shadow.unitId }, target)).toEqual({ unitId: "La unidad del bloqueo no coincide; cierra y vuelve a abrir el panel" });
+  });
+  it("explains a copied long note without silently truncating it", () => {
+    expect(errors({ note: "a".repeat(500) })).toEqual({});
+    expect(errors({ note: "a".repeat(501) })).toEqual({ note: "Nota: máximo 500 caracteres" });
+  });
+  it("explains blocks exceeding the booking limits and accepts a valid subset", () => {
+    const longBlock = { ...block, start: "2026-12-16", end: "2029-01-01" };
+    expect(errors({ checkIn: longBlock.start, checkOut: "2027-03-17" }, longBlock)).toEqual({ checkOut: "La estancia no puede superar 90 noches" });
+    expect(errors({ checkIn: "2028-12-15", checkOut: "2028-12-17" }, longBlock)).toEqual({ checkOut: "La salida no puede ser posterior a 731 días desde hoy" });
+    expect(errors({ checkIn: "2026-12-16", checkOut: "2027-01-01" }, longBlock)).toEqual({});
+  });
+  it.each(["unitId", "lang", "bookingId", "paymentId"])("gives hidden %s failures a human recovery message", (field) => {
+    expect(errors({ [field]: "bad" })[field]).toContain("cierra y vuelve a abrir el panel");
   });
 });

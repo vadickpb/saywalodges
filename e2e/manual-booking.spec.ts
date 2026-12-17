@@ -26,6 +26,8 @@ test("owner registers a manual booking without e-mail and sees its name in detai
   await expect(phone).toHaveAttribute("aria-invalid", "true");
   await expect(phone).toHaveAttribute("aria-describedby", "manual-phone-error");
   await expect(phone.locator("..").getByRole("alert")).toContainText("El teléfono debe tener entre 5 y 30 caracteres");
+  await expect(page.getByRole("alert").filter({ hasText: "Revisa los datos marcados:" })
+    .getByRole("button", { name: /^Teléfono: El teléfono/ })).toBeVisible();
   await expect(phone).toBeFocused();
   await phone.fill("");
   await page.getByRole("button", { name: "Crear reserva manual", exact: true }).click();

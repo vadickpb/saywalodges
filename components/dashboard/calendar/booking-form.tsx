@@ -7,11 +7,12 @@ import { formatPrice } from "@/lib/domain/rates-management";
 import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
 import { METHOD_LABEL } from "@/lib/domain/bookings";
 import { BOOKING_CHANNEL_LABEL } from "@/lib/domain/calendar";
+import { BookingErrorSummary } from "@/components/dashboard/booking-error-summary";
 import { Button } from "@/components/ui/button";
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
 // Native maxLength counts UTF-16 units; shared schemas enforce Unicode code-point limits on free text.
-const FIELD = `h-11 w-full rounded-md border bg-background px-3 ${FOCUS}`;
+const FIELD = `h-11 w-full rounded-md border bg-background px-3 aria-invalid:border-destructive ${FOCUS}`;
 
 /**
  * SD-1137: register a booking for the selected dates. Everything but the party size is optional. The system prices the stay on the
@@ -34,6 +35,8 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
   useEffect(() => {
     if (!pending && state && !state.ok) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([type="hidden"])')?.focus();
   }, [state, pending]);
+  const renderedFields = ["checkIn", "checkOut", "channel", "guests", "name", "phone", "email", "agreedTotal", "paid", "method", "reference", "note", "remindOn",
+    ...(channel !== "direct" ? ["channelRef"] : []), ...(currency === "USD" ? ["fxRate"] : [])];
   const fieldProps = (name: string, help?: string) => ({
     "aria-invalid": errors[name] ? true : undefined,
     "aria-describedby": [help, errors[name] ? `${id}-${name}-error` : undefined].filter(Boolean).join(" ") || undefined,
@@ -169,7 +172,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
       <div className="space-y-2">
         <label htmlFor={`${id}-note`} className="block text-sm font-medium">Nota (opcional)</label>
         <textarea id={`${id}-note`} name="note" {...fieldProps("note")} defaultValue={initialNote ?? ""} rows={3}
-          className={`w-full rounded-md border p-3 ${FOCUS}`} />
+          className={`w-full rounded-md border p-3 aria-invalid:border-destructive ${FOCUS}`} />
         {fieldErrors("note")}
       </div>
       <div className="space-y-2">
@@ -178,7 +181,8 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         {fieldErrors("remindOn")}
       </div>
     </fieldset>
-    {state && !state.ok && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
+    <BookingErrorSummary errors={errors} renderedFields={renderedFields} form={form} />
+    {state && !state.ok && !Object.keys(errors).length && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
     <Button type="submit" disabled={pending} className="min-h-11 w-full">{pending ? "Guardando…" : "Registrar reserva"}</Button>
     <Button type="button" variant="ghost" disabled={pending} className="min-h-11 w-full" onClick={onBack}>Volver al calendario</Button>
   </form>;

@@ -20,18 +20,18 @@ export function parseAgreedTotalToCents(value: string): number | null {
 
 export function createCalendarBookingSchema(context: { today?: () => string; suggested?: number | null; currency?: "PEN" | "USD"; lastFxRate?: number | null; block?: { start: string; end: string; unitId: string } } = {}) {
   return z.object({
-    replaceBlockId: z.uuid().optional(),
+    replaceBlockId: z.uuid({ error: "No se pudo identificar el bloqueo; cierra y vuelve a abrir el panel" }).optional(),
     channel: z.enum(["direct", "airbnb", "booking", "other"]).default("direct"),
     channelRef: z.preprocess(blankToNull,
       z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,40}$/, "El código debe tener entre 3 y 40 letras, números o guiones").nullable()).optional().transform((v) => v ?? null),
-    unitId: z.uuid(),
+    unitId: z.uuid({ error: "No se pudo identificar la unidad; cierra y vuelve a abrir el panel" }),
     checkIn: bookingDate,
     checkOut: bookingDate,
     guests: bookingGuests,
     name: optionalText(MAX_GUEST_NAME, "Nombre"),
     email: bookingEmail,
     phone: z.preprocess(blankToNull, bookingPhone.nullable()),
-    lang: z.enum(["es", "en"]),
+    lang: z.enum(["es", "en"], { error: "No se pudo identificar el idioma; cierra y vuelve a abrir el panel" }),
     // Blank = "let the system price it". A value = the total the owner agreed with the guest.
     agreedTotal: z.preprocess(blankToNull, z.string().transform((v, ctx) => {
       const cents = parseAgreedTotalToCents(v);
@@ -51,14 +51,14 @@ export function createCalendarBookingSchema(context: { today?: () => string; sug
       return n;
     }).nullable()),
     // One id per form for the booking and one for its payment: a retry after a lost answer replays instead of duplicating or charging twice.
-    bookingId: z.uuid(),
-    paymentId: z.uuid(),
+    bookingId: z.uuid({ error: "No se pudo identificar la reserva; cierra y vuelve a abrir el panel" }),
+    paymentId: z.uuid({ error: "No se pudo identificar el pago; cierra y vuelve a abrir el panel" }),
     note: optionalText(MAX_BOOKING_NOTE, "Nota"),
     remindOn: z.preprocess(blankToNull, z.iso.date({ error: "Escribe una fecha válida" }).nullable()),
   }).superRefine((v, ctx) => {
     validateBookingDates(v, ctx, context.today ?? todayInLima);
     if (context.block) {
-      if (v.unitId !== context.block.unitId) ctx.addIssue({ code: "custom", path: ["unitId"], message: "Elige la unidad del bloqueo" });
+      if (v.unitId !== context.block.unitId) ctx.addIssue({ code: "custom", path: ["unitId"], message: "La unidad del bloqueo no coincide; cierra y vuelve a abrir el panel" });
       if (v.checkIn < context.block.start) ctx.addIssue({ code: "custom", path: ["checkIn"], message: "La entrada debe quedar dentro del bloqueo" });
       if (v.checkOut > context.block.end) ctx.addIssue({ code: "custom", path: ["checkOut"], message: "La salida debe quedar dentro del bloqueo" });
     }

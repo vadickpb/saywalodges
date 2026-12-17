@@ -2625,3 +2625,9 @@ Nueva reserva manual indica cómo configurar tarifas o registrar desde el calend
 ### [x] SD-1148 · fix(bookings): field-level errors when registering a reservation
 
 Validadores compartidos con mensajes por campo para reservas del calendario y manuales; foco y errores accesibles, límites de fechas de Lima, textos y pagos, y fallback 22023 sin datos personales. Sin migraciones.
+
+### [x] SD-1149 · fix(bookings): always visible booking errors
+
+Ambos formularios muestran junto al botón un resumen accesible de todos los errores, con etiquetas y foco en los campos editables.
+Se conservan los errores de raíz y campos ocultos con mensajes de recuperación; una respuesta inesperada nunca pide revisar campos sin explicar el fallo.
+Regresiones de conversión: bloqueo normal, iniciado antes de ayer (hay que elegir desde ayer en adelante, igual que la RPC), origen de unidad combinada, nota larga y límites de 90 noches/731 días. Sin migraciones.
