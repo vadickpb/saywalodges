@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useId, useState, useTransition } from "react";
 import { createCalendarBookingAction, convertBlockToBookingAction, type CalendarBookingState } from "@/app/app/calendar/actions";
-import { createCalendarBookingSchema } from "@/lib/domain/calendar-booking";
+import { conversionCheckIn, createCalendarBookingSchema } from "@/lib/domain/calendar-booking";
+import { invalidBookingControl, revealBookingErrors } from "@/lib/booking-error-focus";
 import { bookingFieldErrors } from "@/lib/domain/booking-validation";
 import { formatPrice } from "@/lib/domain/rates-management";
 import { MANUAL_METHODS } from "@/lib/domain/manual-booking";
@@ -31,9 +32,11 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
   const [state, setState] = useState<CalendarBookingState | null>(null);
   const [pending, startTransition] = useTransition();
   const form = useRef<HTMLFormElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
+  const [initialCheckIn] = useState(() => replaceBlockId ? conversionCheckIn(start, end) : start);
   const errors = state && !state.ok ? state.fieldErrors ?? {} : {};
   useEffect(() => {
-    if (!pending && state && !state.ok) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]:not([type="hidden"])')?.focus();
+    if (!pending && state && !state.ok) revealBookingErrors(invalidBookingControl(form.current), summary.current);
   }, [state, pending]);
   const renderedFields = ["checkIn", "checkOut", "channel", "guests", "name", "phone", "email", "agreedTotal", "paid", "method", "reference", "note", "remindOn",
     ...(channel !== "direct" ? ["channelRef"] : []), ...(currency === "USD" ? ["fxRate"] : [])];
@@ -66,13 +69,16 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
     <>
       {replaceBlockId && <input type="hidden" name="replaceBlockId" value={replaceBlockId} />}
       <label className="block text-sm">Llegada
-        <input name="checkIn" {...fieldProps("checkIn")} type="date" readOnly={!replaceBlockId} min={replaceBlockId ? start : undefined} max={replaceBlockId ? end : undefined} defaultValue={start} required disabled={pending} className={FIELD} />
+        <input name="checkIn" {...fieldProps("checkIn")} type="date" readOnly={!replaceBlockId} min={replaceBlockId ? start : undefined} max={replaceBlockId ? end : undefined} defaultValue={initialCheckIn} required disabled={pending} className={FIELD} />
       </label>
       {fieldErrors("checkIn")}
       <label className="block text-sm">Salida
         <input name="checkOut" {...fieldProps("checkOut")} type="date" readOnly={!replaceBlockId} min={replaceBlockId ? start : undefined} max={replaceBlockId ? end : undefined} defaultValue={end} required disabled={pending} className={FIELD} />
       </label>
       {replaceBlockId && <p className="text-sm text-muted-foreground">Las noches que no uses quedarán libres.</p>}
+      {replaceBlockId && initialCheckIn !== start && <p className="text-sm text-muted-foreground">
+        La llegada se precargó desde ayer para convertir las noches restantes. Puedes cambiarla dentro del bloqueo.
+      </p>}
       {fieldErrors("checkOut")}
     </>
     <input type="hidden" name="lang" value="es" />
@@ -181,8 +187,8 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         {fieldErrors("remindOn")}
       </div>
     </fieldset>
-    <BookingErrorSummary errors={errors} renderedFields={renderedFields} form={form} />
-    {state && !state.ok && !Object.keys(errors).length && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
+    <BookingErrorSummary errors={errors} renderedFields={renderedFields} form={form} summaryRef={summary} />
+    {state && !state.ok && (!Object.keys(errors).length || state.error !== "Revisa los datos marcados.") && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
     <Button type="submit" disabled={pending} className="min-h-11 w-full">{pending ? "Guardando…" : "Registrar reserva"}</Button>
     <Button type="button" variant="ghost" disabled={pending} className="min-h-11 w-full" onClick={onBack}>Volver al calendario</Button>
   </form>;

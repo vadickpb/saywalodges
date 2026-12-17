@@ -47,20 +47,24 @@ export function unrenderedBookingErrors(errors: BookingFieldErrors, renderedFiel
 }
 
 const BOOKING_FIELD_LABELS: Record<string, string> = {
-  unitId: "Unidad", checkIn: "Entrada", checkOut: "Salida", guests: "Huéspedes", name: "Nombre",
+  unitId: "Unidad", checkIn: "Llegada", checkOut: "Salida", guests: "Huéspedes", name: "Nombre",
   email: "Correo", phone: "Teléfono", lang: "Idioma", channel: "Canal", channelRef: "Código de reserva",
   agreedTotal: "Precio total acordado", paid: "Monto pagado", method: "Cómo pagó", reference: "Referencia",
   fxRate: "Tipo de cambio", note: "Nota", remindOn: "Recordatorio", replaceBlockId: "Bloqueo",
   bookingId: "Reserva", paymentId: "Pago",
 };
 
-export function bookingErrorSummary(errors: BookingFieldErrors, renderedFields: readonly string[]) {
+export function bookingErrorSummary(errors: BookingFieldErrors, renderedFields: readonly string[], labels: Record<string, string> = {}) {
   const unrendered = unrenderedBookingErrors(errors, renderedFields);
-  return Object.entries(errors).flatMap(([field, messages]) => messages.split("\n").map((message) => ({
-    field, message: Object.hasOwn(BOOKING_FIELD_LABELS, field) && !message.startsWith(`${BOOKING_FIELD_LABELS[field]}:`)
-      ? `${BOOKING_FIELD_LABELS[field]}: ${message}` : message,
-    focusable: !Object.hasOwn(unrendered, field),
-  })));
+  return Object.entries(errors).flatMap(([field, messages]) => messages.split("\n").map((message) => {
+    const label = Object.hasOwn(labels, field) ? labels[field] : Object.hasOwn(BOOKING_FIELD_LABELS, field) ? BOOKING_FIELD_LABELS[field] : undefined;
+    const text = field === "checkIn" && label === "Llegada" ? message.replace(/^La entrada\b/u, "La llegada") : message;
+    const beginning = text.replace(/^(?:El|La|Los|Las) /u, "").toLocaleLowerCase("es");
+    const alreadyLabeled = label && (beginning === label.toLocaleLowerCase("es")
+      || [" ", ":"].some((separator) => beginning.startsWith(`${label.toLocaleLowerCase("es")}${separator}`)));
+    return { field, message: label && !alreadyLabeled ? `${label}: ${text}` : text,
+      focusable: !Object.hasOwn(unrendered, field) };
+  }));
 }
 
 /** A validation instruction is only useful when accompanied by actual issues. */

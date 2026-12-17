@@ -3,7 +3,7 @@ import { calendarPanelTarget } from "./manage-calendar-blocks";
 import { bookingFieldErrors, INVALID_BOOKING_MESSAGE, nonEmptyBookingFields } from "./booking-validation";
 import { manualActionError } from "./manual-booking";
 import { describe, expect, it } from "vitest";
-import { calendarBookingError, calendarBookingPricingError, calendarBookingResultSchema, createCalendarBookingSchema, parseAgreedTotalToCents } from "./calendar-booking";
+import { calendarBookingError, calendarBookingPricingError, calendarBookingResultSchema, conversionCheckIn, createCalendarBookingSchema, parseAgreedTotalToCents } from "./calendar-booking";
 
 const calendarBookingSchema = createCalendarBookingSchema({ today: () => "2026-12-16" });
 
@@ -195,6 +195,17 @@ describe("field errors (SD-1148)", () => {
 describe("manual block conversion (SD-1149)", () => {
   const block = { start: base.checkIn, end: base.checkOut, unitId: base.unitId };
   const input = { ...base, replaceBlockId: base.bookingId };
+  it.each([
+    ["2026-12-01", "2026-12-20", "2026-12-15"],
+    ["2026-12-15", "2026-12-16", "2026-12-15"],
+    ["2026-12-16", "2026-12-20", "2026-12-16"],
+    ["2026-12-20", "2026-12-25", "2026-12-20"],
+    ["2026-12-01", "2026-12-15", "2026-12-01"],
+    ["2026-12-01", "2026-12-14", "2026-12-01"],
+  ])("prefills conversion %s to %s within its remaining nights", (start, end, expected) => {
+    expect(conversionCheckIn(start, end, () => "2026-12-16")).toBe(expected);
+    expect(conversionCheckIn(start, end, () => "2026-12-16") < end).toBe(true);
+  });
   function errors(values = {}, origin = block) {
     const parsed = createCalendarBookingSchema({ today: () => "2026-12-16", block: origin }).safeParse({ ...input, ...values });
     return parsed.success ? {} : bookingFieldErrors(parsed.error);

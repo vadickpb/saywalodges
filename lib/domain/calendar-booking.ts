@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { todayInLima } from "./dates";
+import { addDays, todayInLima } from "./dates";
 import { bookingDate, bookingGuests, bookingEmail, bookingPhone, optionalText, blankToNull, validateBookingDates, MAX_BOOKING_NIGHTS, MAX_GUEST_NAME, MAX_BOOKING_NOTE, MAX_PAYMENT_REFERENCE, INVALID_BOOKING_MESSAGE, type BookingFieldErrors } from "./booking-validation";
 import { MANUAL_METHODS, PRICING_ERROR_MESSAGE } from "./manual-booking";
 
@@ -10,6 +10,13 @@ import { MANUAL_METHODS, PRICING_ERROR_MESSAGE } from "./manual-booking";
 /** Same bounds as the database (create_calendar_booking): a stay of up to 90 nights and an agreed total of up to 1 000 000.00. */
 export const MAX_CALENDAR_BOOKING_NIGHTS = MAX_BOOKING_NIGHTS;
 export const MAX_AGREED_TOTAL_CENTS = 100_000_000;
+
+/** Keep at least one night inside the block; expired blocks retain their dates for an honest validation error. */
+export function conversionCheckIn(start: string, end: string, today: () => string = todayInLima): string {
+  const yesterday = addDays(today(), -1);
+  if (yesterday > addDays(end, -1)) return start;
+  return start > yesterday ? start : yesterday;
+}
 
 /** "0", "250", "250.5", "250,50" → cents. Unlike a payment, an agreed total may be zero (a free stay). Anything else is null. */
 export function parseAgreedTotalToCents(value: string): number | null {

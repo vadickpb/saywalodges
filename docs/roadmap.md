@@ -2630,4 +2630,6 @@ Validadores compartidos con mensajes por campo para reservas del calendario y ma
 
 Ambos formularios muestran junto al botón un resumen accesible de todos los errores, con etiquetas y foco en los campos editables.
 Se conservan los errores de raíz y campos ocultos con mensajes de recuperación; una respuesta inesperada nunca pide revisar campos sin explicar el fallo.
-Regresiones de conversión: bloqueo normal, iniciado antes de ayer (hay que elegir desde ayer en adelante, igual que la RPC), origen de unidad combinada, nota larga y límites de 90 noches/731 días. Sin migraciones.
+Regresiones de conversión: bloqueo normal, iniciado antes de ayer (solo se admiten llegadas desde ayer en adelante, igual que la RPC), origen de unidad combinada, nota larga y límites de 90 noches/731 días. Sin migraciones.
+Al convertir un bloqueo iniciado se precarga ayer en Lima si queda al menos una noche dentro del bloqueo; los ya terminados conservan sus fechas y explican el rechazo.
+El resumen permanece visible al enfocar un campo y recibe foco y scroll si el error solo afecta datos ocultos o al formulario; conserva además los mensajes específicos del servidor.
