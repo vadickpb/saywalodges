@@ -38,6 +38,27 @@ describe("converted block presentation (SD-1152)", () => {
   it("keeps a shadow occupied when its origin could not be read", () => {
     expect(calendarBlockPresentation({ ...shadow(booking), origin: undefined }).label).toBe("Bloqueado");
   });
+
+  it("gives the compact overview a green reservation identity and the origin guest", () => {
+    const presentation = calendarBlockPresentation(shadow(booking));
+    expect(presentation.style.className).toContain("bg-emerald-100");
+    expect(presentation.style.short).toBe("D");
+    expect(presentation.guest).toBe("Ana");
+    expect(calendarBlockPresentation(shadow({ ...booking, stay: null })).label).toBe("Reserva");
+    const missing = calendarBlockPresentation({ ...shadow(booking), origin: undefined });
+    expect(missing.style.className).toContain("bg-amber-100");
+    expect(missing.label).toBe("Bloqueado");
+    expect(missing.guest).toBeNull();
+  });
+
+  it.each(["airbnb", "booking"] as const)("keeps the %s channel style and name of an iCal shadow's origin", (channel) => {
+    const origin: CalendarBlock = { ...booking, source: "ical", channel };
+    const presentation = calendarBlockPresentation(shadow(origin));
+    expect(presentation.style).toBe(channel === "airbnb" ? CALENDAR_SOURCES.airbnb : CALENDAR_SOURCES.bookingChannel);
+    expect(presentation.guest).toBe("Ana");
+    expect(presentation.label).toBe("Ana");
+    expect(calendarBlockPresentation(shadow({ ...origin, stay: null })).label).toBe(channel === "airbnb" ? "Airbnb" : "Booking");
+  });
 });
 describe("manual calendar input", () => {
   it("accepts year crossings and trims optional notes", () => {

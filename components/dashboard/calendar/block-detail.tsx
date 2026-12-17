@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { toast } from "sonner";
 import { StayDetailsCard } from "@/components/dashboard/stay-details-card";
 import type { CalendarBlock } from "@/lib/domain/calendar";
 import type { HouseInfo, Template } from "@/lib/domain/message-templates";
@@ -10,7 +9,7 @@ import { calendarPanelTarget } from "@/lib/domain/manage-calendar-blocks";
 import { ManualBlockControls } from "./manual-block-controls";
 import { CancelBookingControls } from "./cancel-booking-controls";
 import { StaySummary } from "./stay-summary";
-import { showCalendarSuccess } from "./feedback";
+import { showCalendarSuccess, showCalendarError } from "./feedback";
 
 export function BlockDetail({ block, unitName, library, today, secrets, financeEnabled, onDeleted, canRegister, currency, onSaved }: {
   canRegister: boolean; currency: "PEN" | "USD"; onSaved: (message: string) => void;
@@ -46,7 +45,7 @@ export function BlockDetail({ block, unitName, library, today, secrets, financeE
     {!block.derived && block.stayKey && block.stay && <StayDetailsCard
       key={block.id} stayKey={block.stayKey} initial={block.stay} messages={messages}
       onSaved={() => showCalendarSuccess("Datos de la estadía guardados.")}
-      onUnexpectedError={() => toast.error("Sin conexión. Se reintentará al volver a editar.")}
+      onUnexpectedError={() => showCalendarError("Sin conexión. Se reintentará al volver a editar.")}
     />}
     {target?.source === "manual" && <ManualBlockControls target={target} originName={originName}
       currency={currency} canRegister={canRegister} onDeleted={onDeleted} onSaved={onSaved} />}

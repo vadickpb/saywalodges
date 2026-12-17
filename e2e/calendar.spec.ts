@@ -366,7 +366,7 @@ for (const fromShadow of [false, true]) {
       if (await fx.count()) await fx.fill("3.75");
       await panel.getByRole("button", { name: "Registrar reserva", exact: true }).click();
       await expect(page.locator("p[role=status]").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
-      await expect(page.locator("[data-sonner-toast]").getByRole("status").filter({ hasText: "Reserva registrada con su pago." })).toBeVisible();
+      await expect(page.locator("[data-sonner-toast]").getByText("Reserva registrada con su pago.", { exact: true })).toBeVisible();
       await expect(panel).not.toBeVisible();
       await expect(page.getByTitle(/^Bloqueado · /)).toHaveCount(0);
       await expect(page.getByTitle(/^Conversión · /).first()).toBeVisible();

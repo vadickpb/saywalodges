@@ -6,7 +6,6 @@ import { formatPrice } from "@/lib/domain/rates-management";
 import { useActionState, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
-import { toast } from "sonner";
 import {
   clearPriceRangeAction, createManualBlockAction, setPriceRangeAction,
 } from "@/app/app/calendar/actions";
@@ -26,7 +25,7 @@ import type { HouseInfo, Template } from "@/lib/domain/message-templates";
 import { BookingForm } from "./calendar/booking-form";
 import { BlockDetail } from "./calendar/block-detail";
 import { useTouchDrag } from "./calendar/use-touch-drag";
-import { showCalendarSuccess } from "./calendar/feedback";
+import { showCalendarSuccess, showCalendarError } from "./calendar/feedback";
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -315,7 +314,7 @@ function RangeForm({ unitId, start, end, onBack, onSaved }: { unitId: string; st
       if (result.ok) onSaved();
       return result;
     } catch {
-      toast.error("No se pudo guardar el bloqueo. Inténtalo de nuevo.");
+      showCalendarError("No se pudo guardar el bloqueo. Inténtalo de nuevo.");
       const note = formData.get("note");
       return { ok: false, formError: "No se pudo guardar el bloqueo. Inténtalo de nuevo.", values: { note: typeof note === "string" ? note : "" } };
     }
@@ -345,7 +344,7 @@ function PriceRangeForm({ unitId, start, end, currency, onBack, onSaved }: {
       if (result.ok) onSaved(false);
       return result;
     } catch {
-      toast.error("No se pudo cambiar el precio. Inténtalo de nuevo.");
+      showCalendarError("No se pudo cambiar el precio. Inténtalo de nuevo.");
       return { ok: false, formError: "No se pudo cambiar el precio. Inténtalo de nuevo.", values: { price: String(formData.get("price") ?? ""), minNights: String(formData.get("minNights") ?? "") } };
     }
   }, { ok: false });
@@ -355,7 +354,7 @@ function PriceRangeForm({ unitId, start, end, currency, onBack, onSaved }: {
       if (result.ok) onSaved(true);
       return result;
     } catch {
-      toast.error("No se pudo quitar el cambio de precio. Inténtalo de nuevo.");
+      showCalendarError("No se pudo quitar el cambio de precio. Inténtalo de nuevo.");
       return { ok: false, formError: "No se pudo quitar el cambio de precio. Inténtalo de nuevo." };
     }
   }, { ok: false });

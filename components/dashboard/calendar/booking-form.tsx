@@ -1,6 +1,6 @@
 "use client";
+import { showCalendarError } from "./feedback";
 import { useEffect, useRef, useId, useState, useTransition } from "react";
-import { toast } from "sonner";
 import { createCalendarBookingAction, convertBlockToBookingAction, type CalendarBookingState } from "@/app/app/calendar/actions";
 import { conversionCheckIn, createCalendarBookingSchema } from "@/lib/domain/calendar-booking";
 import { invalidBookingControl, revealBookingErrors } from "@/lib/booking-error-focus";
@@ -61,7 +61,7 @@ export function BookingForm({ unitId, start, end, currency, suggested, onBack, o
         setState(result);
         if (result.ok) onSaved(result.message);
       } catch {
-        toast.error("No se pudo registrar la reserva. Inténtalo de nuevo.");
+        showCalendarError("No se pudo registrar la reserva. Inténtalo de nuevo.");
         setState({ ok: false, error: "No se pudo registrar la reserva. Inténtalo de nuevo." });
       }
     });

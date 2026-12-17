@@ -2,13 +2,12 @@
 
 import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { deleteManualBlockAction, updateManualBlockNoteAction } from "@/app/app/calendar/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { CalendarBlock } from "@/lib/domain/calendar";
 import { BookingForm } from "./booking-form";
-import { showCalendarSuccess } from "./feedback";
+import { showCalendarSuccess, showCalendarError } from "./feedback";
 
 export function ManualBlockControls({ target, originName, currency, canRegister, onDeleted, onSaved }: {
   target: CalendarBlock; originName?: string; currency: "PEN" | "USD"; canRegister: boolean;
@@ -38,7 +37,7 @@ export function ManualBlockControls({ target, originName, currency, canRegister,
           router.refresh();
         }
       } catch {
-        toast.error("No se pudo completar la operación. Inténtalo de nuevo.");
+        showCalendarError("No se pudo completar la operación. Inténtalo de nuevo.");
         setError("No se pudo completar la operación. Inténtalo de nuevo.");
       }
     });
