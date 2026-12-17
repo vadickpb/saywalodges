@@ -81,7 +81,7 @@ export function StayDetailsCard({ stayKey, initial, messages, onSaved, onUnexpec
       )}
       <div className="space-y-1.5">
         <Label htmlFor={`stay-name-${id}`}>Nombre del huésped</Label>
-        <Input id={`stay-name-${id}`} value={form.name} maxLength={200} autoComplete="off" placeholder="Ana Pérez"
+        <Input data-guest-name id={`stay-name-${id}`} value={form.name} maxLength={200} autoComplete="off" placeholder="Ana Pérez"
           onChange={(e) => change({ name: e.target.value })} onBlur={blur} {...aria("name", id)} />
         {errorText("name", id)}
         <p className="text-xs text-muted-foreground">Los mensajes saludan con el primer nombre. Sin nombre dicen solo «Hola».</p>

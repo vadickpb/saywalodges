@@ -2651,3 +2651,9 @@ Al cerrar tras guardar se limpia el detalle y la selección y se refresca la rut
 usan el color y el huésped de su origen: aunque se almacenan como `manual`, una reserva ya no se dibuja como «Bloqueado».
 Regresión de una noche, noches liberadas al convertir parcialmente y e2e existente ampliado para el origen y la sombra.
 Sin migración ni dependencia nueva.
+
+### [x] SD-1153 · feat(calendar): unit and guest labels
+
+Etiquetas compartidas con unidad y huésped o canal en barras, celdas accesibles, lista y tooltips; en una unidad la barra omite la unidad y conserva el nombre completo en la ayuda.
+Las sombras explican la ocupación con la unidad y el huésped del origen. Airbnb sin nombre invita a añadirlo, abre el campo Nombre del huésped con foco y actualiza el calendario al guardar con toast y refresco.
+Ayuda sobre los nombres de Airbnb; tests de etiquetas y texto con caracteres especiales. Sin BD ni dependencias nuevas.
