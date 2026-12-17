@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import { useRouter } from "next/navigation";
 import { createManualBookingAction } from "@/app/app/bookings/actions";
 import type { BookingFieldErrors } from "@/lib/domain/booking-validation";
+import { BookingErrorSummary } from "./booking-error-summary";
+import { invalidBookingControl, revealBookingErrors } from "@/lib/booking-error-focus";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +14,7 @@ export function ManualBookingForm({ units }: { units: { id: string; name: string
   const router = useRouter();
   const [error, setError] = useState("");
   const form = useRef<HTMLFormElement>(null);
+  const summary = useRef<HTMLDivElement>(null);
   const [fieldErrors, setFieldErrors] = useState<BookingFieldErrors>({});
   // Free-text limits are enforced in the shared schema: native maxLength counts UTF-16 units.
   const fieldProps = (name: string, help?: string) => ({
@@ -21,7 +24,7 @@ export function ManualBookingForm({ units }: { units: { id: string; name: string
   const fieldError = (name: string) => fieldErrors[name] ? <p id={`manual-${name}-error`} role="alert" className="text-xs text-destructive">{fieldErrors[name]}</p> : null;
   const [saved, setSaved] = useState(false);
   const [pending, startTransition] = useTransition();
-  useEffect(() => { if (!pending) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(); }, [pending, fieldErrors]);
+  useEffect(() => { if (!pending) revealBookingErrors(invalidBookingControl(form.current), summary.current); }, [pending, fieldErrors]);
   const submitting = useRef(false);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -49,7 +52,7 @@ export function ManualBookingForm({ units }: { units: { id: string; name: string
 
   return (
     <form ref={form} noValidate onSubmit={submit} className="space-y-4" aria-busy={pending}>
-      <p aria-live="polite" className="text-sm text-destructive">{error}</p>
+      <p aria-live="polite" className="text-sm text-destructive">{Object.keys(fieldErrors).length && error === "Revisa los datos marcados." ? "" : error}</p>
       <fieldset disabled={pending || saved} className="space-y-4">
         <div className="space-y-2">
           <Label htmlFor="manual-unit">Unidad</Label>
@@ -76,6 +79,8 @@ export function ManualBookingForm({ units }: { units: { id: string; name: string
             <option value="es">Español</option><option value="en">Inglés</option>
           </select>{fieldError("lang")}
         </div>
+        <BookingErrorSummary errors={fieldErrors} renderedFields={["unitId", "checkIn", "checkOut", "guests", "name", "email", "phone", "lang"]}
+          form={form} summaryRef={summary} labels={{ checkIn: "Entrada", name: "Nombre del huésped", lang: "Idioma del huésped" }} />
         <Button type="submit">{saved ? "Abriendo reserva…" : pending ? "Creando…" : "Crear reserva manual"}</Button>
       </fieldset>
     </form>

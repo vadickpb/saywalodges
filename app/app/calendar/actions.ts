@@ -10,7 +10,7 @@ import { clearPriceRangeSchema, priceRangeSchema } from "@/lib/domain/price-rang
 import { clearPriceRange, setPriceRange } from "@/lib/dal/rates";
 import { cancelBooking, createCalendarBooking, getBookingsContext } from "@/lib/dal/bookings";
 import { calendarBookingError, calendarBookingSchema } from "@/lib/domain/calendar-booking";
-import { bookingFieldErrors, type BookingFieldErrors } from "@/lib/domain/booking-validation";
+import { bookingFailureMessage, bookingFieldErrors, type BookingFieldErrors } from "@/lib/domain/booking-validation";
 import { readText, type FormState } from "@/app/app/site/_lib/form-state";
 import { updateManualBlockNoteSchema, cancelBookingFromCalendarSchema } from "@/lib/domain/manage-calendar-blocks";
 
@@ -84,7 +84,7 @@ async function saveCalendarBooking(formData: FormData, converting: boolean): Pro
     const ctx = converting ? await getCalendarContext() : await getBookingsContext();
     if (!ctx) return { ok: false, error: "No tienes una propiedad activa." };
     const result = await createCalendarBooking(ctx, parsed.data);
-    if (!result.ok) return result;
+    if (!result.ok) return { ...result, error: bookingFailureMessage(result.error, result.fieldErrors, calendarBookingError(undefined)) };
     revalidatePath("/app/calendar");
     revalidatePath("/app/bookings");
     return { ok: true, message: result.paidCents > 0 ? "Reserva registrada con su pago." : "Reserva registrada." };
