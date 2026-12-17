@@ -10,7 +10,8 @@ export const MAX_BOOKING_NOTE = 500;
 export const MAX_PAYMENT_REFERENCE = 200;
 export const INVALID_BOOKING_MESSAGE = "No se pudo guardar: algún dato no es válido. Revisa fechas, teléfono, correo y montos.";
 export const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
-export const blankToNull = (v: unknown) => typeof v === "string" && v.trim() === "" && !CONTROL.test(v) ? null : v;
+// A blank OR absent field is "not provided": forms omit inputs that do not apply (e.g. the exchange rate when the property is in soles).
+export const blankToNull = (v: unknown) => v === undefined || (typeof v === "string" && v.trim() === "" && !CONTROL.test(v)) ? null : v;
 export const cleanText = (max: number, label: string, normalizeWhitespace = true) => z.string()
   .overwrite((v) => normalizeWhitespace ? v.replace(/[\n\r\t]/g, " ") : v)
   .refine((v) => !CONTROL.test(v), `${label}: elimina los caracteres de control o invisibles`)

@@ -27,6 +27,14 @@ describe("calendar booking input", () => {
     const parsed = calendarBookingSchema.parse(base);
     expect(parsed).toMatchObject({ name: null, email: null, phone: null, agreedTotal: null, paid: null, method: null, note: null, remindOn: null, guests: 2 });
   });
+  it("treats fields the form does not render as not provided (soles has no exchange-rate input)", () => {
+    const { fxRate, email, phone, agreedTotal, paid, method, reference, note, remindOn, name, ...required } = base;
+    void [fxRate, email, phone, agreedTotal, paid, method, reference, note, remindOn, name];
+    const parsed = calendarBookingSchema.safeParse(required);
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && parsed.data).toMatchObject({ fxRate: null, phone: null, paid: null, method: null, agreedTotal: null });
+    expect(createCalendarBookingSchema({ today: () => "2026-12-16", currency: "PEN" }).safeParse({ ...required, paid: "50", method: "yape" }).success).toBe(true);
+  });
   it("defaults the channel and normalizes optional references", () => {
     expect(calendarBookingSchema.parse(base)).toMatchObject({ channel: "direct", channelRef: null });
     expect(calendarBookingSchema.parse({ ...base, channel: "airbnb", channelRef: " hmabc12345 " }))
