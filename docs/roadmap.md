@@ -2639,3 +2639,7 @@ El resumen permanece visible al enfocar un campo y recibe foco y scroll si el er
 - Los controles Radix inicializan `get-nonce` desde el nonce del documento que Next expone en sus scripts.
 - CSP sin cambios: sin nuevos hashes ni `unsafe-inline` en `style-src-elem`; CSS variable verificado desde node_modules.
 - Tests del singleton real, política de producción/desarrollo y hashes reproducidos; decisión en ADR 0011.
+
+### [x] SD-1151 · fix(bookings): absent optional form fields count as not provided
+
+El formulario de reserva del calendario no dibuja el tipo de cambio cuando la propiedad está en soles; la validación de SD-1148 lo trataba como dato inválido y bloqueaba toda reserva en soles. `blankToNull` ahora trata un campo ausente como no indicado (test de regresión).
