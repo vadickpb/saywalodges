@@ -2625,3 +2625,10 @@ Nueva reserva manual indica cómo configurar tarifas o registrar desde el calend
 ### [x] SD-1148 · fix(bookings): field-level errors when registering a reservation
 
 Validadores compartidos con mensajes por campo para reservas del calendario y manuales; foco y errores accesibles, límites de fechas de Lima, textos y pagos, y fallback 22023 sin datos personales. Sin migraciones.
+
+
+### [x] SD-1150 · fix(security): allow the dialog scroll-lock stylesheet
+
+- Los controles Radix inicializan `get-nonce` desde el nonce del documento que Next expone en sus scripts.
+- CSP sin cambios: sin nuevos hashes ni `unsafe-inline` en `style-src-elem`; CSS variable verificado desde node_modules.
+- Tests del singleton real, política de producción/desarrollo y hashes reproducidos; decisión en ADR 0011.

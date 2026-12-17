@@ -96,3 +96,32 @@ se imprimen como `NOTE` sin fallar, para no volver el CI frágil.
   valor según el flujo elegido.
 - El smoke HTTP (`scripts/test-csp-http.mjs`) solo cubre el modo plataforma; el modo instalación está cubierto por los
   tests del proxy pero no por una prueba HTTP real.
+
+
+## Addendum SD-1150 · nonce en el bloqueo de scroll de Radix (2026-12-16)
+
+Al abrir un diálogo, `react-remove-scroll-bar@2.3.8` genera CSS con las medidas del navegador;
+`react-style-singleton@2.2.3` lo inserta en un `<style>` y obtiene el nonce de `get-nonce@1.0.1`.
+La cadena Radix instalada usa `react-remove-scroll@2.7.2` (Dialog, Menu, Popover y Select);
+`npm ls` y el lockfile muestran una sola versión de cada paquete, sin copias activas duplicadas.
+El módulo compilado que se empaqueta es `dist/es2015/component.js` (`module` en su package.json).
+Con márgenes cero y gap de 15 px, su CSS produce exactamente
+`sha256-kAApudxpTi9mfjlC9lC8ZaS9xFHU9/NLLbB173MU7SU=`. Con gap de 0 px produce
+`sha256-nzTgYzXYDNe6BAHiiI7NNlfK8n/auuOAhh2t92YvuXo=`; con 17 px,
+`sha256-Q9MUdYBtYzn5frLpoNRLdFYW76cJ4ok2SmIKzTFq57Q=`. No existe una lista finita de hashes:
+también cambian con los márgenes del body. El test recalcula estos ejemplos desde el módulo instalado.
+
+Se elige la opción **nonce**, sin modificar la política ni añadir hashes. Los controles Radix que pueden
+bloquear scroll importan `lib/security/style-nonce.ts` antes de montarse. Este módulo solo en el navegador
+lee `HTMLScriptElement.nonce` del script que Next ya autorizó y llama a la API pública `setNonce`.
+Se declara `get-nonce@1.0.1` como dependencia directa porque ahora la app usa su API; ya estaba en el
+lockfile y no se añade otra versión. Esto evita depender de la transformación de `__webpack_nonce__`
+de Webpack/Turbopack, del orden de efectos React o de añadir otro script inline al HTML.
+El nonce se conserva durante la vida del documento: la navegación cliente no debe sustituirlo por el de
+una respuesta RSC. En SSR no se consulta el DOM y en desarrollo sin nonce no se hace nada.
+Los tests ejercitan la inserción real de `react-style-singleton` con el nonce antes de adjuntar el estilo.
+
+Verificación manual pendiente en dashboard: abrir DevTools → Console, seleccionar una fecha bloqueada,
+comprobar que no aparece la violación CSP, que el fondo no se desplaza y que no hay salto de layout;
+cerrar/reabrir y repetir después de navegar dentro del dashboard. En Elements, el `<style>` de
+`body[data-scroll-locked]` debe llevar el mismo nonce que los scripts del documento.
