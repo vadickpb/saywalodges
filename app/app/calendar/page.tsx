@@ -107,7 +107,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           const block = unitBlocks.find((block) => rangeContains(block, date));
           const presentation = block ? calendarBlockPresentation(block) : null;
           const source = presentation?.style;
-          const label = block ? `${calendarBlockLabel(block, unit.name, { inviteGuestName: true })} · ${block.start} → ${block.end} (salida libre)` : `${unit.name} · Libre`;
+          const label = block ? `${calendarBlockLabel(block, unit.name, { inviteGuestName: false })} · ${block.start} → ${block.end} (salida libre)` : `${unit.name} · Libre`;
           return <span key={date} role="img" className={`flex h-10 w-10 flex-col items-center justify-center rounded border text-xs ${source?.className ?? "bg-background"}`} title={`${date}: ${label}`} aria-label={`${date}: ${label}`}><span aria-hidden="true">{Number(date.slice(-2))}<br />{source?.short ?? "·"}</span></span>;
         })}</div></section>;
       })}</div>}
@@ -116,9 +116,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <Card><CardHeader><CardTitle>Bloques de {shownMonths.map(monthLabel).join(" y ")}{selected ? ` · ${selected.name}` : ""}</CardTitle></CardHeader><CardContent>
       {blocks.length === 0 ? <p className="text-sm text-muted-foreground">No hay bloques en estas fechas.</p> : <ul className="space-y-3">{blocks.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((block) => {
         const presentation = calendarBlockPresentation(block);
-        const label = calendarBlockLabel(block, units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad", { inviteGuestName: true });
+        const label = calendarBlockLabel(block, units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad", { inviteGuestName: !!selected });
         const description = `${label} · ${block.start} → ${block.end} (salida libre)`;
-        return <li key={block.id} aria-label={description} title={description} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+        return <li key={block.id} title={description} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1"><p className="truncate font-medium">{label}</p><p className="text-sm">{block.start} → {block.end} (salida libre)</p><span className={`inline-block rounded border px-2 py-1 text-xs ${presentation.style.className}`}>{presentation.style.label}</span>{block.note && <p className="whitespace-pre-wrap break-words text-sm">{block.note}</p>}</div>
         {block.derived ? <p className="text-sm text-muted-foreground">
           Se libera sola al eliminar el bloqueo o cancelar la reserva en la unidad de origen.
