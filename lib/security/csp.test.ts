@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { runInNewContext } from "node:vm";
+import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import {
   PAYMENT_PROVIDER_SOURCES,
@@ -57,8 +59,9 @@ describe("buildCsp (production)", () => {
   });
 
   it("allows the sonner stylesheet by hash on style elements only", () => {
-    expect(directive(prod(), "style-src-elem")).toContain(`'${SONNER_STYLE_HASH}'`);
-    expect(directive(prod(), "style-src")).not.toContain("sha256");
+    expect(directive(prod(), "style-src-elem")).toBe(`style-src-elem 'self' 'nonce-NONCE' '${SONNER_STYLE_HASH}'`);
+    const hashed = prod().split("; ").filter((d) => d.includes("sha256"));
+    expect(hashed).toEqual([directive(prod(), "style-src-elem")]);
   });
 
   it("has no payment provider origins until one is integrated", () => {
@@ -77,6 +80,7 @@ describe("buildCsp (development)", () => {
     const csp = dev();
     expect(directive(csp, "script-src")).toContain("'unsafe-eval'");
     expect(directive(csp, "style-src")).toBe("style-src 'self' 'unsafe-inline'");
+    expect(directive(csp, "style-src-elem")).toBe("style-src-elem 'self' 'unsafe-inline'");
     expect(csp).not.toContain("upgrade-insecure-requests");
     expect(directive(csp, "connect-src")).toContain("http://127.0.0.1:54321");
   });
@@ -102,6 +106,30 @@ describe("sonner style hash", () => {
     expect(calls).toHaveLength(1);
     const css: string = JSON.parse(calls[0][1].startsWith("`") ? JSON.stringify(calls[0][1].slice(1, -1)) : calls[0][1]);
     expect(`sha256-${createHash("sha256").update(css).digest("base64")}`).toBe(SONNER_STYLE_HASH);
+  });
+});
+
+describe("dialog scroll-lock stylesheet", () => {
+  it("reproduces the reported hash from the browser module and varies with scrollbar width", () => {
+    // Execute only the installed library's CSS generator, not a copied template.
+    // Its module entry is what Next bundles; whitespace is significant for CSP.
+    const src = readFileSync("node_modules/react-remove-scroll-bar/dist/es2015/component.js", "utf8");
+    const constants = readFileSync("node_modules/react-remove-scroll-bar/dist/es2015/constants.js", "utf8")
+      .replaceAll("export var ", "var ");
+    expect(src).toContain("var getStyles =");
+    expect(src).toContain("var getCurrentUseCounter =");
+    const generator = src.slice(src.indexOf("var getStyles ="), src.indexOf("var getCurrentUseCounter ="));
+    const hash = (gap: number) => {
+      const css = z.string().parse(runInNewContext(
+        `${constants}\nvar lockAttribute = 'data-scroll-locked';\n${generator}\ngetStyles({left:0,top:0,right:0,gap:${gap}},true,'margin','!important')`,
+      ));
+      return `sha256-${createHash("sha256").update(css).digest("base64")}`;
+    };
+    expect(hash(15)).toBe("sha256-kAApudxpTi9mfjlC9lC8ZaS9xFHU9/NLLbB173MU7SU=");
+    expect(hash(0)).toBe("sha256-nzTgYzXYDNe6BAHiiI7NNlfK8n/auuOAhh2t92YvuXo=");
+    expect(hash(17)).toBe("sha256-Q9MUdYBtYzn5frLpoNRLdFYW76cJ4ok2SmIKzTFq57Q=");
+    // These are measurements, not a finite allowlist: authenticate with a nonce.
+    expect(prod()).not.toContain(hash(15));
   });
 });
 

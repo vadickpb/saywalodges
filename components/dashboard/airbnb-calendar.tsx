@@ -1,5 +1,7 @@
 "use client";
 
+import "@/lib/security/style-nonce";
+
 import { formatPrice } from "@/lib/domain/rates-management";
 import { useActionState, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";

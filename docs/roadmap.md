@@ -2633,3 +2633,9 @@ Se conservan los errores de raíz y campos ocultos con mensajes de recuperación
 Regresiones de conversión: bloqueo normal, iniciado antes de ayer (solo se admiten llegadas desde ayer en adelante, igual que la RPC), origen de unidad combinada, nota larga y límites de 90 noches/731 días. Sin migraciones.
 Al convertir un bloqueo iniciado se precarga ayer en Lima si queda al menos una noche dentro del bloqueo; los ya terminados conservan sus fechas y explican el rechazo.
 El resumen permanece visible al enfocar un campo y recibe foco y scroll si el error solo afecta datos ocultos o al formulario; conserva además los mensajes específicos del servidor.
+
+### [x] SD-1150 · fix(security): allow the dialog scroll-lock stylesheet
+
+- Los controles Radix inicializan `get-nonce` desde el nonce del documento que Next expone en sus scripts.
+- CSP sin cambios: sin nuevos hashes ni `unsafe-inline` en `style-src-elem`; CSS variable verificado desde node_modules.
+- Tests del singleton real, política de producción/desarrollo y hashes reproducidos; decisión en ADR 0011.

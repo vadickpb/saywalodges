@@ -1,4 +1,6 @@
 "use client";
+
+import "@/lib/security/style-nonce";
 import { Dialog } from "radix-ui";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
