@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { BookOpenCheck, CalendarDays, FileText, Globe, MessageCircle, Settings, Tag, Users, Wallet } from "lucide-react";
+import { BookOpenCheck, CalendarDays, FileText, Globe, House, MessageCircle, Settings, Tag, Users, Wallet } from "lucide-react";
 import { SidebarNav, type NavItem } from "@/components/ui/sidebar-nav";
 import { MobileBottomNav } from "@/components/ui/mobile-bottom-nav";
 
@@ -12,6 +12,7 @@ import { MobileBottomNav } from "@/components/ui/mobile-bottom-nav";
 // it can't be built server-side and passed in as a prop. Living inside this
 // "use client" file instead, the icons are just normal client-side imports.
 const NAV_ITEMS: NavItem[] = [
+  { href: "/app", label: "Hoy", icon: House },
   { href: "/app/bookings", label: "Reservas", icon: BookOpenCheck },
   { href: "/app/calendar", label: "Calendario", icon: CalendarDays },
   { href: "/app/quotes", label: "Cotizar", icon: FileText },
@@ -31,7 +32,7 @@ export function DashboardNav({ hiddenHrefs = [] }: { hiddenHrefs?: string[] }) {
   const items = NAV_ITEMS.filter((item) => !hiddenHrefs.includes(item.href));
   const pathname = usePathname();
   // Nested routes (/app/site/spaces) keep their section highlighted.
-  const activeHref = items.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))?.href ?? pathname;
+  const activeHref = items.find((item) => pathname === item.href || (item.href !== "/app" && pathname.startsWith(`${item.href}/`)))?.href ?? pathname;
   return (
     <>
       <SidebarNav items={items} activeHref={activeHref} />

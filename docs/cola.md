@@ -101,6 +101,19 @@ con SD-1105, SD-1122 y los tickets del lote 12 que ya están en curso (máximo 3
 El lote 4 (Mercado Pago) va entre el 9 y el 10. El lote 12 lo pidió el dueño (2026-11-23) para Saywa Lodges y
 puede ir antes de los lotes de comercialización si él lo aprueba («dale al lote 12»).
 
+## Lote 15 · Fácil de usar (fase 1, aprobada 2026-12-18)
+
+Objetivo: el dueño sabe qué hacer hoy en 10 segundos y no ve falsos avisos.
+
+| Ticket | Qué | Quién | Estado |
+|---|---|---|---|
+| SD-1157 | Pantalla «Hoy» como portada del panel | Codex | implementado en este PR |
+| SD-1158 | Menú de 5 secciones sin borrar rutas | Codex | pendiente |
+| SD-1159 | Estado del sistema con semáforos y acciones | Claude | pendiente |
+| SD-1160 | Reconocer espejos Airbnb entre unidades combinadas | Claude | pendiente |
+
+Congelado: no entran funciones nuevas hasta cerrar este lote.
+
 ## Después (sin lote)
 
 | Ticket | Qué | Quién | Estado |

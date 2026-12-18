@@ -2695,3 +2695,29 @@ que vuelvan a alimentar las alertas, sin tocar reservas, bloqueos ni la función
 Un periodo distinto vuelve a avisar. RPC y RLS solo para el dueño, organización desde la sesión; acciones
 con UUID validado y errores genéricos. Migración aditiva y pgTAP de permisos, sync, restauración y cascada;
 Vitest de DAL/acciones. pgTAP/e2e se ejecutan en CI (Docker no disponible localmente).
+
+### [x] SD-1157 · feat(dashboard): pantalla «Hoy»
+`M` · Review: `R+S`
+
+Portada `/app` en español, fecha America/Lima: pendientes con acciones solo cuando hay casos, llegadas y salidas de hoy y mañana,
+recordatorios del día y hasta diez saldos por cobrar con moneda y enlace a reservas. Misma semántica de estancias que
+`cron_claim_owner_digest`: sin bloqueos manuales/espejo y solo reservas confirmadas; nombre guardado → reserva → huésped.
+Comprobantes y saldos solo para el dueño. Consultas de sesión con RLS, paginadas y errores independientes por sección,
+sin migraciones ni cambios de BD. «Hoy» primero en navegación y activo solo en `/app`; móvil a una columna, dos desde `md`,
+listas accesibles y objetivos táctiles de 44 px. Vitest de dominio (vacío, fechas, nombres, orden, monedas y límite) y DAL con fallo parcial.
+
+### [ ] SD-1158 · feat(dashboard): menú de 5 secciones
+`M` · Review: `R`
+
+Hoy, Calendario, Reservas (+ Huéspedes, Cotizar), Dinero (Finanzas + Tarifas), Mi web y ajustes
+(Sitio, WhatsApp, Mensajes, Canales), sin borrar rutas.
+
+### [ ] SD-1159 · feat(settings): «Estado del sistema» con semáforos
+`M` · Review: `R+S`
+
+Correo, cron/sincronización Airbnb, WhatsApp y avisos con semáforos y qué hacer en cada uno.
+
+### [ ] SD-1160 · feat(calendar): reconocer automáticamente los bloqueos espejo de Airbnb
+`M` · Review: `R+S`
+
+Reconocer bloqueos espejo de Airbnb entre unidades combinadas y no mostrarlos como conflicto.
