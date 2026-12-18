@@ -12,7 +12,7 @@ import {
 import { MAX_CALENDAR_BOOKING_NIGHTS } from "@/lib/domain/calendar-booking";
 import type { FormState } from "@/app/app/site/_lib/form-state";
 import {
-  calendarMonth, compactPrice, calendarBlockPresentation, calendarBlockLabel, calendarNeedsGuestName, monthLabel, monthWeeks,
+  calendarMonth, compactPrice, calendarBlockVisual, calendarBlockBarLabel, calendarBlockLabel, calendarNeedsGuestName, monthLabel, monthWeeks,
   rangeTotal, shortDateLabel, visibleMonths, weekBars, type CalendarBlock,
 } from "@/lib/domain/calendar";
 import { calendarKeyboardDate, selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
@@ -166,7 +166,7 @@ export function AirbnbCalendar({
       : `Llegada: ${shortDateLabel(selection.start)}. Ahora toca la salida${message ? `. ${message}` : ", puedes pasar al mes siguiente."}`
     : message || "Selecciona las fechas para bloquear noches o cambiar el precio.";
   return <section aria-label={`Calendario de ${unit.name}`} className="min-w-0 space-y-4">
-    <h3 className="font-semibold">{unit.name}{unit.active ? "" : " (inactiva)"}</h3>
+    <h3 className="text-xl font-semibold">{unit.name}{unit.active ? "" : " (inactiva)"}</h3>
     <nav aria-label="Navegación mensual" className="flex items-center justify-between gap-2">
       <Button variant="outline" className="min-h-11 min-w-11" disabled={!first.previous || navigating} aria-label="Mes anterior" onClick={() => changeMonth(first.previous)}>←</Button>
       <div className="flex flex-wrap items-center justify-center gap-2">
@@ -204,12 +204,11 @@ export function AirbnbCalendar({
             const selected = !!highlighted && (date === highlighted.start || (highlighted.end !== null && date > highlighted.start && date <= highlighted.end));
             const departure = highlighted?.end === date;
             const label = block ? `${calendarBlockLabel(block, unit.name, { inviteGuestName: true })} · ${block.start} → ${block.end} (salida libre)` : `${unit.name} · Libre`;
-            const accessibleLabel = block ? `${calendarBlockLabel(block, unit.name, { includeUnit: false, inviteGuestName: true })} · ${block.start} → ${block.end} (salida libre)` : "Libre";
-            return <button key={date} type="button" data-date={date} tabIndex={date === tabDate ? 0 : -1}
+            return <button key={date} type="button" data-date={date} data-shadow={block?.derived ?? false} tabIndex={date === tabDate ? 0 : -1}
               aria-pressed={selected}
-              aria-label={`${date}: ${accessibleLabel}${block ? ". Ver detalle" : typeof prices[date] === "number" ? `, ${formatPrice(prices[date], currency)} por noche` : ""}${departure ? ". Salida libre del rango seleccionado" : ""}`}
+              aria-label={`${date}: ${label}${block ? ". Ver detalle" : typeof prices[date] === "number" ? `, ${formatPrice(prices[date], currency)} por noche` : ""}${departure ? ". Salida libre del rango seleccionado" : ""}`}
               title={`${date}: ${label}`}
-              className={`relative flex min-h-24 min-w-11 flex-col items-stretch p-1.5 text-left text-sm sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"} ${FOCUS} ${selected ? "bg-foreground/10" : "bg-background hover:bg-muted/40"} ${selected && (date === highlighted?.start || departure) ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
+              className={`relative flex min-h-24 min-w-11 flex-col items-stretch p-1.5 text-left text-sm sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"} ${FOCUS} ${selected ? "bg-foreground/10" : block?.derived ? calendarBlockVisual(block).className : "bg-background hover:bg-muted/40"} ${selected && (date === highlighted?.start || departure) ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
               onFocus={() => setFocused(date)}
               onKeyDown={(event) => {
                 const target = calendarKeyboardDate(date, event.key);
@@ -244,12 +243,12 @@ export function AirbnbCalendar({
             </button>;
           })}
           {weekBars(blocks, week).map((bar) => {
-            const { style } = calendarBlockPresentation(bar.block);
-            const label = calendarBlockLabel(bar.block, unit.name, { includeUnit: false, inviteGuestName: true });
+            const visual = calendarBlockVisual(bar.block);
+            const label = calendarBlockBarLabel(bar.block);
             const description = `${calendarBlockLabel(bar.block, unit.name, { inviteGuestName: true })} · ${bar.block.start} → ${bar.block.end} (salida libre)`;
-            return <span key={`${bar.block.id}-${weekIndex}`} aria-hidden="true" title={description}
+            return <span key={`${bar.block.id}-${weekIndex}`} aria-hidden="true" data-shadow={bar.block.derived} title={description}
               style={{ left: `${(bar.left / 7) * 100}%`, width: `${((bar.right - bar.left) / 7) * 100}%` }}
-              className={`pointer-events-none absolute bottom-6 z-20 flex h-7 items-center truncate px-2.5 text-xs font-semibold shadow-sm ${style.bar} ${bar.opensHere ? "rounded-l-full" : ""} ${bar.closesHere ? "rounded-r-full" : ""}`}><span className={`truncate ${calendarNeedsGuestName(bar.block) ? "font-normal" : ""}`}>{label}</span></span>;
+              className={`pointer-events-none absolute bottom-6 z-20 flex h-7 items-center truncate px-1 text-xs font-semibold shadow-sm ${visual.bar} ${bar.opensHere ? "rounded-l-full" : ""} ${bar.closesHere ? "rounded-r-full" : ""}`}><span className={`truncate ${calendarNeedsGuestName(bar.block) ? "font-normal" : ""}`}>{label}</span></span>;
           })}
           </div>)}
         </div>

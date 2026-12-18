@@ -2657,3 +2657,9 @@ Sin migración ni dependencia nueva.
 Etiquetas compartidas con unidad y huésped o canal en barras, celdas accesibles, lista y tooltips; en una unidad la barra omite la unidad y conserva el nombre completo en la ayuda.
 Las sombras explican la ocupación con la unidad y el huésped del origen. Airbnb sin nombre invita a añadirlo, abre el campo Nombre del huésped con foco y actualiza el calendario al guardar con toast y refresco.
 Ayuda sobre los nombres de Airbnb; tests de etiquetas y texto con caracteres especiales. Sin BD ni dependencias nuevas.
+
+### [x] SD-1154 · fix(calendar): distinguish shadows from own stays
+
+Las sombras conservan la familia del canal con rayado diagonal, fondo atenuado y borde punteado en barras, celdas, vista compacta y lista; las reservas propias siguen sólidas.
+Las barras empiezan por ↳ y la unidad origen; las reservas propias de una noche usan el primer nombre, con unidad, ocupación y fechas completas en tooltips y etiquetas accesibles.
+Encabezado de unidad destacado y leyenda de ocupación con nombre de origen configurado. Tests unitarios y e2e actualizados (Playwright pendiente de CI, sin Docker local). Sin BD ni dependencias.

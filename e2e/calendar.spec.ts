@@ -169,7 +169,7 @@ for (const mobile of [false, true]) {
       await page.getByRole("dialog").getByLabel("Nota (opcional)").fill("Mantenimiento E2E");
       await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
       await expect(page.locator("p[role=status]").filter({ hasText: "Bloqueo creado." })).toBeVisible();
-      await expect(start).toHaveAttribute("aria-label", "2027-12-08: Bloqueado · 2027-12-08 → 2027-12-27 (salida libre). Ver detalle");
+      await expect(start).toHaveAttribute("aria-label", `2027-12-08: ${stay.unitName} · Bloqueado · 2027-12-08 → 2027-12-27 (salida libre). Ver detalle`);
       if (mobile) {
         // Occupied days never enter drag mode, even when held longer than the activation threshold.
         await start.scrollIntoViewIfNeeded();
@@ -246,7 +246,7 @@ test("a refreshed calendar closes the detail when another action removes its blo
   await page.getByRole("region", { name: "Fechas seleccionadas" })
     .getByRole("button", { name: "Bloquear fechas", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
-  await expect(start).toHaveAttribute("aria-label", "2027-12-08: Bloqueado · 2027-12-08 → 2027-12-10 (salida libre). Ver detalle");
+  await expect(start).toHaveAttribute("aria-label", `2027-12-08: ${stay.unitName} · Bloqueado · 2027-12-08 → 2027-12-10 (salida libre). Ver detalle`);
   await start.click();
   await expect(page.getByRole("dialog").getByRole("heading", { name: "Detalle de la estadía" })).toBeVisible();
   // Invoke a separate page action to simulate removal from another flow while the detail stays open.
@@ -284,14 +284,14 @@ test("combined-unit shadow deletes its origin and frees both units", async ({ pa
       .getByRole("button", { name: "Bloquear fechas", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
     await expect(page.locator('[data-date="2027-12-08"]')).toHaveAttribute("aria-label",
-      "2027-12-08: Bloqueado · 2027-12-08 → 2027-12-10 (salida libre). Ver detalle");
+      `2027-12-08: ${stay.unitName} · Bloqueado · 2027-12-08 → 2027-12-10 (salida libre). Ver detalle`);
     await page.goto(`http://app.localhost:3410/app/calendar?month=2027-12&unit=${childId}`);
     await expect(async () => {
       await page.locator('[data-date="2027-12-08"]').click();
       await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
     }).toPass();
     await expect(page.locator('[data-date="2027-12-08"]')).toHaveAttribute("aria-label",
-      `2027-12-08: Ocupada por ${stay.unitName} · 2027-12-08 → 2027-12-10 (salida libre). Ver detalle`);
+      `2027-12-08: E2E child ${childId} · Ocupada por ${stay.unitName} · 2027-12-08 → 2027-12-10 (salida libre). Ver detalle`);
     const shadow = page.getByRole("dialog");
     await expect(shadow.getByRole("heading", { name: `Ocupada por ${stay.unitName}`, exact: true })).toBeVisible();
     await expect(shadow.getByText("Sin nota.", { exact: true })).toBeVisible();
@@ -338,12 +338,12 @@ for (const fromShadow of [false, true]) {
       await page.getByRole("dialog").getByLabel("Nota (opcional)", { exact: true }).fill("Nota de origen");
       await page.getByRole("dialog").getByRole("button", { name: "Bloquear fechas", exact: true }).click();
       await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("aria-label",
-        `${stay.checkIn}: Bloqueado · ${stay.checkIn} → ${stay.checkOut} (salida libre). Ver detalle`);
+        `${stay.checkIn}: ${stay.unitName} · Bloqueado · ${stay.checkIn} → ${stay.checkOut} (salida libre). Ver detalle`);
       if (fromShadow) await page.goto(`http://app.localhost:3410/app/calendar?month=${stay.checkIn.slice(0, 7)}&unit=${childId}`);
       const unitName = fromShadow ? `E2E child ${childId}` : stay.unitName;
       const manualLabel = fromShadow ? `Ocupada por ${stay.unitName}` : "Bloqueado";
       const oldTitle = `${unitName} · ${manualLabel} · ${stay.checkIn} → ${stay.checkOut} (salida libre)`;
-      await expect(page.getByTitle(oldTitle, { exact: true }).and(page.locator('span[aria-hidden="true"]')).first()).toHaveText(manualLabel);
+      await expect(page.getByTitle(oldTitle, { exact: true }).and(page.locator('span[aria-hidden="true"]')).first()).toHaveText(fromShadow ? `↳ ${stay.unitName}` : manualLabel);
       await expect(async () => {
         await page.locator(`[data-date="${stay.checkIn}"]`).click();
         await expect(page.getByRole("dialog")).toBeVisible({ timeout: 1_000 });
@@ -381,9 +381,9 @@ for (const fromShadow of [false, true]) {
       const reservationBars = page.getByTitle(reservationTitle, { exact: true }).and(page.locator('span[aria-hidden="true"]'));
       await expect(page.getByTitle(oldTitle, { exact: true })).toHaveCount(0);
       await expect(reservationBars.first()).toBeVisible();
-      await expect(reservationBars.first()).toHaveText(guestLabel);
+      await expect(reservationBars.first()).toHaveText(fromShadow ? `↳ ${stay.unitName} · Conversión` : (Date.parse(shortenedEnd) - Date.parse(stay.checkIn) === 86400000 ? "Conversión" : guestLabel));
       await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("aria-label",
-        `${stay.checkIn}: ${guestLabel} · ${stay.checkIn} → ${shortenedEnd} (salida libre). Ver detalle`);
+        `${stay.checkIn}: ${unitName} · ${guestLabel} · ${stay.checkIn} → ${shortenedEnd} (salida libre). Ver detalle`);
       const removed = await admin.from("calendar_blocks").select("id").eq("id", original.data!.id);
       expect(removed.error).toBeNull();
       expect(removed.data).toEqual([]);
@@ -391,7 +391,20 @@ for (const fromShadow of [false, true]) {
       expect(booking.error).toBeNull();
       expect(booking.data).toMatchObject({ unit_id: stay.unitId, check_out: shortenedEnd });
       if (fromShadow) await page.reload();
-      await expect(reservationBars.first()).toHaveClass(/bg-emerald-600/);
+      await expect(reservationBars.first()).toHaveAttribute("data-shadow", String(fromShadow));
+      await expect(reservationBars.first()).toHaveClass(fromShadow ? /calendar-shadow/ : /border-solid/);
+      await expect(reservationBars.first()).toHaveClass(fromShadow ? /bg-emerald-100/ : /bg-emerald-700/);
+      if (fromShadow) {
+        await expect(reservationBars.first()).toHaveCSS("background-image", /repeating-linear-gradient/);
+        await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("data-shadow", "true");
+        await page.goto(`http://app.localhost:3410/app/calendar?month=${stay.checkIn.slice(0, 7)}&unit=${stay.unitId}`);
+        const ownBar = page.locator("span[data-shadow=false][title]").first();
+        await expect(ownBar).toHaveClass(/bg-emerald-700/);
+        await expect(ownBar).not.toHaveClass(/calendar-shadow/);
+        await expect(ownBar).toHaveCSS("background-image", "none");
+        await expect(page.getByRole("heading", { name: stay.unitName, exact: true })).toBeVisible();
+        await page.goto(`http://app.localhost:3410/app/calendar?month=${stay.checkIn.slice(0, 7)}&unit=${childId}`);
+      }
       await expect(page.locator(`[data-date="${shortenedEnd}"]`)).toHaveAttribute("aria-label", /Libre/);
       await page.locator(`[data-date="${stay.checkIn}"]`).click();
       await expect(panel.getByText(/Esta reserva tiene pagos registrados/)).toBeVisible();
@@ -510,10 +523,10 @@ test("owner registers a one-night booking without rates with an agreed price and
   const reservationTitle = `${stay.unitName} · Ana E2E · ${stay.checkIn} → ${checkOut} (salida libre)`;
   const reservationBar = page.getByTitle(reservationTitle, { exact: true }).and(page.locator('span[aria-hidden="true"]')).first();
   await expect(reservationBar).toBeVisible();
-  await expect(reservationBar).toHaveText("Ana E2E");
-  await expect(reservationBar).toHaveClass(/bg-rose-500/);
+  await expect(reservationBar).toHaveText("Ana");
+  await expect(reservationBar).toHaveClass(/bg-rose-700/);
   await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("aria-label",
-    `${stay.checkIn}: Ana E2E · ${stay.checkIn} → ${checkOut} (salida libre). Ver detalle`);
+    `${stay.checkIn}: ${stay.unitName} · Ana E2E · ${stay.checkIn} → ${checkOut} (salida libre). Ver detalle`);
   await page.locator(`[data-date="${stay.checkIn}"]`).click();
   const panel = page.getByRole("dialog");
   await expect(panel.getByRole("heading", { name: "Ana E2E" })).toBeVisible();

@@ -35,11 +35,11 @@ export const BOOKING_CHANNEL_LABEL = { direct: "Directo", airbnb: "Airbnb", book
 
 // Never infer channels from notes, UUIDs or external UIDs.
 export const CALENDAR_SOURCES = {
-  booking: { label: "Directa", short: "D", className: "bg-emerald-100 text-emerald-950 border-emerald-500", bar: "bg-emerald-600 text-white" },
-  airbnb: { label: "Airbnb", short: "A", className: "bg-rose-100 text-rose-950 border-rose-500", bar: "bg-rose-500 text-white" },
+  booking: { label: "Directa", short: "D", className: "bg-emerald-100 text-emerald-950 border-emerald-500", bar: "bg-emerald-700 text-white" },
+  airbnb: { label: "Airbnb", short: "A", className: "bg-rose-100 text-rose-950 border-rose-500", bar: "bg-rose-700 text-white" },
   bookingChannel: { label: "Booking", short: "B", className: "bg-blue-100 text-blue-950 border-blue-500", bar: "bg-blue-600 text-white" },
-  manual: { label: "Manual", short: "M", className: "bg-amber-100 text-amber-950 border-amber-500", bar: "bg-zinc-500 text-white" },
-  vrbo: { label: "Vrbo", short: "V", className: "bg-cyan-100 text-cyan-950 border-cyan-500", bar: "bg-cyan-600 text-white" },
+  manual: { label: "Manual", short: "M", className: "bg-amber-100 text-amber-950 border-amber-500", bar: "bg-zinc-600 text-white" },
+  vrbo: { label: "Vrbo", short: "V", className: "bg-cyan-100 text-cyan-950 border-cyan-500", bar: "bg-cyan-700 text-white" },
   other: { label: "Otro", short: "O", className: "bg-violet-100 text-violet-950 border-violet-500", bar: "bg-violet-600 text-white" },
   ical: { label: "iCal · canal sin identificar", short: "I", className: "bg-violet-100 text-violet-950 border-violet-500", bar: "bg-violet-600 text-white" },
 };
@@ -61,6 +61,28 @@ export function calendarBlockPresentation(block: CalendarBlock) {
   const style = blockStyle(origin);
   const guest = firstName(origin.stay?.name ?? null);
   return { style, guest, label: guest ?? (origin.source === "manual" ? "Bloqueado" : origin.source === "booking" ? "Reserva" : style.label) };
+}
+
+/** Shared by bars, month cells, compact overview and list. Fade backgrounds, never text. */
+export function calendarBlockVisual(block: CalendarBlock) {
+  const { style } = calendarBlockPresentation(block);
+  const pattern = block.derived ? "calendar-shadow border border-dotted" : "border border-solid";
+  return {
+    className: `${style.className} ${pattern}`,
+    bar: `${block.derived ? style.className : style.bar} ${pattern}`,
+  };
+}
+
+/** Put the origin first; a one-night own stay uses its first name to fit narrow bars. */
+export function calendarBlockBarLabel(block: CalendarBlock): string {
+  if (block.derived) {
+    const guest = firstName(block.origin?.stay?.name ?? null);
+    return `↳ ${block.origin?.unitName?.trim() || "otra unidad"}${guest ? ` · ${guest}` : ""}`;
+  }
+  if (block.source !== "manual" && daysBetween(block.start, block.end) === 1) {
+    return firstName(block.stay?.name ?? null) ?? blockStyle(block).label;
+  }
+  return calendarBlockLabel(block, "", { includeUnit: false });
 }
 
 /** iCal never supplies a guest name; invite the owner to record it in the stay panel. */
