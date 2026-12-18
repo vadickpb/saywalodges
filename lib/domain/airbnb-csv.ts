@@ -45,14 +45,14 @@ function records(text: string): Map<string, string>[] {
     const c = text[i];
     if (quoted) {
       if (c === '"') {
-        if (text[i + 1] === '"') { if (capture()) cell += '"'; i++; }
+        if (text[i + 1] === '"') { nonempty = true; if (capture()) cell += '"'; i++; }
         else { quoted = false; closed = true; }
-      } else if (capture()) cell += c;
+      } else { if (c.trim()) nonempty = true; if (capture()) cell += c; }
       continue;
     }
-    if (c === ",") { nonempty = true; field(); }
+    if (c === ",") { field(); }
     else if (c === "\n" || c === "\r") { record(); if (c === "\r" && text[i + 1] === "\n") i++; }
-    else if (c === '"' && !started && !closed) { quoted = true; started = true; nonempty = true; }
+    else if (c === '"' && !started && !closed) { quoted = true; started = true; }
     else {
       if (closed || c === '"') throw formatError();
       started = true; if (c.trim()) nonempty = true;

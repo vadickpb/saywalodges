@@ -6,10 +6,10 @@ select ok(not has_function_privilege('anon', 'public.import_airbnb_stay_details(
 insert into public.ical_feeds(id, org_id, unit_id, channel, import_url) values
   ('f1140000-0000-4000-8000-00000000000a', 'bf88f504-051f-4fdc-ab73-4fa12d715817', 'ee204001-0000-4000-8000-000000000001', 'airbnb', 'https://www.airbnb.com/synthetic'),
   ('f1140000-0000-4000-8000-00000000000b', 'ff24bacc-47d2-40bc-9210-f860e98892fd', 'ee204001-0000-4000-8000-000000000002', 'airbnb', 'https://www.airbnb.com/synthetic-other');
-create function pg_temp.sync_csv(p_feed uuid, p_code text) returns boolean language plpgsql as $$
+create function pg_temp.sync_csv(p_feed uuid, p_code text, p_start date default '2039-10-01') returns boolean language plpgsql as $$
 declare t uuid := (public.cron_begin_ical_sync(p_feed)->>'token')::uuid;
 begin return public.cron_finish_ical_sync(p_feed, t, jsonb_build_array(
-  jsonb_build_object('uid', repeat('a', 64), 'start', '2039-10-01', 'end', '2039-10-04', 'code', p_code, 'last4', '0000')), null); end; $$;
+  jsonb_build_object('uid', repeat('a', 64), 'start', p_start::text, 'end', (p_start + 3)::text, 'code', p_code, 'last4', '0000')), null); end; $$;
 select ok(pg_temp.sync_csv('f1140000-0000-4000-8000-00000000000a', 'HMTEST1234'), 'sync owner reservation');
 select ok(pg_temp.sync_csv('f1140000-0000-4000-8000-00000000000b', 'HMOTHER123'), 'sync other org reservation');
 
@@ -55,6 +55,16 @@ set local role authenticated;
 select is(public.fill_airbnb_stay_details('bf88f504-051f-4fdc-ab73-4fa12d715817', 'HMTEST1234', 'CSV Entry', '12345', 3), 'complete', 'replay reports no write');
 select is((select updated_at from public.stay_details where ref_code = 'HMTEST1234'), '2038-01-01'::timestamptz, 'replay leaves updated_at untouched');
 reset role;
+-- Same ref in two feeds: report ambiguity rather than choosing a unit.
+insert into public.units(id, org_id, property_id, name, kind, max_guests, included_guests) values
+  ('e1140000-0000-4000-8000-00000000000c', 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'Synthetic second unit', 'entire_place', 4, 2);
+insert into public.ical_feeds(id, org_id, unit_id, channel, import_url) values
+  ('f1140000-0000-4000-8000-00000000000c', 'bf88f504-051f-4fdc-ab73-4fa12d715817', 'e1140000-0000-4000-8000-00000000000c', 'airbnb', 'https://www.airbnb.com/synthetic-duplicate');
+select ok(pg_temp.sync_csv('f1140000-0000-4000-8000-00000000000c', 'HMTEST1234', '2039-11-01'), 'sync duplicate code on a separate stay');
+set local role authenticated;
+select is(public.fill_airbnb_stay_details('bf88f504-051f-4fdc-ab73-4fa12d715817', 'HMTEST1234', 'CSV Entry', '12345', 3), 'error', 'ambiguous code never chooses a feed');
+reset role;
+delete from public.ical_feeds where id = 'f1140000-0000-4000-8000-00000000000c';
 -- Old details retained after an empty snapshot are not a live reservation match.
 delete from public.calendar_blocks where feed_id = 'f1140000-0000-4000-8000-00000000000a';
 set local role authenticated;

@@ -49,6 +49,7 @@ describe("parseAirbnbCsv", () => {
   });
   it("ignores empty lines in CRLF and LF documents", () => {
     expect(parseAirbnbCsv(csv().replaceAll("\r\n", "\n\n") + "\n\n")).toHaveLength(1);
+    expect(parseAirbnbCsv(csv() + '\r\n"","",  ,\r\n')).toHaveLength(1);
   });
   it("reports missing columns actionably and rejects duplicate headers", () => {
     expect(() => parseAirbnbCsv("Tipo\nReservación")).toThrow("Código de confirmación");

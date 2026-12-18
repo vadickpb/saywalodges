@@ -1,6 +1,6 @@
 -- SD-1140. Additive wrapper: the existing save RPC replaces fields, so CSV fills
 -- must lock the current row and merge inside the transaction, not in JavaScript.
--- No table/grant changes. Rollback: drop import_airbnb_stay_details(uuid,jsonb),
+-- No table changes or table grants. Rollback: drop import_airbnb_stay_details(uuid,jsonb),
 -- then fill_airbnb_stay_details(uuid,text,text,text,integer) from public.
 begin;
 create function public.fill_airbnb_stay_details(
@@ -8,7 +8,8 @@ create function public.fill_airbnb_stay_details(
 ) returns text language plpgsql security definer set search_path = '' as $$
 declare
   s public.stay_details%rowtype;
-  n integer;
+  candidate public.stay_details%rowtype;
+  n integer := 0;
 begin
   if p_org_id is null or not coalesce(private.is_owner(p_org_id), false) then
     raise exception 'not allowed' using errcode = '42501';
@@ -17,18 +18,17 @@ begin
     raise exception 'invalid input' using errcode = '22023';
   end if;
   -- Duplicate codes across feeds are ambiguous: never guess the unit.
-  select count(*) into n from public.stay_details d
-    join public.ical_feeds f on f.id = d.feed_id and f.org_id = d.org_id and f.channel = 'airbnb'
-    where d.org_id = p_org_id and d.ref_code = p_code
-      and exists (select 1 from public.calendar_blocks b where b.org_id = d.org_id and b.feed_id = d.feed_id and b.external_uid = d.external_uid);
-  if n = 0 then return 'missing'; end if;
-  if n > 1 then return 'error'; end if;
-  select d.* into s from public.stay_details d
+  for candidate in select d.* from public.stay_details d
     join public.ical_feeds f on f.id = d.feed_id and f.org_id = d.org_id and f.channel = 'airbnb'
     where d.org_id = p_org_id and d.ref_code = p_code
       and exists (select 1 from public.calendar_blocks b where b.org_id = d.org_id and b.feed_id = d.feed_id and b.external_uid = d.external_uid)
-    for update of d;
-  if not found then return 'missing'; end if;
+    order by d.id for update of d
+  loop
+    n := n + 1;
+    if n > 1 then return 'error'; end if;
+    s := candidate;
+  end loop;
+  if n = 0 then return 'missing'; end if;
   -- Avoid even updating updated_at on repeat imports.
   if not ((s.guest_name is null and nullif(btrim(p_name), '') is not null)
       or (s.guest_phone is null and nullif(btrim(p_phone), '') is not null)
