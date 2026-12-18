@@ -2706,11 +2706,15 @@ Comprobantes y saldos solo para el dueño. Consultas de sesión con RLS, paginad
 sin migraciones ni cambios de BD. «Hoy» primero en navegación y activo solo en `/app`; móvil a una columna, dos desde `md`,
 listas accesibles y objetivos táctiles de 44 px. Vitest de dominio (vacío, fechas, nombres, orden, monedas y límite) y DAL con fallo parcial.
 
-### [ ] SD-1158 · feat(dashboard): menú de 5 secciones
+### [x] SD-1158 · feat(dashboard): menú de 5 secciones
 `M` · Review: `R`
 
-Hoy, Calendario, Reservas (+ Huéspedes, Cotizar), Dinero (Finanzas + Tarifas), Mi web y ajustes
-(Sitio, WhatsApp, Mensajes, Canales), sin borrar rutas.
+Cinco secciones en sidebar y barra móvil: Hoy, Calendario, Reservas (Reservas, Cotizar, Huéspedes), Dinero
+(Finanzas, Tarifas) y Ajustes (Mi web, Canales, Mensajes, WhatsApp, reglas y cuentas de cobro), sin borrar ni
+renombrar rutas. Configuración pura compartida, selección por prefijo más largo (feeds pertenece a Ajustes),
+subpestañas centralizadas con aria-current y objetivos de 44 px. Hub con tarjetas y ancla a cuentas de cobro,
+conservando permisos de dueño. Interruptores de módulos filtran secciones, pestañas y tarjetas; enlace alternativo
+a la primera ruta visible. Vitest cubre cada ruta, rutas hijas, coincidencia exacta de Hoy y módulos ocultos.
 
 ### [ ] SD-1159 · feat(settings): «Estado del sistema» con semáforos
 `M` · Review: `R+S`
