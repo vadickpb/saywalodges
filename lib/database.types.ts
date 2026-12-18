@@ -1768,6 +1768,52 @@ isOneToOne: true
           },
         ];
       };
+      ical_conflict_dismissals: {
+        Row: {
+          dismissed_by: string | null;
+          created_at: string;
+          external_uid: string;
+          feed_id: string;
+          id: string;
+          org_id: string;
+          period: unknown;
+        };
+        ComputedFields: never;
+        Insert: {
+          dismissed_by?: string | null;
+          created_at?: string;
+          external_uid: string;
+          feed_id: string;
+          id?: string;
+          org_id: string;
+          period: unknown;
+        };
+        Update: {
+          dismissed_by?: string | null;
+          created_at?: string;
+          external_uid?: string;
+          feed_id?: string;
+          id?: string;
+          org_id?: string;
+          period?: unknown;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ical_conflict_dismissals_feed_id_org_id_fkey";
+            columns: ["feed_id", "org_id"];
+            isOneToOne: false;
+            referencedRelation: "ical_feeds";
+            referencedColumns: ["id", "org_id"];
+          },
+          {
+            foreignKeyName: "ical_conflict_dismissals_org_id_fkey";
+            columns: ["org_id"];
+            isOneToOne: false;
+            referencedRelation: "organizations";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       sync_conflicts: {
         Row: {
           blocking_sources: Database["public"]["Enums"]["calendar_block_source"][];
@@ -2540,6 +2586,14 @@ isOneToOne: true
           p_rules_en: string; p_rules_es: string; p_wifi_name: string; p_wifi_password: string;
         };
         Returns: undefined;
+      };
+      dismiss_ical_conflict: {
+        Args: { p_org_id: string; p_conflict_id: string };
+        Returns: boolean;
+      };
+      restore_ical_conflict: {
+        Args: { p_org_id: string; p_dismissal_id: string };
+        Returns: boolean;
       };
       fill_airbnb_stay_details: {
         // SD-1140 additive RPC; maintained manually while local Docker is unavailable.

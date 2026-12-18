@@ -7,7 +7,7 @@ vi.mock("@/lib/ical/import", async (original) => ({
   fetchCalendar: vi.fn(),
 }));
 import { fetchCalendar, ImportError } from "@/lib/ical/import";
-import { listSyncConflicts, saveImportUrl, syncFeed } from "./ical-sync";
+import { dismissConflict, restoreConflict, listConflictDismissals, listSyncConflicts, saveImportUrl, syncFeed } from "./ical-sync";
 const org = "bf88f504-051f-4fdc-ab73-4fa12d715817";
 const id = "f3050000-0000-4000-8000-000000000001";
 const token = "f3050000-0000-4000-8000-000000000002";
@@ -34,6 +34,36 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 describe("sync DAL with session client", () => {
+  it.each([
+    [dismissConflict, "dismiss_ical_conflict", "p_conflict_id"],
+    [restoreConflict, "restore_ical_conflict", "p_dismissal_id"],
+  ] as const)("scopes %s to the session org and handles RPC denial", async (operation, rpc, key) => {
+    const f = fake();
+    f.rpc.mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: "private database detail" } });
+    expect(await operation(f.client, org, id)).toBe(true);
+    expect(f.rpc).toHaveBeenCalledWith(rpc, { p_org_id: org, [key]: id });
+    expect(await operation(f.client, org, id)).toBe(false);
+    expect(console.error).not.toHaveBeenCalledWith(expect.stringContaining("private database"));
+  });
+  it("paginates hidden conflicts without exposing UID or actor", async () => {
+    const f = fake();
+    const row = { id, feed_id: id, period: "[2031-01-01,2031-01-03)" };
+    f.builder.range.mockResolvedValueOnce({ data: Array.from({ length: 1000 }, () => row), error: null })
+      .mockResolvedValueOnce({ data: [row], error: null });
+    const rows = await listConflictDismissals(f.client, org);
+    expect(rows).toHaveLength(1001);
+    expect(rows[0]).toEqual({ id, feedId: id, start: "2031-01-01", end: "2031-01-03" });
+    expect(f.builder.eq).toHaveBeenCalledWith("org_id", org);
+    expect(f.builder.range.mock.calls).toEqual([[0, 999], [1000, 1999]]);
+  });
+  it("keeps feeds available before migration and hides database details on other failures", async () => {
+    const f = fake();
+    f.builder.range.mockResolvedValueOnce({ data: null, error: { code: "PGRST205" } });
+    expect(await listConflictDismissals(f.client, org)).toEqual([]);
+    f.builder.range.mockResolvedValueOnce({ data: null, error: { message: "private" } });
+    await expect(listConflictDismissals(f.client, org)).rejects.toThrow("No se pudieron cargar los conflictos ocultos.");
+  });
   it("never fetches when the RPC denies access, lease is busy, or payload is malformed", async () => {
     for (const result of [
       { data: null, error: null },
