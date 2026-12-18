@@ -2541,6 +2541,15 @@ isOneToOne: true
         };
         Returns: undefined;
       };
+      fill_airbnb_stay_details: {
+        // SD-1140 additive RPC; maintained manually while local Docker is unavailable.
+        Args: { p_org_id: string; p_code: string; p_name: string; p_phone: string; p_party: number | null };
+        Returns: string;
+      };
+      import_airbnb_stay_details: {
+        Args: { p_org_id: string; p_rows: Json };
+        Returns: Json;
+      };
       save_stay_details: {
         // The function has no defaults: every argument is sent, the ones that do not apply as null.
         Args: {

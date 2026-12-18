@@ -2657,3 +2657,14 @@ Sin migración ni dependencia nueva.
 Etiquetas compartidas con unidad y huésped o canal en barras, celdas accesibles, lista y tooltips; en una unidad la barra omite la unidad y conserva el nombre completo en la ayuda.
 Las sombras explican la ocupación con la unidad y el huésped del origen. Airbnb sin nombre invita a añadirlo, abre el campo Nombre del huésped con foco y actualiza el calendario al guardar con toast y refresco.
 Ayuda sobre los nombres de Airbnb; tests de etiquetas y texto con caracteres especiales. Sin BD ni dependencias nuevas.
+
+### [x] SD-1140 · feat(calendar): importar detalles de reservas desde CSV de Airbnb
+
+Importador exclusivo del dueño en Calendario → Calendarios para Airbnb y Booking: vista previa de ambos
+formatos españoles de CSV, conteos por resultado y confirmación. Une solo reservas iCal existentes por
+código, sin decidir unidad por anuncio, crear reservas ni importar dinero. Solo rellena nombre, teléfono y
+adultos + niños vacíos; descarta canceladas, Payout y duplicados. Límite de 1 MB / 2000 filas, UTF-8 y
+validación compartida de detalles por fila, con fixtures sintéticos y sin registros de datos personales.
+Una migración aditiva añade un wrapper owner-only de `save_stay_details` con bloqueo de fila: conserva
+ediciones concurrentes y todos los demás detalles. Vitest de parser/acción/DAL y pgTAP de permisos,
+aislamiento e idempotencia (ejecución de BD en CI; Docker local no disponible).
