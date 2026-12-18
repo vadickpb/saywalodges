@@ -10,7 +10,13 @@ import { outstandingBalances, pendingActions, sortStays, type Section, type Toda
 
 type Client = SupabaseClient<Database>;
 type Context = { supabase: Client; orgId: string; isOwner: boolean };
-type Row<K extends keyof Database["public"]["Tables"]> = Database["public"]["Tables"][K]["Row"];
+type Block = Pick<Database["public"]["Tables"]["calendar_blocks"]["Row"], "id" | "booking_id" | "feed_id" | "external_uid" | "unit_id" | "source" | "period">;
+const BLOCK_COLUMNS = "id, booking_id, feed_id, external_uid, unit_id, source, period";
+const DETAIL_COLUMNS = "booking_id, feed_id, external_uid, guest_name, guest_phone, party_size, note, remind_on";
+
+class TodayReadError extends Error {
+  constructor(readonly code: string) { super("Today query failed"); }
+}
 type Result<T> = { data: T[] | null; error: { code?: string } | null };
 
 // Page every bounded query, including hydration: PostgREST's row cap must not silently turn a busy day into "Todo al día".
@@ -18,18 +24,21 @@ async function pages<T>(query: (from: number, to: number) => PromiseLike<Result<
   const rows: T[] = [];
   for (let from = 0; ; from += 500) {
     const result = await query(from, from + 499);
-    if (result.error) throw new Error(result.error.code ?? "QUERY_FAILED");
+    if (result.error) throw new TodayReadError(result.error.code ?? "QUERY_FAILED");
     rows.push(...result.data ?? []);
     if (!result.data || result.data.length < 500) return rows;
   }
 }
 async function section<T>(name: string, read: () => Promise<T>): Promise<Section<T>> {
   try { return { ok: true, data: await read() }; }
-  catch { log("error", "today.read_failed", { outcome: name }); return { ok: false }; }
+  catch (error) {
+    log("error", "today.read_failed", { outcome: name, code: error instanceof TodayReadError ? error.code : "QUERY_FAILED" });
+    return { ok: false };
+  }
 }
 const chunks = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50));
 
-async function hydrate(ctx: Context, blocks: Row<"calendar_blocks">[]): Promise<TodayStay[]> {
+async function hydrate(ctx: Context, blocks: Block[]): Promise<TodayStay[]> {
   if (!blocks.length) return [];
   const { supabase: db, orgId } = ctx;
   const bookingIds = [...new Set(blocks.flatMap((b) => b.booking_id ? [b.booking_id] : []))];
@@ -37,12 +46,12 @@ async function hydrate(ctx: Context, blocks: Row<"calendar_blocks">[]): Promise<
   const unitIds = [...new Set(blocks.map((b) => b.unit_id))];
   const feedIds = [...new Set(blocks.flatMap((b) => b.feed_id ? [b.feed_id] : []))];
   const [bookings, units, feeds, details] = await Promise.all([
-    Promise.all(chunks(bookingIds).map((ids) => pages((a, z) => db.from("bookings").select("*").eq("org_id", orgId).in("id", ids).order("id").range(a, z)))).then((r) => r.flat()),
+    Promise.all(chunks(bookingIds).map((ids) => pages((a, z) => db.from("bookings").select("id, status, guest_name, guest_phone, guest_id, guests").eq("org_id", orgId).in("id", ids).order("id").range(a, z)))).then((r) => r.flat()),
     Promise.all(chunks(unitIds).map((ids) => pages((a, z) => db.from("units").select("id, name").eq("org_id", orgId).in("id", ids).order("id").range(a, z)))).then((r) => r.flat()),
     Promise.all(chunks(feedIds).map((ids) => pages((a, z) => db.from("ical_feeds").select("id, channel").eq("org_id", orgId).in("id", ids).order("id").range(a, z)))).then((r) => r.flat()),
     Promise.all([
-      ...chunks(bookingIds).map((ids) => pages((a, z) => db.from("stay_details").select("*").eq("org_id", orgId).in("booking_id", ids).order("id").range(a, z))),
-      ...chunks(uids).map((ids) => pages((a, z) => db.from("stay_details").select("*").eq("org_id", orgId).in("external_uid", ids).order("id").range(a, z))),
+      ...chunks(bookingIds).map((ids) => pages((a, z) => db.from("stay_details").select(DETAIL_COLUMNS).eq("org_id", orgId).in("booking_id", ids).order("id").range(a, z))),
+      ...chunks(uids).map((ids) => pages((a, z) => db.from("stay_details").select(DETAIL_COLUMNS).eq("org_id", orgId).in("external_uid", ids).order("id").range(a, z))),
     ]).then((r) => r.flat()),
   ]);
   const guestIds = [...new Set(bookings.flatMap((b) => b.guest_id ? [b.guest_id] : []))];
@@ -71,7 +80,7 @@ async function hydrate(ctx: Context, blocks: Row<"calendar_blocks">[]): Promise<
 }
 
 async function readStays(ctx: Context, from: string, end: string) {
-  const blocks = await pages((a, z) => ctx.supabase.from("calendar_blocks").select("*").eq("org_id", ctx.orgId)
+  const blocks = await pages((a, z) => ctx.supabase.from("calendar_blocks").select(BLOCK_COLUMNS).eq("org_id", ctx.orgId)
     .neq("source", "manual").overlaps("period", `[${from},${end})`).order("id").range(a, z));
   return hydrate(ctx, blocks);
 }
@@ -82,25 +91,32 @@ async function readReminders(ctx: Context, today: string) {
   const bookingIds = reminders.flatMap((d) => d.booking_id ? [d.booking_id] : []);
   const uids = reminders.flatMap((d) => d.external_uid ? [d.external_uid] : []);
   const blocks = (await Promise.all([
-    ...chunks(bookingIds).map((ids) => pages((a, z) => db.from("calendar_blocks").select("*").eq("org_id", orgId).neq("source", "manual").in("booking_id", ids).order("id").range(a, z))),
-    ...chunks(uids).map((ids) => pages((a, z) => db.from("calendar_blocks").select("*").eq("org_id", orgId).neq("source", "manual").in("external_uid", ids).order("id").range(a, z))),
+    ...chunks(bookingIds).map((ids) => pages((a, z) => db.from("calendar_blocks").select(BLOCK_COLUMNS).eq("org_id", orgId).neq("source", "manual").in("booking_id", ids).order("id").range(a, z))),
+    ...chunks(uids).map((ids) => pages((a, z) => db.from("calendar_blocks").select(BLOCK_COLUMNS).eq("org_id", orgId).neq("source", "manual").in("external_uid", ids).order("id").range(a, z))),
   ])).flat();
   return sortStays((await hydrate(ctx, [...new Map(blocks.map((b) => [b.id, b])).values()])).filter((s) => s.remindOn === today));
 }
 
 async function readBalances(ctx: Context, today: string) {
   const { supabase: db, orgId } = ctx;
-  const bookings = await pages((a, z) => db.from("bookings").select("*, units(name), guest:guests(name)").eq("org_id", orgId)
+  const bookings = await pages((a, z) => db.from("bookings").select("id, check_in, check_out, guest_name, currency, total_cents, units(name), guest:guests(name)").eq("org_id", orgId)
     .eq("status", "confirmed").gte("check_out", today).order("check_in").order("id").range(a, z));
   const ids = bookings.map((b) => b.id);
   const [payments, details] = await Promise.all([
     Promise.all(chunks(ids).map((batch) => pages((a, z) => db.from("payments").select("booking_id, amount_cents, status").eq("org_id", orgId).eq("status", "approved").in("booking_id", batch).order("id").range(a, z)))).then((r) => r.flat()),
     Promise.all(chunks(ids).map((batch) => pages((a, z) => db.from("stay_details").select("booking_id, guest_name").eq("org_id", orgId).in("booking_id", batch).order("id").range(a, z)))).then((r) => r.flat()),
   ]);
+  const nameByBooking = new Map(details.map((d) => [d.booking_id, d.guest_name]));
+  const paymentsByBooking = new Map<string, { amountCents: number; status: string }[]>();
+  for (const payment of payments) {
+    const rows = paymentsByBooking.get(payment.booking_id) ?? [];
+    rows.push({ amountCents: payment.amount_cents, status: payment.status });
+    paymentsByBooking.set(payment.booking_id, rows);
+  }
   return outstandingBalances(bookings.map((b) => ({
-    id: b.id, bookingId: b.id, unit: b.units?.name ?? "—", name: details.find((d) => d.booking_id === b.id)?.guest_name ?? b.guest_name ?? b.guest?.name ?? null,
+    id: b.id, bookingId: b.id, unit: b.units?.name ?? "—", name: nameByBooking.get(b.id) ?? b.guest_name ?? b.guest?.name ?? null,
     phone: null, guests: null, channel: "direct", checkIn: b.check_in, checkOut: b.check_out, note: null, remindOn: null,
-    currency: b.currency, totalCents: b.total_cents, payments: payments.filter((p) => p.booking_id === b.id).map((p) => ({ amountCents: p.amount_cents, status: p.status })),
+    currency: b.currency, totalCents: b.total_cents, payments: paymentsByBooking.get(b.id) ?? [],
   })));
 }
 
@@ -108,14 +124,16 @@ async function readActions(ctx: Context, today: string, now: Date) {
   const { supabase: db, orgId } = ctx;
   const count = async (query: PromiseLike<{ count: number | null; error: { code?: string } | null }>) => {
     const r = await query;
-    if (r.error) throw new Error("QUERY_FAILED");
+    if (r.error) throw new TodayReadError(r.error.code ?? "QUERY_FAILED");
     return r.count ?? 0;
   };
+  // ical_feeds SELECT is column-granted (20261029120000_ical_sync.sql): last_error is readable; failing_since is internal.
+  // Other tables read here retain table-level SELECT for authenticated, with RLS scoping the rows.
   const [vouchers, waiting, conflicts, failing, upcoming] = await Promise.all([
     ctx.isOwner ? count(db.from("bookings").select("id, payments!inner(id)", { count: "exact", head: true }).eq("org_id", orgId).eq("status", "pending_payment").eq("payments.status", "pending_review")) : 0,
     count(db.from("bookings").select("id", { count: "exact", head: true }).eq("org_id", orgId).eq("status", "pending_payment").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`)),
     count(db.from("sync_conflicts").select("id", { count: "exact", head: true }).eq("org_id", orgId)),
-    count(db.from("ical_feeds").select("id", { count: "exact", head: true }).eq("org_id", orgId).or("failing_since.not.is.null,last_error.not.is.null")),
+    count(db.from("ical_feeds").select("id", { count: "exact", head: true }).eq("org_id", orgId).not("last_error", "is", null)),
     readStays(ctx, today, addDays(today, 30)),
   ]);
   const unnamed = sortStays(upcoming.filter((s) => !s.bookingId && s.channel === "airbnb" && s.checkIn >= today && s.checkIn < addDays(today, 30) && !s.name));

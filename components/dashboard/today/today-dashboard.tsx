@@ -11,6 +11,7 @@ function TodaySection({ title, children }: { title: string; children: ReactNode 
   return <section aria-label={title}><Card className="gap-4"><CardHeader><h2 className="text-lg font-semibold">{title}</h2></CardHeader><CardContent>{children}</CardContent></Card></section>;
 }
 function StayRow({ stay, note = false }: { stay: TodayStay; note?: boolean }) {
+  const dialablePhone = stay.phone?.replace(/[^+\d]/g, "") ?? "";
   return <li className="space-y-1 border-b py-2 last:border-0">
     <Link href={stayHref(stay)} className="block min-h-11 rounded py-2 hover:underline focus-visible:outline-2">
       <span className="block font-medium">{stay.unit} · {stayName(stay)}</span>
@@ -20,7 +21,7 @@ function StayRow({ stay, note = false }: { stay: TodayStay; note?: boolean }) {
       </span>
       {note && <span className="mt-1 block whitespace-pre-wrap text-sm">{stay.note ?? "Sin nota"}</span>}
     </Link>
-    {stay.phone && <a className="inline-flex min-h-11 items-center rounded text-sm underline" href={`tel:${stay.phone.replace(/[^+\d]/g, "")}`}>{stay.phone}</a>}
+    {/\d/.test(dialablePhone) && <a className="inline-flex min-h-11 items-center rounded text-sm underline" href={`tel:${dialablePhone}`}>{stay.phone}</a>}
   </li>;
 }
 function Movements({ title, section, today, field, empty }: { title: string; section: Section<TodayStay[]>; today: string; field: "checkIn" | "checkOut"; empty: string }) {

@@ -2696,7 +2696,6 @@ Un periodo distinto vuelve a avisar. RPC y RLS solo para el dueño, organizació
 con UUID validado y errores genéricos. Migración aditiva y pgTAP de permisos, sync, restauración y cascada;
 Vitest de DAL/acciones. pgTAP/e2e se ejecutan en CI (Docker no disponible localmente).
 
-
 ### [x] SD-1157 · feat(dashboard): pantalla «Hoy»
 `M` · Review: `R+S`
 
