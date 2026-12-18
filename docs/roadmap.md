@@ -2665,6 +2665,8 @@ formatos españoles de CSV, conteos por resultado y confirmación. Une solo rese
 código, sin decidir unidad por anuncio, crear reservas ni importar dinero. Solo rellena nombre, teléfono y
 adultos + niños vacíos; descarta canceladas, Payout y duplicados. Límite de 1 MB / 2000 filas, UTF-8 y
 validación compartida de detalles por fila, con fixtures sintéticos y sin registros de datos personales.
+Los campos inválidos se omiten con aviso de importación parcial; solo código/fechas inválidos o la ausencia
+de datos aprovechables rechazan la fila. Cabecera limitada a 100 columnas y redirección de sesión conservada.
 Una migración aditiva añade un wrapper owner-only de `save_stay_details` con bloqueo de fila: conserva
 ediciones concurrentes y todos los demás detalles. Vitest de parser/acción/DAL y pgTAP de permisos,
 aislamiento e idempotencia (ejecución de BD en CI; Docker local no disponible).

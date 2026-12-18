@@ -56,7 +56,7 @@ export async function importAirbnbDetails(rows: AirbnbCsvRow[], expectedOrgId: s
   for (const row of rows) {
     if (row.status !== "valid") { result.push({ line: row.line, code: row.code, status: row.status, reason: row.reason }); continue; }
     const guest = airbnbGuestSchema.parse(row.guest);
-    const base = { line: row.line, code: guest.code, name: guest.name };
+    const base = { line: row.line, code: guest.code, name: guest.name, ...(row.warnings?.length ? { warnings: row.warnings } : {}) };
     if (apply) {
       const status = applied.get(row.line) ?? "error";
       result.push({ ...base, status,

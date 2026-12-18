@@ -33,9 +33,6 @@ describe("parseAirbnbCsv", () => {
     expect(parseAirbnbCsv(csv([{ "Estado de la reservación": "Cancelado por Airbnb" }, {}])).map((r) => r.status)).toEqual(["ignored", "valid"]);
   });
   it.each([
-    { Contacto: "not a phone" }, { Contacto: "1234" }, { Contacto: "1".repeat(31) },
-    { Huésped: "Synthetic\u0001Name" }, { Huésped: "Test\nName" }, { Huésped: "x".repeat(201) },
-    { Adultos: "60", Niños: "1" }, { Adultos: "0", Niños: "0" }, { Adultos: "1.5" }, { Niños: "-1" },
     { "Fecha de inicio": "02/29/2027" }, { "Fecha de inicio": "2026-12-20" }, { "Fecha de finalización": "12/19/2026" },
     { "Fecha de la reservación": "13/01/2026" }, { "Código de confirmación": "HM<script>" },
   ])("isolates invalid row values %j without leaking them in the reason", (invalid) => {
@@ -43,6 +40,35 @@ describe("parseAirbnbCsv", () => {
     expect(rows[0]).toMatchObject({ status: "error" });
     expect(rows[0]).not.toHaveProperty("guest");
     expect(rows[1]).toMatchObject({ status: "valid" });
+  });
+  it.each([
+    { values: { Contacto: "not a phone" }, omitted: "phone", warning: "sin teléfono" },
+    { values: { Contacto: "1234" }, omitted: "phone", warning: "sin teléfono" },
+    { values: { Contacto: "1".repeat(31) }, omitted: "phone", warning: "sin teléfono" },
+    { values: { Huésped: "Synthetic\u0001Name" }, omitted: "name", warning: "sin nombre" },
+    { values: { Huésped: "Test\nName" }, omitted: "name", warning: "sin nombre" },
+    { values: { Huésped: "x".repeat(201) }, omitted: "name", warning: "sin nombre" },
+    { values: { Adultos: "" }, omitted: "party", warning: "sin cantidad de huéspedes" },
+    { values: { Niños: "" }, omitted: "party", warning: "sin cantidad de huéspedes" },
+    { values: { Adultos: "60", Niños: "1" }, omitted: "party", warning: "sin cantidad de huéspedes" },
+    { values: { Adultos: "0", Niños: "0" }, omitted: "party", warning: "sin cantidad de huéspedes" },
+    { values: { Adultos: "1.5" }, omitted: "party", warning: "sin cantidad de huéspedes" },
+    { values: { Niños: "-1" }, omitted: "party", warning: "sin cantidad de huéspedes" },
+  ])("keeps useful fields and warns when $omitted is unusable", ({ values, omitted, warning }) => {
+    const [row] = parseAirbnbCsv(csv([values]));
+    expect(row).toMatchObject({ status: "valid", guest: { [omitted]: null }, warnings: [warning] });
+    if (row.status === "valid" && omitted !== "name") expect(row.guest.name).toBe(base.Huésped);
+    if (row.status === "valid" && omitted !== "phone") expect(row.guest.phone).toBe(base.Contacto);
+  });
+  it("rejects a row with no usable details", () => {
+    const [row] = parseAirbnbCsv(csv([{ Huésped: "", Contacto: "bad", Adultos: "", Niños: "" }]));
+    expect(row).toMatchObject({ status: "error", reason: expect.stringContaining("No hay datos aprovechables") });
+    expect(row).not.toHaveProperty("guest");
+  });
+  it("does not accept a duplicate even when the first reservation has an error", () => {
+    const rows = parseAirbnbCsv(csv([{ "Fecha de inicio": "invalid" }, {}]));
+    expect(rows.map((r) => r.status)).toEqual(["error", "ignored"]);
+    expect(rows[1]).toMatchObject({ reason: "Código duplicado." });
   });
   it("accepts a leap date and blank optional name/phone", () => {
     expect(parseAirbnbCsv(csv([{ "Fecha de inicio": "02/29/2028", "Fecha de finalización": "03/01/2028", Huésped: "", Contacto: "" }]))[0]).toMatchObject({ status: "valid", guest: { name: null, phone: null } });
@@ -54,6 +80,11 @@ describe("parseAirbnbCsv", () => {
   it("reports missing columns actionably and rejects duplicate headers", () => {
     expect(() => parseAirbnbCsv("Tipo\nReservación")).toThrow("Código de confirmación");
     expect(() => parseAirbnbCsv(csv([{}], [...pending, "Huésped"]))).toThrow("No se pudo leer");
+  });
+  it("accepts 100 header columns and rejects 101 before processing records", () => {
+    const columns = [...pending, ...Array.from({ length: 100 - pending.length }, (_, i) => `Extra ${i}`)];
+    expect(parseAirbnbCsv(csv([{}], columns))[0]).toMatchObject({ status: "valid" });
+    expect(() => parseAirbnbCsv(csv([{}], [...columns, "Extra final"]))).toThrow("No se pudo leer el CSV");
   });
   it("rejects empty files and malformed quoting; isolates incorrect column counts", () => {
     expect(() => parseAirbnbCsv("\ufeff\r\n")).toThrow("vacío");

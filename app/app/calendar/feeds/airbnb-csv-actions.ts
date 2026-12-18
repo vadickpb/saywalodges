@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { unstable_rethrow } from "next/navigation";
 import { AIRBNB_CSV_MAX_BYTES, AirbnbCsvError, parseAirbnbCsv, type AirbnbImportRow } from "@/lib/domain/airbnb-csv";
 import { AIRBNB_IMPORT_ERROR, importAirbnbDetails, requireAirbnbImportOwner } from "@/lib/dal/airbnb-csv";
 
@@ -22,6 +23,7 @@ export async function airbnbCsvAction(form: FormData): Promise<AirbnbCsvState> {
     const rows = parseAirbnbCsv(text);
     return { rows: await importAirbnbDetails(rows, input.data.orgId, input.data.mode === "apply"), applied: input.data.mode === "apply" };
   } catch (error) {
+    unstable_rethrow(error);
     // Do not log errors, file names, row payloads, names, or phones.
     return { error: error instanceof AirbnbCsvError ? error.message : AIRBNB_IMPORT_ERROR };
   }

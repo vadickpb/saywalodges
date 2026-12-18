@@ -64,6 +64,13 @@ describe("Airbnb CSV owner DAL", () => {
     await expect(importAirbnbDetails([{ line: 2, code: guest.code, status: "valid", guest: { ...guest, phone: "bad" } }], ORG, true)).rejects.toThrow();
     expect(rpc).not.toHaveBeenCalled();
   });
+  it("keeps partial-import warnings in preview and result and sends only useful values", async () => {
+    const partial: AirbnbCsvRow[] = [{ line: 2, code: guest.code, status: "valid", guest: { ...guest, phone: null }, warnings: ["sin teléfono"] }];
+    from.mockImplementation((table) => table === "stay_details" ? query([saved]) : query([{ feed_id: FEED, external_uid: UID }]));
+    expect((await importAirbnbDetails(partial, ORG, false))[0]).toMatchObject({ status: "ready", warnings: ["sin teléfono"] });
+    expect((await importAirbnbDetails(partial, ORG, true))[0]).toMatchObject({ status: "updated", warnings: ["sin teléfono"] });
+    expect(rpc).toHaveBeenCalledWith("import_airbnb_stay_details", { p_org_id: ORG, p_rows: [{ ...guest, phone: null }] });
+  });
   it("batches writes and treats failed or malformed batch responses as safe per-row errors", async () => {
     rpc.mockResolvedValueOnce({ error: { message: "private database message" } }).mockResolvedValueOnce({ data: "invalid", error: null });
     const many = Array.from({ length: 51 }, (_, i): AirbnbCsvRow => ({ line: i + 2, code: guest.code, status: "valid", guest }));

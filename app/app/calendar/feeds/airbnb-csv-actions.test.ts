@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { redirect } from "next/navigation";
 const { owner, run } = vi.hoisted(() => ({ owner: vi.fn(), run: vi.fn() }));
 vi.mock("@/lib/dal/airbnb-csv", () => ({ AIRBNB_IMPORT_ERROR: "No se pudo importar.", requireAirbnbImportOwner: owner, importAirbnbDetails: run }));
 import { airbnbCsvAction } from "./airbnb-csv-actions";
@@ -26,6 +27,11 @@ describe("airbnbCsvAction", () => {
   it("authorizes before examining the file and hides internal errors", async () => {
     owner.mockRejectedValue(new Error("private database message"));
     expect(await airbnbCsvAction(form("bad csv"))).toEqual({ error: "No se pudo importar." });
+    expect(run).not.toHaveBeenCalled();
+  });
+  it("preserves the session redirect instead of turning it into an import error", async () => {
+    owner.mockImplementationOnce(async () => redirect("/login"));
+    await expect(airbnbCsvAction(form())).rejects.toMatchObject({ digest: expect.stringContaining("NEXT_REDIRECT") });
     expect(run).not.toHaveBeenCalled();
   });
   it("returns actionable safe parser errors", async () => {

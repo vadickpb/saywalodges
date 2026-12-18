@@ -44,7 +44,7 @@ export function AirbnbCsvImport({ orgId }: { orgId: string }) {
       <div className="max-h-96 overflow-auto"><table className="w-full text-left text-sm">
         <caption className="sr-only">{state.applied ? "Resultado de la importación" : "Vista previa sin guardar"}</caption>
         <thead><tr><th className="p-2">Fila</th><th className="p-2">Código</th><th className="p-2">Huésped</th><th className="p-2">Resultado</th></tr></thead>
-        <tbody>{state.rows.map((r) => <tr key={r.line} className="border-t"><td className="p-2">{r.line}</td><td className="p-2">{r.code ?? "—"}</td><td className="p-2">{r.name ?? "—"}</td><td className="p-2">{AIRBNB_IMPORT_LABELS[r.status]}{r.reason && <p className="text-muted-foreground">{r.reason}</p>}</td></tr>)}</tbody>
+        <tbody>{state.rows.map((r) => <tr key={r.line} className="border-t"><td className="p-2">{r.line}</td><td className="p-2">{r.code ?? "—"}</td><td className="p-2">{r.name ?? "—"}</td><td className="p-2">{r.status === "ready" && r.warnings?.length ? `Se completará parcialmente (${r.warnings.join(", ")})` : AIRBNB_IMPORT_LABELS[r.status]}{r.status !== "ready" && !!r.warnings?.length && <p className="text-muted-foreground">Aviso: {r.warnings.join(", ")}</p>}{r.reason && <p className="text-muted-foreground">{r.reason}</p>}</td></tr>)}</tbody>
       </table></div>
       {!state.applied && <Button type="button" disabled={pending || !state.rows.some((r) => r.status === "ready")} onClick={() => submit("apply")}>Confirmar importación</Button>}
       {state.applied && <p className="text-sm">Importación terminada. Puedes volver a previsualizar el archivo: los campos completados se conservarán.</p>}
