@@ -11,7 +11,7 @@ export default async function SettingsPage() {
       <div className="space-y-6">
         <SettingsHub hiddenHrefs={disabledNavHrefs()} isOwner={false} />
         <Card>
-          <CardHeader><CardTitle>Ajustes</CardTitle></CardHeader>
+          <CardHeader><CardTitle>Cuentas de cobro</CardTitle></CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground">Solo el dueño puede gestionar las cuentas de cobro. Pídele que lo haga o que cambie tu rol.</p>
           </CardContent>

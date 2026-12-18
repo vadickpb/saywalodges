@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeSection, activeTab, NAV_SECTIONS, settingsHubRoutes, visibleSections } from "./nav";
+import { activeSection, activeTab, NAV_SECTIONS, routeHref, settingsHubRoutes, visibleSections } from "./nav";
 import { MODULE_NAV_HREFS } from "./modules";
 
 describe("dashboard navigation", () => {
@@ -67,8 +67,38 @@ describe("dashboard navigation", () => {
   it("shows only usable hub cards to staff and preserves the payment anchor for owners", () => {
     expect(settingsHubRoutes(false).map((route) => route.label)).toEqual(["Mi web", "WhatsApp"]);
     expect(settingsHubRoutes(true)).toHaveLength(5);
-    expect(settingsHubRoutes(true).find((route) => route.href === "/app/settings")?.hub?.anchor).toBe("payment-accounts");
+    expect(settingsHubRoutes(true).find((route) => route.href === "/app/settings")?.anchor).toBe("payment-accounts");
     expect(settingsHubRoutes(false, MODULE_NAV_HREFS.whatsapp).map((route) => route.label)).toEqual(["Mi web"]);
+  });
+
+  it("filters owner-only routes from staff tabs and cards using the same visibility rules", () => {
+    const sections = visibleSections([], false);
+    const settings = sections.find((section) => section.id === "settings");
+    expect(settings?.routes.map((route) => route.label)).toEqual(["Mi web", "WhatsApp"]);
+    expect(sections.flatMap((section) => section.routes).every((route) => !route.ownerOnly)).toBe(true);
+    expect(settingsHubRoutes(false).every((route) => !route.ownerOnly)).toBe(true);
+    for (const route of NAV_SECTIONS.flatMap((section) => section.routes).filter((route) => route.ownerOnly)) {
+      expect(activeTab(route.href, [], false)).toBeUndefined();
+    }
+    expect(activeSection("/app/settings", [], false)?.routes).toEqual(settings?.routes);
+  });
+
+  it("uses the first visible section route for staff and combines role and module filters", () => {
+    expect(visibleSections([], false).find((section) => section.id === "settings")?.href).toBe("/app/site");
+    const hidden = ["/app/site", ...MODULE_NAV_HREFS.whatsapp];
+    expect(visibleSections(["/app/site"], false).find((section) => section.id === "settings")?.href).toBe("/app/whatsapp");
+    expect(visibleSections(hidden, false).some((section) => section.id === "settings")).toBe(false);
+    expect(settingsHubRoutes(false, hidden)).toEqual([]);
+    expect(activeSection("/app/whatsapp", hidden, false)).toBeUndefined();
+    expect(activeSection("/app/site/photos", [], false)?.href).toBe("/app/site");
+  });
+
+  it("links the accounts tab to the payment section without changing pathname matching", () => {
+    const tab = activeTab("/app/settings");
+    expect(tab).toBeDefined();
+    if (tab) expect(routeHref(tab)).toBe("/app/settings#payment-accounts");
+    const site = activeTab("/app/site/photos");
+    if (site) expect(routeHref(site)).toBe("/app/site");
   });
 
   it("hides children but preserves siblings when filtering a prefix", () => {

@@ -114,7 +114,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <html lang="es" className={`${geist.variable} h-full antialiased`}>
       <body className={cn("dashboard min-h-screen", isDark && "dark")}>
         <div className="flex min-h-screen flex-col md:flex-row">
-          <DashboardNav hiddenHrefs={disabledNavHrefs()} />
+          <DashboardNav hiddenHrefs={disabledNavHrefs()} isOwner={activeOrg.role === "owner"} />
 
           <div className="flex min-h-screen min-w-0 flex-1 flex-col pb-16 md:pb-0">
             {env.DEMO_MODE === "true" && (
@@ -144,7 +144,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
               </div>
             </header>
 
-            <main className="flex-1 p-4 md:p-6 print:p-0"><SectionTabs hiddenHrefs={disabledNavHrefs()} />{children}</main>
+            <main className="flex-1 p-4 md:p-6 print:p-0"><SectionTabs hiddenHrefs={disabledNavHrefs()} isOwner={activeOrg.role === "owner"} />{children}</main>
           </div>
         </div>
         <Toaster theme={isDark ? "dark" : "light"} />

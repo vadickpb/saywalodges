@@ -3,7 +3,9 @@ export type NavRoute = {
   href: string;
   label: string;
   icon: NavIcon;
-  hub?: { title: string; description: string; anchor?: string; ownerOnly?: boolean };
+  ownerOnly?: boolean;
+  anchor?: string;
+  hub?: { title: string; description: string };
 };
 export type NavSection = {
   id: string;
@@ -27,11 +29,11 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   ] },
   { id: "settings", label: "Ajustes", href: "/app/settings", icon: "settings", routes: [
     { href: "/app/site", label: "Mi web", icon: "web", hub: { title: "Mi web", description: "Personaliza tu sitio, fotos y alojamientos." } },
-    { href: "/app/calendar/feeds", label: "Canales (Airbnb/Booking)", icon: "channels", hub: { title: "Canales (Airbnb/Booking)", description: "Conecta y sincroniza tus calendarios externos.", ownerOnly: true } },
-    { href: "/app/settings/messages", label: "Mensajes", icon: "messages", hub: { title: "Mensajes para huéspedes", description: "Prepara la bienvenida, las reglas y la salida.", ownerOnly: true } },
+    { href: "/app/calendar/feeds", label: "Canales (Airbnb/Booking)", icon: "channels", ownerOnly: true, hub: { title: "Canales (Airbnb/Booking)", description: "Conecta y sincroniza tus calendarios externos." } },
+    { href: "/app/settings/messages", label: "Mensajes", icon: "messages", ownerOnly: true, hub: { title: "Mensajes para huéspedes", description: "Prepara la bienvenida, las reglas y la salida." } },
     { href: "/app/whatsapp", label: "WhatsApp", icon: "whatsapp", hub: { title: "WhatsApp", description: "Consulta tus mensajes y conversaciones." } },
-    { href: "/app/settings/whatsapp", label: "Reglas WhatsApp", icon: "whatsapp" },
-    { href: "/app/settings", label: "Cuentas de cobro", icon: "wallet", hub: { title: "Cuentas de cobro", description: "Administra dónde recibes los pagos de tus huéspedes.", anchor: "payment-accounts", ownerOnly: true } },
+    { href: "/app/settings/whatsapp", label: "Reglas WhatsApp", icon: "whatsapp", ownerOnly: true },
+    { href: "/app/settings", label: "Cuentas de cobro", icon: "wallet", ownerOnly: true, anchor: "payment-accounts", hub: { title: "Cuentas de cobro", description: "Administra dónde recibes los pagos de tus huéspedes." } },
   ] },
 ];
 
@@ -39,9 +41,9 @@ function matches(pathname: string, href: string): boolean {
   return pathname === href || (href !== "/app" && pathname.startsWith(`${href}/`));
 }
 
-export function visibleSections(hiddenHrefs: readonly string[] = []): NavSection[] {
+export function visibleSections(hiddenHrefs: readonly string[] = [], isOwner = true): NavSection[] {
   return NAV_SECTIONS.flatMap((section) => {
-    const routes = section.routes.filter((route) => !hiddenHrefs.some((hidden) => matches(route.href, hidden)));
+    const routes = section.routes.filter((route) => (!route.ownerOnly || isOwner) && !hiddenHrefs.some((hidden) => matches(route.href, hidden)));
     if (!routes.length) return [];
     return [{ ...section, routes, href: routes.find((route) => route.href === section.href)?.href ?? routes[0].href }];
   });
@@ -54,19 +56,27 @@ function activeMatch(pathname: string) {
     .sort((a, b) => b.route.href.length - a.route.href.length)[0];
 }
 
-export function activeSection(pathname: string, hiddenHrefs: readonly string[] = []): NavSection | undefined {
+export function activeSection(pathname: string, hiddenHrefs: readonly string[] = [], isOwner = true): NavSection | undefined {
   const match = activeMatch(pathname);
   if (!match) return undefined;
-  return visibleSections(hiddenHrefs).find((section) => section.id === match.section.id && section.routes.some((route) => route.href === match.route.href));
+  if (hiddenHrefs.some((hidden) => matches(pathname, hidden))) return undefined;
+  // Staff can still open the settings hub and owner-only notices, with only usable tabs shown.
+  return visibleSections(hiddenHrefs, isOwner).find((section) => section.id === match.section.id && (
+    section.routes.some((route) => route.href === match.route.href) || (!isOwner && match.route.ownerOnly)
+  ));
 }
 
-export function activeTab(pathname: string, hiddenHrefs: readonly string[] = []): NavRoute | undefined {
+export function activeTab(pathname: string, hiddenHrefs: readonly string[] = [], isOwner = true): NavRoute | undefined {
   const match = activeMatch(pathname);
-  return activeSection(pathname, hiddenHrefs)?.routes.find((route) => route.href === match?.route.href);
+  return activeSection(pathname, hiddenHrefs, isOwner)?.routes.find((route) => route.href === match?.route.href);
 }
 
 /** Card visibility only; each destination keeps its existing server authorization. */
 export function settingsHubRoutes(isOwner: boolean, hiddenHrefs: readonly string[] = []): NavRoute[] {
-  const routes = visibleSections(hiddenHrefs).find((section) => section.id === "settings")?.routes ?? [];
-  return routes.filter((route) => route.hub && (!route.hub.ownerOnly || isOwner));
+  const routes = visibleSections(hiddenHrefs, isOwner).find((section) => section.id === "settings")?.routes ?? [];
+  return routes.filter((route) => route.hub);
+}
+
+export function routeHref(route: NavRoute): string {
+  return route.anchor ? `${route.href}#${route.anchor}` : route.href;
 }
