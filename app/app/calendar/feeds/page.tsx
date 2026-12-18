@@ -1,4 +1,5 @@
 import { IcalImportForm } from "@/components/dashboard/ical-import-form";
+import { AirbnbCsvImport } from "@/components/dashboard/airbnb-csv-import";
 import { listSyncConflicts, SYNC_ERRORS } from "@/lib/dal/ical-sync";
 import Link from "next/link";
 import { headers } from "next/headers";
@@ -35,6 +36,7 @@ export default async function CalendarFeedsPage() {
         Quien tenga el enlace puede ver tus fechas ocupadas: si se filtra, regéneralo y el anterior deja de funcionar.
       </p>
 
+      <AirbnbCsvImport key={activeOrg.id} orgId={activeOrg.id} />
       <Card>
         <CardContent className="pt-6">
           <IcalFeedForm action={createFeedAction} units={units.filter((u) => u.active).map((u) => ({ id: u.id, name: u.name }))} />
