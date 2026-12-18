@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIRBNB_CSV_MAX_BYTES, parseAirbnbCsv } from "./airbnb-csv";
+import { AIRBNB_CSV_MAX_BYTES, parseAirbnbCsv, airbnbListings, airbnbMappingSchema } from "./airbnb-csv";
 
 // Synthetic fixtures only. No owner exports, bank details, or real guest data.
 const pending = ["Fecha", "Tipo", "Código de confirmación", "Estado de la reservación", "Fecha de la reservación", "Fecha de inicio", "Fecha de finalización", "Noches", "Huésped", "Contacto", "Adultos", "Niños", "Bebés", "Anuncio", "Detalles", "Código de referencia", "Moneda", "Monto", "Tarifa por servicio", "Tarifa de limpieza", "Ingresos brutos", "Impuestos liquidados por Airbnb", "Ingresos del año"];
@@ -10,7 +10,7 @@ const csv = (rows: Record<string, string | undefined>[] = [{}], headers = pendin
 
 describe("parseAirbnbCsv", () => {
   it.each([{ headers: pending }, { headers: full }])("accepts both Airbnb formats with BOM and ignores infants and money", ({ headers }) => {
-    expect(parseAirbnbCsv(csv([{}], headers))).toEqual([{ line: 2, code: "HMTEST1234", status: "valid", guest: { code: "HMTEST1234", name: "Huésped Sintético", phone: "+51 (999) 000-000", party: 3 } }]);
+    expect(parseAirbnbCsv(csv([{}], headers))).toEqual([{ line: 2, code: "HMTEST1234", status: "valid", listing: "Villa de prueba", start: "2026-12-20", end: "2026-12-23", guest: { code: "HMTEST1234", name: "Huésped Sintético", phone: "+51 (999) 000-000", party: 3 } }]);
   });
   it("accepts headers in arbitrary order and unicode, commas, escaped quotes", () => {
     const rows = parseAirbnbCsv(csv([{ Huésped: 'María, "Prueba" 山', Anuncio: "2 Casas" }], [...pending].reverse()));
@@ -97,5 +97,20 @@ describe("parseAirbnbCsv", () => {
     expect(() => parseAirbnbCsv("é".repeat(AIRBNB_CSV_MAX_BYTES / 2 + 1))).toThrow("1 MB");
     expect(parseAirbnbCsv(csv(Array.from({ length: 2000 }, () => ({ Tipo: "Payout" }))))).toHaveLength(2000);
     expect(() => parseAirbnbCsv(csv(Array.from({ length: 2001 }, () => ({ Tipo: "Payout" }))))).toThrow("2000 filas");
+  });
+});
+
+describe("listing mapping", () => {
+  it("lists distinct CSV listings and retains dates without financial details", () => {
+    const rows = parseAirbnbCsv(csv([{}, { Anuncio: "Casa completa", "Código de confirmación": "HMOTHER123" }, { "Código de confirmación": "HMTHIRD123" }]));
+    expect(airbnbListings(rows)).toEqual(["Villa de prueba", "Casa completa"]);
+    expect(rows[0]).toMatchObject({ listing: "Villa de prueba", start: "2026-12-20", end: "2026-12-23" });
+    expect(JSON.stringify(rows)).not.toContain("100.50");
+  });
+  it("rejects duplicate listings, invalid UUIDs and extra keys", () => {
+    const pair = { listing: "Villa", unitId: "22222222-2222-4222-8222-222222222222" };
+    expect(airbnbMappingSchema.safeParse([pair, pair]).success).toBe(false);
+    expect(airbnbMappingSchema.safeParse([{ ...pair, unitId: "bad" }]).success).toBe(false);
+    expect(airbnbMappingSchema.safeParse([{ ...pair, extra: true }]).success).toBe(false);
   });
 });

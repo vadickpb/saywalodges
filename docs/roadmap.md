@@ -2676,3 +2676,12 @@ aislamiento e idempotencia (ejecución de BD en CI; Docker local no disponible).
 Las sombras conservan la familia del canal con rayado diagonal, fondo atenuado y borde punteado en barras, celdas, vista compacta y lista; las reservas propias siguen sólidas.
 Las barras empiezan por ↳ y la unidad origen; las reservas propias de una noche usan el primer nombre, con unidad, ocupación y fechas completas en tooltips y etiquetas accesibles.
 Encabezado de unidad destacado y leyenda de ocupación con nombre de origen configurado. Tests unitarios y e2e actualizados (Playwright pendiente de CI, sin Docker local). Sin BD ni dependencias.
+
+### [x] SD-1155 · feat(calendar): emparejar CSV Airbnb por unidad y fechas
+
+La vista previa permite asignar cada anuncio del CSV a una unidad de la organización, solo para esa petición.
+Primero busca por código; si falta, exige un único bloque iCal Airbnb vivo, no derivado, de la unidad y período exactos.
+Explica coincidencias por código o fechas, falta de bloque, ambigüedad y código incompatible. Nunca crea reservas ni bloques.
+La confirmación relee el CSV y valida de nuevo el mapeo, conserva los detalles existentes y guarda el código faltante.
+Una RPC aditiva owner-only comparte resolución entre vista previa y escritura, con bloqueos de fila, lotes de 50 y claves cerradas.
+Vitest de parser/mapeo/acción/DAL y pgTAP sintético; BD y e2e pendientes de CI porque Docker no corre localmente.
