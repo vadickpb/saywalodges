@@ -2685,3 +2685,13 @@ Explica coincidencias por código o fechas, falta de bloque, ambigüedad y códi
 La confirmación relee el CSV y valida de nuevo el mapeo, conserva los detalles existentes y guarda el código faltante.
 Una RPC aditiva owner-only comparte resolución entre vista previa y escritura, con bloqueos de fila, lotes de 50 y claves cerradas.
 Vitest de parser/mapeo/acción/DAL y pgTAP sintético; BD y e2e pendientes de CI porque Docker no corre localmente.
+
+### [x] SD-1156 · feat(calendar): ocultar conflictos iCal revisados sin borrar reservas
+`M` · Review: `R+S`
+
+El dueño puede marcar un conflicto como revisado («Ya lo revisé · ocultar») y restaurarlo desde «Ocultos».
+Los descartes persisten por feed, UID y periodo exacto: el trigger omite avisos revisados en cada sync y evita
+que vuelvan a alimentar las alertas, sin tocar reservas, bloqueos ni la función de sincronización existente.
+Un periodo distinto vuelve a avisar. RPC y RLS solo para el dueño, organización desde la sesión; acciones
+con UUID validado y errores genéricos. Migración aditiva y pgTAP de permisos, sync, restauración y cascada;
+Vitest de DAL/acciones. pgTAP/e2e se ejecutan en CI (Docker no disponible localmente).

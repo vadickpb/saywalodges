@@ -115,3 +115,35 @@ export async function listSyncConflicts(client: Client, orgId: string) {
     if (data.length < 1000) return rows;
   }
 }
+
+export async function dismissConflict(client: Client, orgId: string, id: string) {
+  const { data, error } = await client.rpc("dismiss_ical_conflict", {
+    p_org_id: orgId, p_conflict_id: id,
+  });
+  if (error) console.error("ical conflict dismissal failed");
+  return !error && data === true;
+}
+
+export async function restoreConflict(client: Client, orgId: string, id: string) {
+  const { data, error } = await client.rpc("restore_ical_conflict", {
+    p_org_id: orgId, p_dismissal_id: id,
+  });
+  if (error) console.error("ical conflict restore failed");
+  return !error && data === true;
+}
+
+export async function listConflictDismissals(client: Client, orgId: string) {
+  const rows: { id: string; feedId: string; start: string; end: string }[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await client.from("ical_conflict_dismissals")
+      .select("id, feed_id, period").eq("org_id", orgId).order("id").range(offset, offset + 999);
+    if (error) {
+      // The app can deploy before the additive migration is approved.
+      if (error.code === "42P01" || error.code === "PGRST205") return [];
+      console.error("ical conflict dismissals read failed");
+      throw new Error("No se pudieron cargar los conflictos ocultos.");
+    }
+    rows.push(...data.map((r) => ({ id: r.id, feedId: r.feed_id, ...parseCalendarPeriod(r.period) })));
+    if (data.length < 1000) return rows;
+  }
+}

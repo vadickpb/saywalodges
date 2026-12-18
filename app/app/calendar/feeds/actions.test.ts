@@ -6,12 +6,14 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/dal/ical-sync", () => ({
   saveImportUrl: vi.fn(),
   syncFeed: vi.fn(),
+  dismissConflict: vi.fn(),
+  restoreConflict: vi.fn(),
 }));
 import { requireActiveOrg } from "@/lib/dal/organizations";
 import { createClient } from "@/lib/supabase/server";
-import { saveImportUrl, syncFeed } from "@/lib/dal/ical-sync";
+import { dismissConflict, restoreConflict, saveImportUrl, syncFeed } from "@/lib/dal/ical-sync";
 import { revalidatePath } from "next/cache";
-import { saveImportUrlAction, syncFeedAction } from "./actions";
+import { dismissConflictAction, restoreConflictAction, saveImportUrlAction, syncFeedAction } from "./actions";
 const id = "f3050000-0000-4000-8000-000000000001";
 function data(fields: Record<string, string>) {
   const fd = new FormData();
@@ -26,6 +28,32 @@ function context(role: string | null) {
 beforeEach(() => {
   vi.clearAllMocks();
   context("owner");
+});
+describe.each([
+  ["dismiss", dismissConflictAction, dismissConflict],
+  ["restore", restoreConflictAction, restoreConflict],
+] as const)("%s conflict action", (_name, action, operation) => {
+  it.each([null, "staff"])("rejects %s before DAL", async (role) => {
+    context(role);
+    expect((await action(data({ id }))).ok).toBe(false);
+    expect(operation).not.toHaveBeenCalled();
+    expect(createClient).not.toHaveBeenCalled();
+  });
+  it("rejects invalid UUID", async () => {
+    expect((await action(data({ id: "bad" }))).ok).toBe(false);
+    expect(operation).not.toHaveBeenCalled();
+  });
+  it("uses the owner session org and revalidates on success", async () => {
+    vi.mocked(operation).mockResolvedValue(true);
+    expect(await action(data({ id, orgId: "foreign-org" }))).toEqual({ ok: true });
+    expect(operation).toHaveBeenCalledWith(undefined, "session-org", id);
+    expect(revalidatePath).toHaveBeenCalledWith("/app/calendar/feeds");
+  });
+  it("reports cross-org/RPC denial generically", async () => {
+    vi.mocked(operation).mockResolvedValue(false);
+    expect(await action(data({ id }))).toEqual({ ok: false, error: "No se pudo completar la acción. Intenta de nuevo." });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
 });
 describe("owner import actions", () => {
   it.each([null, "staff"])(

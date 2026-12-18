@@ -1,6 +1,6 @@
 "use server";
 
-import { saveImportUrl, syncFeed } from "@/lib/dal/ical-sync";
+import { dismissConflict, restoreConflict, saveImportUrl, syncFeed } from "@/lib/dal/ical-sync";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createFeed, deleteFeed, regenerateToken } from "@/lib/dal/ical-feeds";
@@ -38,6 +38,24 @@ export async function createFeedAction(_prev: FormState, formData: FormData): Pr
 }
 
 type RowResult = { ok: true } | { ok: false; error: string };
+
+async function changeConflict(formData: FormData, operation: typeof dismissConflict): Promise<RowResult> {
+  const owner = await ownerContext();
+  if (!owner.ok) return { ok: false, error: owner.error };
+  const id = z.string().uuid().safeParse(formData.get("id"));
+  if (!id.success) return { ok: false, error: GENERIC_ERROR };
+  if (!await operation(owner.supabase, owner.orgId, id.data)) return { ok: false, error: GENERIC_ERROR };
+  revalidatePath("/app/calendar/feeds");
+  return { ok: true };
+}
+
+export async function dismissConflictAction(formData: FormData): Promise<RowResult> {
+  return changeConflict(formData, dismissConflict);
+}
+
+export async function restoreConflictAction(formData: FormData): Promise<RowResult> {
+  return changeConflict(formData, restoreConflict);
+}
 
 export async function regenerateFeedAction(formData: FormData): Promise<RowResult> {
   const id = z.string().uuid().safeParse(formData.get("id"));
