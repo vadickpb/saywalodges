@@ -14,6 +14,7 @@ import { requireActiveOrg, getOrgProperty } from "@/lib/dal/organizations";
 import { getSiteUrl } from "@/lib/dal/public/site";
 import { siteHostFor } from "@/lib/domain/host-routing";
 import { signOut } from "@/app/app/actions";
+import { SectionTabs } from "@/components/dashboard/section-tabs";
 import { DashboardNav } from "@/components/dashboard/dashboard-nav";
 import { DemoTour } from "@/components/dashboard/demo-tour";
 import { OrgSwitcher } from "@/components/dashboard/org-switcher";
@@ -113,9 +114,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <html lang="es" className={`${geist.variable} h-full antialiased`}>
       <body className={cn("dashboard min-h-screen", isDark && "dark")}>
         <div className="flex min-h-screen flex-col md:flex-row">
-          <DashboardNav hiddenHrefs={disabledNavHrefs()} />
+          <DashboardNav hiddenHrefs={disabledNavHrefs()} isOwner={activeOrg.role === "owner"} />
 
-          <div className="flex min-h-screen flex-1 flex-col pb-16 md:pb-0">
+          <div className="flex min-h-screen min-w-0 flex-1 flex-col pb-16 md:pb-0">
             {env.DEMO_MODE === "true" && (
               <DemoTour siteUrl={siteUrl} locale={demoLocale} />
             )}
@@ -143,7 +144,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
               </div>
             </header>
 
-            <main className="flex-1 p-4 md:p-6 print:p-0">{children}</main>
+            <main className="flex-1 p-4 md:p-6 print:p-0"><SectionTabs hiddenHrefs={disabledNavHrefs()} isOwner={activeOrg.role === "owner"} />{children}</main>
           </div>
         </div>
         <Toaster theme={isDark ? "dark" : "light"} />
