@@ -63,6 +63,26 @@ export function calendarBlockPresentation(block: CalendarBlock) {
   return { style, guest, label: guest ?? (origin.source === "manual" ? "Bloqueado" : origin.source === "booking" ? "Reserva" : style.label) };
 }
 
+/** iCal never supplies a guest name; invite the owner to record it in the stay panel. */
+export function calendarNeedsGuestName(block: CalendarBlock): boolean {
+  return !block.derived && block.source === "ical" && block.channel === "airbnb" && !block.stay?.name?.trim();
+}
+
+/** Plain text only: render with React text children, including owner-defined unit and guest names. */
+export function calendarBlockLabel(block: CalendarBlock, unitName: string, {
+  includeUnit = true, inviteGuestName = false,
+}: { includeUnit?: boolean; inviteGuestName?: boolean } = {}): string {
+  let label: string;
+  if (block.derived) {
+    const guest = block.origin?.stay?.name?.trim();
+    label = `Ocupada por ${block.origin?.unitName ?? "otra unidad"}${guest ? ` · ${guest}` : ""}`;
+  } else {
+    label = block.source === "manual" ? "Bloqueado" : block.stay?.name?.trim() || blockStyle(block).label;
+    if (inviteGuestName && calendarNeedsGuestName(block)) label += " · añadir nombre";
+  }
+  return includeUnit ? `${unitName} · ${label}` : label;
+}
+
 /** Decode the finite canonical date range returned by PostgREST; fail closed on unexpected data. */
 export function parseCalendarPeriod(value: unknown): DateRange {
   const match = typeof value === "string" && /^\["?(\d{4}-\d{2}-\d{2})"?,"?(\d{4}-\d{2}-\d{2})"?\)$/.exec(value);

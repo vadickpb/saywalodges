@@ -12,7 +12,7 @@ import {
 import { MAX_CALENDAR_BOOKING_NIGHTS } from "@/lib/domain/calendar-booking";
 import type { FormState } from "@/app/app/site/_lib/form-state";
 import {
-  calendarMonth, compactPrice, calendarBlockPresentation, monthLabel, monthWeeks,
+  calendarMonth, compactPrice, calendarBlockPresentation, calendarBlockLabel, calendarNeedsGuestName, monthLabel, monthWeeks,
   rangeTotal, shortDateLabel, visibleMonths, weekBars, type CalendarBlock,
 } from "@/lib/domain/calendar";
 import { calendarKeyboardDate, selectCalendarDate, type CalendarSelection } from "@/lib/domain/calendar-selection";
@@ -64,6 +64,7 @@ export function AirbnbCalendar({
   const [preview, setPreview] = useState<CalendarSelection>(null);
   const grid = useRef<HTMLDivElement>(null);
   const dialogTitle = useRef<HTMLHeadingElement>(null);
+  const dialogContent = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const requestedFocus = useRef<string | null>(null);
   const drag = useRef<string | null>(null);
@@ -97,11 +98,6 @@ export function AirbnbCalendar({
       requestedFocus.current = null;
     }
   });
-
-  // Focus the title when the panel opens, not on every tab change (that would pull the keyboard out of the tab list).
-  useEffect(() => {
-    if (open) dialogTitle.current?.focus();
-  }, [open]);
 
   /** Returns whether a navigation actually started. */
   function changeMonth(target: string | null): boolean {
@@ -205,14 +201,14 @@ export function AirbnbCalendar({
           {week.map((date, col) => {
             if (!date) return <span key={`pad-${weekIndex}-${col}`} aria-hidden="true" className={`min-h-24 bg-muted/30 sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"}`} />;
             const block = blocks.find((item) => rangeContains(item, date));
-            const presentation = block ? calendarBlockPresentation(block) : null;
-            const source = presentation?.style;
             const selected = !!highlighted && (date === highlighted.start || (highlighted.end !== null && date > highlighted.start && date <= highlighted.end));
             const departure = highlighted?.end === date;
-            const guest = presentation?.guest; // SD-1129: who is staying, at a glance
+            const label = block ? `${calendarBlockLabel(block, unit.name, { inviteGuestName: true })} · ${block.start} → ${block.end} (salida libre)` : `${unit.name} · Libre`;
+            const accessibleLabel = block ? `${calendarBlockLabel(block, unit.name, { includeUnit: false, inviteGuestName: true })} · ${block.start} → ${block.end} (salida libre)` : "Libre";
             return <button key={date} type="button" data-date={date} tabIndex={date === tabDate ? 0 : -1}
               aria-pressed={selected}
-              aria-label={`${date}: ${source ? `${source.label}${guest ? `, ${guest}` : ""}. Ver detalle` : typeof prices[date] === "number" ? `Libre, ${formatPrice(prices[date], currency)} por noche` : "Libre"}${departure ? ". Salida libre del rango seleccionado" : ""}`}
+              aria-label={`${date}: ${accessibleLabel}${block ? ". Ver detalle" : typeof prices[date] === "number" ? `, ${formatPrice(prices[date], currency)} por noche` : ""}${departure ? ". Salida libre del rango seleccionado" : ""}`}
+              title={`${date}: ${label}`}
               className={`relative flex min-h-24 min-w-11 flex-col items-stretch p-1.5 text-left text-sm sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"} ${FOCUS} ${selected ? "bg-foreground/10" : "bg-background hover:bg-muted/40"} ${selected && (date === highlighted?.start || departure) ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
               onFocus={() => setFocused(date)}
               onKeyDown={(event) => {
@@ -248,10 +244,12 @@ export function AirbnbCalendar({
             </button>;
           })}
           {weekBars(blocks, week).map((bar) => {
-            const { style, label } = calendarBlockPresentation(bar.block);
-            return <span key={`${bar.block.id}-${weekIndex}`} aria-hidden="true" title={`${label} · ${bar.block.start} → ${bar.block.end}`}
+            const { style } = calendarBlockPresentation(bar.block);
+            const label = calendarBlockLabel(bar.block, unit.name, { includeUnit: false, inviteGuestName: true });
+            const description = `${calendarBlockLabel(bar.block, unit.name, { inviteGuestName: true })} · ${bar.block.start} → ${bar.block.end} (salida libre)`;
+            return <span key={`${bar.block.id}-${weekIndex}`} aria-hidden="true" title={description}
               style={{ left: `${(bar.left / 7) * 100}%`, width: `${((bar.right - bar.left) / 7) * 100}%` }}
-              className={`pointer-events-none absolute bottom-6 z-20 flex h-7 items-center truncate px-2.5 text-xs font-semibold shadow-sm ${style.bar} ${bar.opensHere ? "rounded-l-full" : ""} ${bar.closesHere ? "rounded-r-full" : ""}`}><span className="truncate">{label}</span></span>;
+              className={`pointer-events-none absolute bottom-6 z-20 flex h-7 items-center truncate px-2.5 text-xs font-semibold shadow-sm ${style.bar} ${bar.opensHere ? "rounded-l-full" : ""} ${bar.closesHere ? "rounded-r-full" : ""}`}><span className={`truncate ${calendarNeedsGuestName(bar.block) ? "font-normal" : ""}`}>{label}</span></span>;
           })}
           </div>)}
         </div>
@@ -283,7 +281,12 @@ export function AirbnbCalendar({
     <Dialog.Root open={open} onOpenChange={(value) => { if (!value) closeDialog(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus.current?.focus(); }}
+        <Dialog.Content ref={dialogContent} onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          const nameInput = detail && calendarNeedsGuestName(detail)
+            ? dialogContent.current?.querySelector<HTMLInputElement>("[data-guest-name]") : null;
+          (nameInput ?? dialogTitle.current)?.focus();
+        }} onCloseAutoFocus={(event) => { event.preventDefault(); returnFocus.current?.focus(); }}
           className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:max-h-dvh sm:w-96 sm:rounded-none sm:p-6">
           <Dialog.Title ref={dialogTitle} tabIndex={-1} className="text-lg font-semibold outline-none">{detail ? "Detalle de la estadía" : selection?.end ? `${shortDateLabel(selection.start)} → ${shortDateLabel(selection.end)}` : "Fechas"}</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name}{!detail && selection?.end ? ` · ${nights} ${nights === 1 ? "noche" : "noches"} · salida libre` : ""}</Dialog.Description>

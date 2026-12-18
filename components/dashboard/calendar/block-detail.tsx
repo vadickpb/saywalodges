@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { StayDetailsCard } from "@/components/dashboard/stay-details-card";
 import type { CalendarBlock } from "@/lib/domain/calendar";
 import type { HouseInfo, Template } from "@/lib/domain/message-templates";
@@ -21,6 +23,8 @@ export function BlockDetail({ block, unitName, library, today, secrets, financeE
   } | null;
   onDeleted: () => void;
 }) {
+  const router = useRouter();
+  const [, refresh] = useTransition();
   const target = calendarPanelTarget(block);
   const originName = block.derived ? block.origin?.unitName : undefined;
   const canRecordIncome = financeEnabled && block.source === "ical"
@@ -44,7 +48,10 @@ export function BlockDetail({ block, unitName, library, today, secrets, financeE
     >Registrar el ingreso en Finanzas</Link>}
     {!block.derived && block.stayKey && block.stay && <StayDetailsCard
       key={block.id} stayKey={block.stayKey} initial={block.stay} messages={messages}
-      onSaved={() => showCalendarSuccess("Datos de la estadía guardados.")}
+      onSaved={() => {
+        showCalendarSuccess("Datos de la estadía guardados.");
+        refresh(() => router.refresh());
+      }}
       onUnexpectedError={() => showCalendarError("Sin conexión. Se reintentará al volver a editar.")}
     />}
     {target?.source === "manual" && <ManualBlockControls target={target} originName={originName}

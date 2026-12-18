@@ -3,7 +3,7 @@ import { moduleEnabled } from "@/lib/modules";
 import { requireActiveOrg } from "@/lib/dal/organizations";
 import { z } from "zod";
 import { getCalendarContext, readCalendar, CALENDAR_ERROR } from "@/lib/dal/calendar";
-import { calendarMonth, calendarBlockPresentation, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
+import { calendarMonth, calendarBlockPresentation, calendarBlockLabel, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
 import { addDays, currentMonthInLima, isIsoMonth, todayInLima } from "@/lib/domain/dates";
 import { blockedDatesInMonth, rangeContains } from "@/lib/domain/availability";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -92,6 +92,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           <li key={key} className={`rounded border px-2 py-1 ${source.className}`}>{source.short} · {source.label}</li>
         ))}
       </ul>
+      <p className="text-xs text-muted-foreground">Airbnb solo comparte las fechas; el nombre lo escribes tú al abrir la reserva</p>
       <p className="text-xs text-muted-foreground">Los bloques importados por iCal toman el canal del calendario conectado (Airbnb, Booking, Vrbo). · = libre.</p>
       {units.length === 0 ? <p>
         Aún no hay unidades. <Link href="/app/site/units" className="underline">Configurar unidades</Link>
@@ -102,11 +103,12 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       /> : <div className="space-y-4">{units.map((unit) => {
         const unitBlocks = blocks.filter((block) => block.unitId === unit.id);
         const occupied = blockedDatesInMonth(unitBlocks, month).length;
-        return <section key={unit.id} className="rounded-lg border p-3"><Link href={`/app/calendar?${new URLSearchParams({ month, unit: unit.id })}`} className="font-semibold underline">{unit.name}{unit.active ? "" : " (inactiva)"}</Link><p className="mb-2 text-xs text-muted-foreground">{occupied} de {bounds.days} noches ocupadas</p><div className="flex flex-wrap gap-1" aria-label={`Días de ${unit.name}`}>{bounds.dates.map((date) => {
+        return <section key={unit.id} className="rounded-lg border p-3"><Link href={`/app/calendar?${new URLSearchParams({ month, unit: unit.id })}`} className="block truncate font-semibold underline" title={unit.name}>{unit.name}{unit.active ? "" : " (inactiva)"}</Link><p className="mb-2 text-xs text-muted-foreground">{occupied} de {bounds.days} noches ocupadas</p><div className="flex flex-wrap gap-1" aria-label={`Días de ${unit.name}`}>{bounds.dates.map((date) => {
           const block = unitBlocks.find((block) => rangeContains(block, date));
           const presentation = block ? calendarBlockPresentation(block) : null;
           const source = presentation?.style;
-          return <span key={date} role="img" className={`flex h-10 w-10 flex-col items-center justify-center rounded border text-xs ${source?.className ?? "bg-background"}`} aria-label={`${date}: ${source ? `${source.label}${presentation?.guest ? `, ${presentation.guest}` : ""}` : "Libre"}`}><span aria-hidden="true">{Number(date.slice(-2))}<br />{source?.short ?? "·"}</span></span>;
+          const label = block ? `${calendarBlockLabel(block, unit.name, { inviteGuestName: false })} · ${block.start} → ${block.end} (salida libre)` : `${unit.name} · Libre`;
+          return <span key={date} role="img" className={`flex h-10 w-10 flex-col items-center justify-center rounded border text-xs ${source?.className ?? "bg-background"}`} title={`${date}: ${label}`} aria-label={`${date}: ${label}`}><span aria-hidden="true">{Number(date.slice(-2))}<br />{source?.short ?? "·"}</span></span>;
         })}</div></section>;
       })}</div>}
     </CardContent></Card>
@@ -114,8 +116,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <Card><CardHeader><CardTitle>Bloques de {shownMonths.map(monthLabel).join(" y ")}{selected ? ` · ${selected.name}` : ""}</CardTitle></CardHeader><CardContent>
       {blocks.length === 0 ? <p className="text-sm text-muted-foreground">No hay bloques en estas fechas.</p> : <ul className="space-y-3">{blocks.sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id)).map((block) => {
         const presentation = calendarBlockPresentation(block);
-        return <li key={block.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 space-y-1"><p className="break-words font-medium">{units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad"}</p><p className="text-sm">{block.start} → {block.end} (salida libre)</p><span className={`inline-block rounded border px-2 py-1 text-xs ${presentation.style.className}`}>{presentation.style.label}</span>{presentation.guest && <p className="break-words text-sm font-medium">{presentation.guest}</p>}{block.note && <p className="whitespace-pre-wrap break-words text-sm">{block.note}</p>}</div>
+        const label = calendarBlockLabel(block, units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad", { inviteGuestName: !!selected });
+        const description = `${label} · ${block.start} → ${block.end} (salida libre)`;
+        return <li key={block.id} title={description} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 space-y-1"><p className="truncate font-medium">{label}</p><p className="text-sm">{block.start} → {block.end} (salida libre)</p><span className={`inline-block rounded border px-2 py-1 text-xs ${presentation.style.className}`}>{presentation.style.label}</span>{block.note && <p className="whitespace-pre-wrap break-words text-sm">{block.note}</p>}</div>
         {block.derived ? <p className="text-sm text-muted-foreground">
           Se libera sola al eliminar el bloqueo o cancelar la reserva en la unidad de origen.
         </p> : block.source === "manual" && <RowAction

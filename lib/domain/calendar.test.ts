@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
 import { rangeContains } from "./availability";
 import { EMPTY_STAY } from "./stay-details";
 const input = { unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", start: "2027-12-31", end: "2028-01-02", note: "  Mantenimiento  " };
@@ -175,5 +177,59 @@ describe("compact nightly price (SD-1136)", () => {
     expect(compactPrice(22000, "USD")).toBe("$220");
     expect(compactPrice(18050, "PEN")).toBe("S/181");
     expect(compactPrice(123456700, "PEN")).toBe("S/1,234,567");
+  });
+});
+
+
+describe("unit and guest labels (SD-1153)", () => {
+  const block: CalendarBlock = { id: "reservation", unitId: "unit", start: "2026-12-26", end: "2026-12-28", source: "booking", note: null, derived: false };
+  const named: CalendarBlock = { ...block, stay: { ...EMPTY_STAY, name: "  Ana María Pérez  " } };
+  const shadow: CalendarBlock = { ...block, source: "manual", derived: true, stay: { ...EMPTY_STAY, name: "Wrong guest" }, origin: { ...named, unitName: "Casa del río" } };
+
+  it("uses the configured unit and complete guest name, omitting only the unit in a single-unit bar", () => {
+    expect(calendarBlockLabel(named, "Suite del jardín")).toBe("Suite del jardín · Ana María Pérez");
+    expect(calendarBlockLabel(named, "Suite del jardín", { includeUnit: false })).toBe("Ana María Pérez");
+  });
+  it.each([
+    [{ ...block }, "Directa"],
+    [{ ...block, source: "ical", channel: "airbnb" }, "Airbnb"],
+    [{ ...block, source: "ical", channel: "booking" }, "Booking"],
+    [{ ...block, source: "ical", channel: "vrbo" }, "Vrbo"],
+    [{ ...block, channel: "other" }, "Otro"],
+  ] satisfies [CalendarBlock, string][])("falls back to the actual channel: %o", (reservation, channel) => {
+    expect(calendarBlockLabel(reservation, "Unidad propia")).toBe(`Unidad propia · ${channel}`);
+  });
+  it("always identifies a manual block, even if stale stay data is present", () => {
+    expect(calendarBlockLabel({ ...named, source: "manual" }, "Unidad propia")).toBe("Unidad propia · Bloqueado");
+  });
+  it("explains shadows with the origin unit and its complete guest name", () => {
+    expect(calendarBlockLabel(shadow, "Suite")).toBe("Suite · Ocupada por Casa del río · Ana María Pérez");
+    expect(calendarBlockLabel(shadow, "Suite", { includeUnit: false })).toBe("Ocupada por Casa del río · Ana María Pérez");
+  });
+  it("never substitutes the shadow guest or a channel for a missing origin guest", () => {
+    expect(calendarBlockLabel({ ...shadow, origin: { ...block, unitName: "Casa del río" } }, "Suite")).toBe("Suite · Ocupada por Casa del río");
+    expect(calendarBlockLabel({ ...shadow, origin: undefined }, "Suite")).toBe("Suite · Ocupada por otra unidad");
+  });
+  it("invites adding a name only on unnamed Airbnb iCal stays", () => {
+    const airbnb: CalendarBlock = { ...block, source: "ical", channel: "airbnb", stay: { ...EMPTY_STAY, name: "  " } };
+    expect(calendarNeedsGuestName(airbnb)).toBe(true);
+    expect(calendarBlockLabel(airbnb, "Suite", { includeUnit: false, inviteGuestName: true })).toBe("Airbnb · añadir nombre");
+    expect(calendarBlockLabel(airbnb, "Suite", { inviteGuestName: true })).toBe("Suite · Airbnb · añadir nombre");
+    expect(calendarNeedsGuestName({ ...airbnb, stay: named.stay })).toBe(false);
+    expect(calendarNeedsGuestName({ ...airbnb, source: "booking" })).toBe(false);
+    expect(calendarNeedsGuestName({ ...airbnb, channel: "booking" })).toBe(false);
+    expect(calendarNeedsGuestName({ ...airbnb, derived: true })).toBe(false);
+    expect(calendarBlockLabel({ ...airbnb, stay: named.stay }, "Suite", { inviteGuestName: true })).toBe("Suite · Ana María Pérez");
+  });
+  it("returns long and unusual names unchanged and renders them as escaped text", () => {
+    const name = `María & <img src=x onerror=alert(1)> "雪" ${"Á".repeat(150)}`;
+    const unit = "Cabaña <norte> & sur";
+    const label = calendarBlockLabel({ ...named, stay: { ...EMPTY_STAY, name } }, unit);
+    expect(label).toBe(`${unit} · ${name}`);
+    const html = renderToStaticMarkup(createElement("span", { title: label }, label));
+    expect(html).toContain("&lt;img");
+    expect(html).toContain("&lt;norte&gt;");
+    expect(html).toContain("&amp;");
+    expect(html).not.toContain("<img");
   });
 });
