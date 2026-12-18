@@ -5,11 +5,11 @@ export const AIRBNB_CSV_MAX_BYTES = 1024 * 1024;
 export const AIRBNB_CSV_MAX_ROWS = 2000;
 const required = ["Tipo", "Estado de la reservación", "Código de confirmación", "Huésped", "Contacto", "Adultos", "Niños", "Fecha de inicio", "Fecha de finalización"];
 const dates = ["Fecha", "Llega en esta fecha", "Fecha de la reservación", "Fecha de inicio", "Fecha de finalización"];
-// Never materialize financial columns, listing names, or Payout bank details.
-const wanted = new Set([...required, ...dates]);
+// Never materialize financial columns or Payout bank details.
+const wanted = new Set([...required, ...dates, "Anuncio"]);
 export type AirbnbGuest = { code: string; name: string | null; phone: string | null; party: number | null };
 export type AirbnbCsvRow = { line: number; code: string | null } & (
-  | { status: "valid"; guest: AirbnbGuest; warnings?: string[] }
+  | { status: "valid"; guest: AirbnbGuest; listing: string; start: string; end: string; warnings?: string[] }
   | { status: "ignored" | "error"; reason: string }
 );
 export class AirbnbCsvError extends Error {}
@@ -106,7 +106,7 @@ export function parseAirbnbCsv(text: string): AirbnbCsvRow[] {
     const party = parsedParty.success ? parsedParty.data : null;
     if (name === null && phone === null && party === null) return { line, code, status: "error", reason: "No hay datos aprovechables. Revisa nombre, teléfono y huéspedes en el archivo." };
     const warnings = [!name ? "sin nombre" : null, !phone ? "sin teléfono" : null, party === null ? "sin cantidad de huéspedes" : null].filter((v): v is string => v !== null);
-    return { line, code, status: "valid", guest: { code, name, phone, party }, ...(warnings.length ? { warnings } : {}) };
+    return { line, code, status: "valid", listing: get("Anuncio"), start, end, guest: { code, name, phone, party }, ...(warnings.length ? { warnings } : {}) };
   });
 }
 
@@ -116,3 +116,7 @@ export type AirbnbImportRow = { line: number; code: string | null; name?: string
 export const AIRBNB_IMPORT_LABELS: Record<AirbnbImportStatus, string> = {
   ready: "Se completarán", complete: "Ya tenían todo", missing: "Sin coincidencia", error: "Con errores", ignored: "Canceladas/ignoradas", updated: "Completadas",
 };
+
+export const airbnbMappingSchema = z.array(z.object({ listing: z.string().max(1000), unitId: z.uuid() }).strict()).max(2000).refine((items) => new Set(items.map((i) => i.listing)).size === items.length);
+export type AirbnbListingMapping = z.infer<typeof airbnbMappingSchema>;
+export function airbnbListings(rows: AirbnbCsvRow[]): string[] { return [...new Set(rows.flatMap((r) => r.status === "valid" && r.listing ? [r.listing] : []))]; }

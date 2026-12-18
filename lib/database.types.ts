@@ -2550,6 +2550,11 @@ isOneToOne: true
         Args: { p_org_id: string; p_rows: Json };
         Returns: Json;
       };
+      match_airbnb_stay_details: {
+        // SD-1155 additive RPC; Docker unavailable for local generation.
+        Args: { p_org_id: string; p_rows: Json; p_apply: boolean };
+        Returns: Json;
+      };
       save_stay_details: {
         // The function has no defaults: every argument is sent, the ones that do not apply as null.
         Args: {
