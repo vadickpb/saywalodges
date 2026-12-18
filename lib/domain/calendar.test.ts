@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { calendarBlockVisual, calendarBlockBarLabel, calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
+import { calendarBlockVisual, calendarShadowOriginName, calendarBlockBarLabel, calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
 import { rangeContains } from "./availability";
 import { EMPTY_STAY } from "./stay-details";
 const input = { unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", start: "2027-12-31", end: "2028-01-02", note: "  Mantenimiento  " };
@@ -193,11 +193,24 @@ describe("unit and guest labels (SD-1153)", () => {
       const visual = calendarBlockVisual(derived);
       expect(visual.bar).toContain(blockStyle(own).className);
       expect(visual.className).toContain("calendar-shadow border border-dotted");
+      expect(visual.cell).toContain("calendar-shadow");
+      expect(visual.cell).toContain("bg-");
+      expect(visual.cell).toContain("text-");
+      expect(visual.cell.split(" ").some((token) => token.startsWith("border"))).toBe(false);
       expect(visual.bar).not.toContain("opacity-");
       expect(calendarBlockVisual(own).bar).toContain("border-solid");
       expect(calendarBlockVisual(own).bar).not.toContain("calendar-shadow");
       expect(visual.bar).not.toBe(calendarBlockVisual(own).bar);
     }
+  });
+  it("names only a single distinct origin in the occupancy legend", () => {
+    expect(calendarShadowOriginName([])).toBeNull();
+    expect(calendarShadowOriginName([named])).toBeNull();
+    expect(calendarShadowOriginName([named, shadow, { ...shadow, id: "another-shadow" }])).toBe("Casa del río");
+    expect(calendarShadowOriginName([shadow, { ...shadow, origin: { ...named, unitId: "other-origin", unitName: "Casa del río" } }])).toBeNull();
+    expect(calendarShadowOriginName([shadow, { ...shadow, origin: { ...named, unitId: "another-origin", unitName: "Casa del bosque" } }])).toBeNull();
+    expect(calendarShadowOriginName([{ ...shadow, origin: undefined }])).toBeNull();
+    expect(calendarShadowOriginName([shadow, { ...shadow, origin: undefined }])).toBeNull();
   });
   it("prioritizes origin names and shortens one-night own guests", () => {
     expect(calendarBlockBarLabel(shadow)).toBe("↳ Casa del río · Ana");

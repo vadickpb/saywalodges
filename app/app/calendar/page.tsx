@@ -3,7 +3,7 @@ import { moduleEnabled } from "@/lib/modules";
 import { requireActiveOrg } from "@/lib/dal/organizations";
 import { z } from "zod";
 import { getCalendarContext, readCalendar, CALENDAR_ERROR } from "@/lib/dal/calendar";
-import { calendarMonth, calendarBlockPresentation, calendarBlockVisual, calendarBlockLabel, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
+import { calendarMonth, calendarBlockPresentation, calendarBlockVisual, calendarShadowOriginName, calendarBlockLabel, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
 import { addDays, currentMonthInLima, isIsoMonth, todayInLima } from "@/lib/domain/dates";
 import { blockedDatesInMonth, rangeContains } from "@/lib/domain/availability";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -39,7 +39,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   // Default view is the new calendar of the first house; "Todas" (unit=all) keeps the compact overview.
   const selected = units.find((unit) => unit.id === (unitId ?? (compact ? undefined : units[0]?.id)));
   const blocks = selected ? data.blocks.filter((block) => block.unitId === selected.id) : data.blocks;
-  const shadowOriginName = blocks.find((block) => block.derived && block.origin)?.origin?.unitName;
+  const shadowOriginName = calendarShadowOriginName(blocks);
   const bounds = calendarMonth(month);
   const shownMonths = selected ? visibleMonths(month) : [month];
   const shownDates = shownMonths.flatMap((m) => calendarMonth(m).dates);
@@ -94,7 +94,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         ))}
       </ul>
       <ul aria-label="Leyenda de ocupación" className="flex flex-wrap gap-3 text-xs">
-        <li className="flex items-center gap-2"><span aria-hidden="true" className="h-5 w-9 rounded border border-solid bg-emerald-600" />Reserva de esta unidad</li>
+        <li className="flex items-center gap-2"><span aria-hidden="true" className="h-5 w-9 rounded border border-solid bg-emerald-600" />Reserva de esta unidad · color = canal</li>
         <li className="flex items-center gap-2"><span aria-hidden="true" className="calendar-shadow h-5 w-9 rounded border border-dotted border-emerald-500 bg-emerald-100" />Ocupada por otra unidad{shadowOriginName ? ` (${shadowOriginName})` : ""}</li>
       </ul>
       <p className="text-xs text-muted-foreground">Airbnb solo comparte las fechas; el nombre lo escribes tú al abrir la reserva</p>
@@ -123,7 +123,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         const presentation = calendarBlockPresentation(block);
         const label = calendarBlockLabel(block, units.find((unit) => unit.id === block.unitId)?.name ?? "Unidad", { inviteGuestName: !!selected });
         const description = `${label} · ${block.start} → ${block.end} (salida libre)`;
-        return <li key={block.id} title={description} aria-label={description} data-shadow={block.derived} className={`${calendarBlockVisual(block).className} flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between`}>
+        return <li key={block.id} title={description} data-shadow={block.derived} className={`${block.derived ? calendarBlockVisual(block).className : "border"} flex flex-col gap-3 rounded-lg p-3 sm:flex-row sm:items-center sm:justify-between`}>
         <div className="min-w-0 space-y-1"><p className="truncate font-medium">{label}</p><p className="text-sm">{block.start} → {block.end} (salida libre)</p><span className={`inline-block rounded border px-2 py-1 text-xs ${presentation.style.className}`}>{presentation.style.label}</span>{block.note && <p className="whitespace-pre-wrap break-words text-sm">{block.note}</p>}</div>
         {block.derived ? <p className="text-sm">
           Se libera sola al eliminar el bloqueo o cancelar la reserva en la unidad de origen.

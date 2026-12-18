@@ -69,8 +69,16 @@ export function calendarBlockVisual(block: CalendarBlock) {
   const pattern = block.derived ? "calendar-shadow border border-dotted" : "border border-solid";
   return {
     className: `${style.className} ${pattern}`,
+    cell: `${style.className.split(" ").filter((token) => !token.startsWith("border")).join(" ")}${block.derived ? " calendar-shadow" : ""}`,
     bar: `${block.derived ? style.className : style.bar} ${pattern}`,
   };
+}
+
+/** Name an origin in the legend only when it describes every visible shadow. */
+export function calendarShadowOriginName(blocks: readonly CalendarBlock[]): string | null {
+  const origins = new Map(blocks.filter((block) => block.derived)
+    .map((block) => [block.origin?.unitId, block.origin?.unitName]));
+  return origins.size === 1 ? origins.values().next().value?.trim() || null : null;
 }
 
 /** Put the origin first; a one-night own stay uses its first name to fit narrow bars. */

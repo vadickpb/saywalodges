@@ -208,7 +208,7 @@ export function AirbnbCalendar({
               aria-pressed={selected}
               aria-label={`${date}: ${label}${block ? ". Ver detalle" : typeof prices[date] === "number" ? `, ${formatPrice(prices[date], currency)} por noche` : ""}${departure ? ". Salida libre del rango seleccionado" : ""}`}
               title={`${date}: ${label}`}
-              className={`relative flex min-h-24 min-w-11 flex-col items-stretch p-1.5 text-left text-sm sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"} ${FOCUS} ${selected ? "bg-foreground/10" : block?.derived ? calendarBlockVisual(block).className : "bg-background hover:bg-muted/40"} ${selected && (date === highlighted?.start || departure) ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
+              className={`relative flex min-h-24 min-w-11 flex-col items-stretch p-1.5 text-left text-sm sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"} ${FOCUS} ${selected ? "bg-foreground/10" : block?.derived ? calendarBlockVisual(block).cell : "bg-background hover:bg-muted/40"} ${selected && block?.derived ? "calendar-shadow" : ""} ${selected && (date === highlighted?.start || departure) ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
               onFocus={() => setFocused(date)}
               onKeyDown={(event) => {
                 const target = calendarKeyboardDate(date, event.key);

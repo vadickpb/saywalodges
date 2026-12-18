@@ -398,7 +398,9 @@ for (const fromShadow of [false, true]) {
         await expect(reservationBars.first()).toHaveCSS("background-image", /repeating-linear-gradient/);
         await expect(page.locator(`[data-date="${stay.checkIn}"]`)).toHaveAttribute("data-shadow", "true");
         await page.goto(`http://app.localhost:3410/app/calendar?month=${stay.checkIn.slice(0, 7)}&unit=${stay.unitId}`);
-        const ownBar = page.locator("span[data-shadow=false][title]").first();
+        const ownTitle = `${stay.unitName} · Conversión E2E · ${stay.checkIn} → ${shortenedEnd} (salida libre)`;
+        // A stay can have multiple bar fragments when it crosses a week boundary.
+        const ownBar = page.getByTitle(ownTitle, { exact: true }).and(page.locator("span[data-shadow=false]")).first();
         await expect(ownBar).toHaveClass(/bg-emerald-700/);
         await expect(ownBar).not.toHaveClass(/calendar-shadow/);
         await expect(ownBar).toHaveCSS("background-image", "none");
