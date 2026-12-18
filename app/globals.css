@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* White stripes soften only the background; dark channel text retains AA contrast. */
+.calendar-shadow {
+  background-image: repeating-linear-gradient(135deg, rgb(255 255 255 / 65%) 0 4px, rgb(0 0 0 / 10%) 4px 8px);
+}
+
 :root {
   --background: #FAFAF7;
   --foreground: #1a1a1a;

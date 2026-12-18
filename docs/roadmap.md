@@ -2670,3 +2670,9 @@ de datos aprovechables rechazan la fila. Cabecera limitada a 100 columnas y redi
 Una migración aditiva añade un wrapper owner-only de `save_stay_details` con bloqueo de fila: conserva
 ediciones concurrentes y todos los demás detalles. Vitest de parser/acción/DAL y pgTAP de permisos,
 aislamiento e idempotencia (ejecución de BD en CI; Docker local no disponible).
+
+### [x] SD-1154 · fix(calendar): distinguish shadows from own stays
+
+Las sombras conservan la familia del canal con rayado diagonal, fondo atenuado y borde punteado en barras, celdas, vista compacta y lista; las reservas propias siguen sólidas.
+Las barras empiezan por ↳ y la unidad origen; las reservas propias de una noche usan el primer nombre, con unidad, ocupación y fechas completas en tooltips y etiquetas accesibles.
+Encabezado de unidad destacado y leyenda de ocupación con nombre de origen configurado. Tests unitarios y e2e actualizados (Playwright pendiente de CI, sin Docker local). Sin BD ni dependencias.

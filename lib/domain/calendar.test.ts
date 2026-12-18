@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
+import { calendarBlockVisual, calendarShadowOriginName, calendarBlockBarLabel, calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
 import { rangeContains } from "./availability";
 import { EMPTY_STAY } from "./stay-details";
 const input = { unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", start: "2027-12-31", end: "2028-01-02", note: "  Mantenimiento  " };
@@ -185,6 +185,50 @@ describe("unit and guest labels (SD-1153)", () => {
   const block: CalendarBlock = { id: "reservation", unitId: "unit", start: "2026-12-26", end: "2026-12-28", source: "booking", note: null, derived: false };
   const named: CalendarBlock = { ...block, stay: { ...EMPTY_STAY, name: "  Ana María Pérez  " } };
   const shadow: CalendarBlock = { ...block, source: "manual", derived: true, stay: { ...EMPTY_STAY, name: "Wrong guest" }, origin: { ...named, unitName: "Casa del río" } };
+
+  it("distinguishes shadows in every channel without fading text", () => {
+    for (const channel of ["airbnb", "booking", "vrbo", "other", null] as const) {
+      const own = { ...named, channel };
+      const derived = { ...shadow, origin: { ...own, unitName: "Casa del río" } };
+      const visual = calendarBlockVisual(derived);
+      expect(visual.bar).toContain(blockStyle(own).className);
+      expect(visual.className).toContain("calendar-shadow border border-dotted");
+      expect(visual.cell).toContain("calendar-shadow");
+      expect(visual.cell).toContain("bg-");
+      expect(visual.cell).toContain("text-");
+      expect(visual.cell.split(" ").some((token) => token.startsWith("border"))).toBe(false);
+      expect(visual.bar).not.toContain("opacity-");
+      expect(calendarBlockVisual(own).bar).toContain("border-solid");
+      expect(calendarBlockVisual(own).bar).not.toContain("calendar-shadow");
+      expect(visual.bar).not.toBe(calendarBlockVisual(own).bar);
+    }
+  });
+  it("names only a single distinct origin in the occupancy legend", () => {
+    expect(calendarShadowOriginName([])).toBeNull();
+    expect(calendarShadowOriginName([named])).toBeNull();
+    expect(calendarShadowOriginName([named, shadow, { ...shadow, id: "another-shadow" }])).toBe("Casa del río");
+    expect(calendarShadowOriginName([shadow, { ...shadow, origin: { ...named, unitId: "other-origin", unitName: "Casa del río" } }])).toBeNull();
+    expect(calendarShadowOriginName([shadow, { ...shadow, origin: { ...named, unitId: "another-origin", unitName: "Casa del bosque" } }])).toBeNull();
+    expect(calendarShadowOriginName([{ ...shadow, origin: undefined }])).toBeNull();
+    expect(calendarShadowOriginName([shadow, { ...shadow, origin: undefined }])).toBeNull();
+  });
+  it("prioritizes origin names and shortens one-night own guests", () => {
+    expect(calendarBlockBarLabel(shadow)).toBe("↳ Casa del río · Ana");
+    expect(calendarBlockBarLabel(named)).toBe("Ana María Pérez");
+    expect(calendarBlockBarLabel({ ...named, end: "2026-12-27" })).toBe("Ana");
+    expect(calendarBlockBarLabel(block)).toBe("Directa");
+    expect(calendarBlockBarLabel({ ...block, end: "2026-12-27", channel: "airbnb", stay: { ...EMPTY_STAY, name: "  " } })).toBe("Airbnb");
+    expect(calendarBlockBarLabel({ ...shadow, origin: undefined })).toBe("↳ otra unidad");
+    expect(calendarBlockBarLabel({ ...shadow, origin: { ...block, unitName: "Casa del río" } })).toBe("↳ Casa del río");
+  });
+  it("keeps long and HTML origin names as escaped text in short labels", () => {
+    const unitName = `<img src=x> ${"Casa".repeat(100)}`;
+    const label = calendarBlockBarLabel({ ...shadow, origin: { ...named, unitName } });
+    expect(label).toBe(`↳ ${unitName} · Ana`);
+    const html = renderToStaticMarkup(createElement("span", null, label));
+    expect(html).toContain("&lt;img");
+    expect(html).not.toContain("<img");
+  });
 
   it("uses the configured unit and complete guest name, omitting only the unit in a single-unit bar", () => {
     expect(calendarBlockLabel(named, "Suite del jardín")).toBe("Suite del jardín · Ana María Pérez");
