@@ -11,7 +11,7 @@ type MobileBottomNavProps = {
 // it's a plain composed component following the same conventions.
 export function MobileBottomNav({ items, activeHref }: MobileBottomNavProps) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 flex border-t border-border bg-background md:hidden print:hidden">
+    <nav className="fixed inset-x-0 bottom-0 flex overflow-x-auto border-t border-border bg-background md:hidden print:hidden">
       {items.map(({ href, label, icon: Icon }) => {
         const active = href === activeHref;
         return (
@@ -20,7 +20,7 @@ export function MobileBottomNav({ items, activeHref }: MobileBottomNavProps) {
             href={href}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "flex flex-1 flex-col items-center gap-0.5 overflow-hidden py-2 text-xs font-medium transition-colors",
+              "flex min-h-11 min-w-11 flex-1 shrink-0 flex-col items-center gap-0.5 overflow-hidden py-2 text-xs font-medium transition-colors",
               active ? "text-primary" : "text-muted-foreground"
             )}
           >
