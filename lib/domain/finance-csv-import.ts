@@ -1,5 +1,6 @@
+import { parseCsv } from "./csv";
 import { createHash } from "node:crypto";
-import { MAX_AIRBNB_CSV_BYTES, MAX_AIRBNB_CSV_ROWS, parseAirbnbMoney, parseCsv } from "./airbnb-import";
+import { MAX_AIRBNB_CSV_BYTES, MAX_AIRBNB_CSV_ROWS, parseAirbnbMoney } from "./airbnb-export";
 
 // SD-420: pure parser for the owner's income/expense CSV template (no I/O). Every row becomes one ledger entry
 // through public.import_finance_rows. Re-importing the same file adds nothing: each row's `ref` is a hash of its
