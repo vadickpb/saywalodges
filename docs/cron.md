@@ -255,6 +255,21 @@ La respuesta `200 {"selected": N, "deleted": M}` cuenta candidatos y rutas envia
 3. Hasta programarlo no hay purga automática. Confirmar por separado la propuesta de cinco años;
    no afecta al cron actual porque los aprobados permanecen protegidos.
 
+## Espejos Airbnb entre unidades combinadas (SD-1160)
+
+Cuando Airbnb enlaza una casa completa con sus unidades, puede emitir «Airbnb (Not available)»,
+«Not available» o «Blocked» en el calendario relacionado. El importador conserva solo una marca booleana,
+sin guardar el título. Si las sombras de reservas Airbnb relacionadas cubren todas las noches, omite el
+espejo sin conflicto. Si llegó primero el espejo, la reserva real lo reemplaza y libera sus sombras,
+incluido cualquier hermano bloqueado por una casa completa. Otros canales, bloqueos manuales,
+coberturas parciales y solapes entre reservas reales mantienen las reglas habituales.
+
+Los datos existentes se corrigen al volver a sincronizar cada calendario después de aprobar **Deploy database**:
+pulsar **Sincronizar ahora** en cada calendario o esperar la siguiente pasada del cron (15 minutos).
+Puede necesitar la siguiente pasada de la reserva real si su feed se procesó antes de marcar el espejo.
+Los conflictos se recalculan por feed; las decisiones de ocultarlos (`ical_conflict_dismissals`) no cambian.
+El código admite la BD anterior mientras se espera la aprobación de la migración.
+
 ## Límite de peticiones públicas (SD-409)
 
 Cotizar, crear la reserva y registrar el comprobante pasan por `allowPublicRequest` (`lib/dal/public/rate-limit.ts`).

@@ -2721,7 +2721,13 @@ a la primera ruta visible. Vitest cubre cada ruta, rutas hijas, coincidencia exa
 
 Correo, cron/sincronización Airbnb, WhatsApp y avisos con semáforos y qué hacer en cada uno.
 
-### [ ] SD-1160 · feat(calendar): reconocer automáticamente los bloqueos espejo de Airbnb
+### [x] SD-1160 · fix(ical): reconocer automáticamente los bloqueos espejo de Airbnb
 `M` · Review: `R+S`
 
 Reconocer bloqueos espejo de Airbnb entre unidades combinadas y no mostrarlos como conflicto.
+
+Criterios cubiertos: el parser conserva solo `blocked: true` para los tres títulos de bloqueo reconocidos;
+extrae códigos tanto de `?code=` como de `/reservations/details/`. Los espejos cubiertos noche por noche
+por sombras de Airbnb se omiten; una reserva real puede reemplazar espejos de unidades relacionadas en
+ambos órdenes de sincronización, liberando al hermano. Bloques manuales, otros canales, cobertura parcial
+y reservas reales solapadas mantienen el conflicto. Pruebas Vitest y pgTAP; una migración aditiva.

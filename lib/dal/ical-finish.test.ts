@@ -5,6 +5,16 @@ const plain = { uid: "a".repeat(64), start: "2030-01-01", end: "2030-01-03" };
 const rich = { ...plain, code: "HMABC12345", last4: "7788" };
 
 describe("finishWithFallback (SD-1129 expand/contract)", () => {
+  it("passes blocked to the RPC and drops it on an older database rejection", async () => {
+    const blocked = { ...plain, blocked: true as const };
+    const finish = vi.fn()
+      .mockResolvedValueOnce({ error: { code: "22023" }, data: null })
+      .mockResolvedValueOnce({ error: null, data: true });
+    await finishWithFallback(finish, [blocked]);
+    expect(finish).toHaveBeenNthCalledWith(1, [blocked]);
+    expect(finish).toHaveBeenNthCalledWith(2, [plain]);
+    expect(finish).toHaveBeenCalledTimes(2);
+  });
   it("sends the hints when the database accepts them", async () => {
     const finish = vi.fn(async () => ({ error: null, data: true }));
     await finishWithFallback(finish, [rich]);
