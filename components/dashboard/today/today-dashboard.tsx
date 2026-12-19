@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SystemStatusBanner } from "./system-status-banner";
 import type { ReactNode } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BookingBadge } from "@/components/dashboard/booking-badge";
@@ -37,6 +38,7 @@ function Movements({ title, section, today, field, empty }: { title: string; sec
 export function TodayDashboard({ data }: { data: TodayData }) {
   return <div className="space-y-6">
     <h1 className="text-2xl font-semibold tracking-tight">{todayTitle(data.today)}</h1>
+    {data.isOwner && <SystemStatusBanner />}
     <div className="grid items-start gap-6 md:grid-cols-2">
       <TodaySection title="Pendientes">
         {!data.actions.ok ? <p className="text-sm text-muted-foreground">{ERROR}</p> : allClear(data.actions) ? <p className="text-sm">Todo al día ✓</p> :

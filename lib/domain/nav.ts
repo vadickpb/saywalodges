@@ -28,6 +28,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     { href: "/app/rates", label: "Tarifas", icon: "rates" },
   ] },
   { id: "settings", label: "Ajustes", href: "/app/settings", icon: "settings", routes: [
+    { href: "/app/settings/estado", label: "Estado del sistema", icon: "settings", ownerOnly: true, hub: { title: "Estado del sistema", description: "Revisa qué funciona y qué necesitas configurar." } },
     { href: "/app/site", label: "Mi web", icon: "web", hub: { title: "Mi web", description: "Personaliza tu sitio, fotos y alojamientos." } },
     { href: "/app/calendar/feeds", label: "Canales (Airbnb/Booking)", icon: "channels", ownerOnly: true, hub: { title: "Canales (Airbnb/Booking)", description: "Conecta y sincroniza tus calendarios externos." } },
     { href: "/app/settings/messages", label: "Mensajes", icon: "messages", ownerOnly: true, hub: { title: "Mensajes para huéspedes", description: "Prepara la bienvenida, las reglas y la salida." } },

@@ -109,7 +109,7 @@ Objetivo: el dueño sabe qué hacer hoy en 10 segundos y no ve falsos avisos.
 |---|---|---|---|
 | SD-1157 | Pantalla «Hoy» como portada del panel | Codex | implementado en este PR |
 | SD-1158 | Menú de 5 secciones sin borrar rutas | Codex | hecho (PR #185) |
-| SD-1159 | Estado del sistema con semáforos y acciones | Claude | pendiente |
+| SD-1159 | Estado del sistema con semáforos y acciones | Codex | implementado; PR sin merge |
 | SD-1160 | Reconocer espejos Airbnb entre unidades combinadas | Codex | implementado; PR en revisión |
 
 Congelado: no entran funciones nuevas hasta cerrar este lote.

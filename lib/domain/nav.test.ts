@@ -66,7 +66,9 @@ describe("dashboard navigation", () => {
 
   it("shows only usable hub cards to staff and preserves the payment anchor for owners", () => {
     expect(settingsHubRoutes(false).map((route) => route.label)).toEqual(["Mi web", "WhatsApp"]);
-    expect(settingsHubRoutes(true)).toHaveLength(5);
+    expect(settingsHubRoutes(true)).toHaveLength(6);
+    expect(settingsHubRoutes(true).find((route) => route.href === "/app/settings/estado")?.ownerOnly).toBe(true);
+    expect(activeTab("/app/settings/estado")?.label).toBe("Estado del sistema");
     expect(settingsHubRoutes(true).find((route) => route.href === "/app/settings")?.anchor).toBe("payment-accounts");
     expect(settingsHubRoutes(false, MODULE_NAV_HREFS.whatsapp).map((route) => route.label)).toEqual(["Mi web"]);
   });
