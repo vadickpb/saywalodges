@@ -111,6 +111,7 @@ Objetivo: el dueño sabe qué hacer hoy en 10 segundos y no ve falsos avisos.
 | SD-1158 | Menú de 5 secciones sin borrar rutas | Codex | hecho (PR #185) |
 | SD-1159 | Estado del sistema con semáforos y acciones | Codex | implementado; PR sin merge |
 | SD-1160 | Reconocer espejos Airbnb entre unidades combinadas | Codex | implementado; PR en revisión |
+| SD-1161 | Importador único de Airbnb (pedido del dueño 2026-12-18) | Codex | implementado; pendiente de revisión y despliegue |
 
 Congelado: no entran funciones nuevas hasta cerrar este lote.
 

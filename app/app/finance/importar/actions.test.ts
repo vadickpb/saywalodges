@@ -1,0 +1,117 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({ unstable_rethrow: vi.fn() }));
+vi.mock("@/lib/dal/finance-airbnb-import", () => ({ listImportUnits: vi.fn(), importAirbnbHistory: vi.fn(), listExistingAirbnbIncome: vi.fn() }));
+vi.mock("@/lib/dal/airbnb-csv", () => ({ importAirbnbDetails: vi.fn() }));
+vi.mock("../_lib/context", () => ({ getFinanceContext: vi.fn(), GENERIC_ERROR: "generic", NO_CONTEXT_ERROR: "no-context" }));
+import { listImportUnits, importAirbnbHistory, listExistingAirbnbIncome } from "@/lib/dal/finance-airbnb-import";
+import { importAirbnbDetails } from "@/lib/dal/airbnb-csv";
+import { getFinanceContext } from "../_lib/context";
+import { exportFixture, pendingHeader, paidHeader } from "@/lib/domain/airbnb-export.fixtures";
+import { airbnbImportAction } from "./actions";
+const ORG = "bf88f504-051f-4fdc-ab73-4fa12d715817";
+const UNIT = "ee204001-0000-4000-8000-000000000001";
+const supabase = {};
+function form(mode = "preview", text = exportFixture()) {
+  const data = new FormData(); data.set("mode", mode);
+  data.set("file", new File([text], "synthetic.csv")); return data;
+}
+beforeEach(() => {
+  vi.resetAllMocks(); vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-18T12:00:00Z"));
+  vi.mocked(getFinanceContext).mockResolvedValue({ supabase, orgId: ORG, isOwner: true } as never);
+  vi.mocked(listImportUnits).mockResolvedValue([{ id: UNIT, name: "Casa Prueba" }]);
+  vi.mocked(listExistingAirbnbIncome).mockResolvedValue([]);
+  vi.mocked(importAirbnbDetails).mockResolvedValue([{ line: 2, code: "HMTEST1234", status: "updated", reason: "Coincide por código" }]);
+  vi.mocked(importAirbnbHistory).mockResolvedValue({ ok: true, result: { inserted: 1, updated: 0, duplicates: 0, skippedFuture: 0, skippedOverlap: 0, commissions: 1 } });
+});
+afterEach(() => vi.useRealTimers());
+describe("unified Airbnb action", () => {
+  it("rejects non-owner before processing personal data", async () => {
+    vi.mocked(getFinanceContext).mockResolvedValue({ supabase, orgId: ORG, isOwner: false } as never);
+    expect(await airbnbImportAction(null, form())).toMatchObject({ ok: false });
+    expect(listImportUnits).not.toHaveBeenCalled(); expect(importAirbnbDetails).not.toHaveBeenCalled();
+  });
+  it("previews without writing and prefills exact listing names", async () => {
+    expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader)))).toMatchObject({ ok: true, mode: "preview", summary: { kind: "paid", mapping: { "Casa Prueba": UNIT } } });
+    expect(importAirbnbDetails).toHaveBeenCalledWith(expect.any(Array), ORG, false, [{ listing: "Casa Prueba", unitId: UNIT }]);
+    expect(importAirbnbHistory).not.toHaveBeenCalled();
+  });
+  it("blocks unmapped listings and foreign units before any write", async () => {
+    vi.mocked(listImportUnits).mockResolvedValue([{ id: UNIT, name: "Other" }]);
+    expect(await airbnbImportAction(null, form("import"))).toMatchObject({ ok: false, error: expect.stringContaining("Empareja") });
+    const data = form("import"); data.set("mapping", JSON.stringify({ "Casa Prueba": ORG }));
+    expect(await airbnbImportAction(null, data)).toMatchObject({ ok: false });
+    expect(importAirbnbDetails).not.toHaveBeenCalled(); expect(importAirbnbHistory).not.toHaveBeenCalled();
+  });
+  it("never imports finance for pending files including USD", async () => {
+    expect(await airbnbImportAction(null, form("import", exportFixture(pendingHeader, [{ Moneda: "USD" }])))).toMatchObject({ ok: true, mode: "import", result: { inserted: 0, calendar: 1, pending: [{ date: "2026-12-01" }] } });
+    expect(importAirbnbDetails).toHaveBeenCalledWith(expect.any(Array), ORG, true, expect.any(Array));
+    expect(importAirbnbHistory).not.toHaveBeenCalled();
+  });
+  it("applies details before finance using server parsed deposited amount", async () => {
+    const data = form("import", exportFixture(paidHeader, [{ Monto: "70.00" }])); data.set("net_cents", "999999");
+    expect(await airbnbImportAction(null, data)).toMatchObject({ ok: true, mode: "import", result: { inserted: 1 } });
+    expect(importAirbnbHistory).toHaveBeenCalledWith(supabase, ORG, [expect.objectContaining({ net_cents: 7000, gross_cents: 10000, fee_cents: 1500, guests: 3, unit_id: UNIT })], undefined);
+    expect(vi.mocked(importAirbnbDetails).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(importAirbnbHistory).mock.invocationCallOrder[0]);
+  });
+  it("shows already imported and corrected income in preview", async () => {
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([{ external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 10000, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT, occurred_on: "2026-12-01", currency: "PEN", fx_rate_pen: null }]);
+    expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader)))).toMatchObject({ summary: { preview: [{ status: "Se actualizará" }] } });
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([{ external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 8500, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT, occurred_on: "2026-12-01", currency: "PEN", fx_rate_pen: null }]);
+    expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader)))).toMatchObject({ summary: { preview: [{ status: "Ya importada" }] } });
+  });
+  it("keeps past paid missing calendar matches informational", async () => {
+    vi.mocked(importAirbnbDetails).mockResolvedValue([{ line: 2, code: "HMTEST1234", status: "missing", reason: "No está en el calendario" }]);
+    expect(await airbnbImportAction(null, form("import", exportFixture(paidHeader)))).toMatchObject({ result: { inserted: 1, review: [], reviewCount: 0 } });
+  });
+  it("explains future paid stays", async () => {
+    expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader, [{ "Fecha de inicio": "12/20/2026", "Fecha de finalización": "12/22/2026" }])))).toMatchObject({ summary: { preview: [{ status: "Se registrará al terminar la estadía", warnings: [], notes: ["Se registrará cuando termine la estadía"] }] } });
+  });
+  it("does not send informational notes or deferred income to manual review", async () => {
+    const csv = exportFixture(paidHeader, [
+      { Huésped: "", Contacto: "", Adultos: "", "Fecha de inicio": "12/20/2026", "Fecha de finalización": "12/22/2026" },
+      { Tipo: "Ajuste", Monto: "-5" },
+    ]);
+    vi.mocked(importAirbnbHistory).mockResolvedValue({ ok: true, result: { inserted: 0, updated: 0, duplicates: 0, skippedFuture: 1, skippedOverlap: 0, commissions: 0 } });
+    expect(await airbnbImportAction(null, form("preview", csv))).toMatchObject({ summary: { preview: [
+      { status: "Se registrará al terminar la estadía", warnings: [], notes: ["sin nombre", "sin teléfono", "sin cantidad de huéspedes", expect.stringContaining("Ajuste"), "Se registrará cuando termine la estadía"] }, { status: "Ignorada" },
+    ] } });
+    expect(await airbnbImportAction(null, form("import", csv))).toMatchObject({ result: { review: [], reviewCount: 0, skippedFuture: 1 } });
+  });
+  it("preserves update status with a separate actionable warning and counts only review rows", async () => {
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([{ external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 10000, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT, occurred_on: "2026-12-01", currency: "PEN", fx_rate_pen: null }]);
+    const csv = exportFixture(paidHeader, [{ Monto: "70" }, { "Código de confirmación": "bad" }]);
+    expect(await airbnbImportAction(null, form("preview", csv))).toMatchObject({ summary: { preview: [
+      { status: "Se actualizará", warnings: [expect.stringContaining("Lo depositado no cuadra")] }, { status: "Error" },
+    ] } });
+    expect(await airbnbImportAction(null, form("import", csv))).toMatchObject({ result: { reviewCount: 2 } });
+  });
+  it("keeps missing pending calendar matches actionable", async () => {
+    vi.mocked(importAirbnbDetails).mockResolvedValue([{ line: 2, code: "HMTEST1234", status: "missing", reason: "No está en el calendario" }]);
+    expect(await airbnbImportAction(null, form("import"))).toMatchObject({ result: { reviewCount: 1, review: [{ status: "Se importará", warnings: ["No está en el calendario"] }] } });
+  });
+  it("includes each skipped overlap in the review count", async () => {
+    vi.mocked(importAirbnbHistory).mockResolvedValue({ ok: true, result: { inserted: 0, updated: 0, duplicates: 0, skippedFuture: 0, skippedOverlap: 2, commissions: 0 } });
+    expect(await airbnbImportAction(null, form("import", exportFixture(paidHeader)))).toMatchObject({ result: { reviewCount: 2, review: [{ status: "Ignorada", warnings: [expect.stringContaining("ingresos existentes")] }] } });
+  });
+  it("requires FX for paid USD before applying details", async () => {
+    const data = form("import", exportFixture(paidHeader, [{ Moneda: "USD" }]));
+    expect(await airbnbImportAction(null, data)).toMatchObject({ ok: false, error: expect.stringContaining("tipo de cambio") });
+    expect(importAirbnbDetails).not.toHaveBeenCalled();
+    data.set("fxRate", "3.7"); await airbnbImportAction(null, data);
+    expect(importAirbnbHistory).toHaveBeenCalledWith(supabase, ORG, expect.any(Array), 3.7);
+  });
+  it("rejects non UTF-8 and oversized inputs", async () => {
+    const data = form(); data.set("file", new File([new Uint8Array([0xff, 0xfe])], "invalid.csv"));
+    expect(await airbnbImportAction(null, data)).toMatchObject({ ok: false, error: expect.stringContaining("UTF-8") });
+    data.set("file", new File(["x".repeat(2 * 1024 * 1024 + 1)], "large.csv"));
+    expect(await airbnbImportAction(null, data)).toMatchObject({ ok: false, error: "El archivo supera 2 MB." });
+  });
+  it("hides database messages and explains partial calendar success", async () => {
+    vi.mocked(importAirbnbHistory).mockResolvedValue({ ok: false });
+    expect(await airbnbImportAction(null, form("import", exportFixture(paidHeader)))).toMatchObject({ ok: false, error: expect.stringContaining("El calendario se procesó") });
+    vi.mocked(importAirbnbDetails).mockRejectedValue(new Error("private row and phone"));
+    expect(await airbnbImportAction(null, form())).toEqual({ ok: false, error: "generic" });
+  });
+});

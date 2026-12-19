@@ -2736,3 +2736,15 @@ extrae códigos tanto de `?code=` como de `/reservations/details/`. Los espejos 
 por sombras de Airbnb se omiten; una reserva real puede reemplazar espejos de unidades relacionadas en
 ambos órdenes de sincronización, liberando al hermano. Bloques manuales, otros canales, cobertura parcial
 y reservas reales solapadas mantienen el conflicto. Pruebas Vitest y pgTAP; una migración aditiva.
+
+### [x] SD-1161 · feat(finance): importador único de Airbnb
+`L` · Review: `R+S`
+
+Una sola entrada en `/app/finance/importar` para Ganancias → Pendientes / Pagados, solo dueño.
+Parser RFC-4180 acotado, sin materializar datos bancarios, con aliases de los tres formatos,
+validación por fila de fechas/noches/códigos/monedas/montos, avisos de datos opcionales,
+ajustes incluidos en el depositado y cancelaciones compensadas. Vista previa sin escrituras,
+anuncios vinculados a casas, conciliación informativa y resultados para revisar a mano.
+Pendientes completa huéspedes y muestra por cobrar; Pagados registra Monto como ingreso neto,
+después de completar el calendario. Reimportar corrige ingresos CSV previos sin tocar otras fuentes.
+Una migración compatible con llamadas antiguas; pruebas sintéticas Vitest y pgTAP.

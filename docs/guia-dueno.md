@@ -274,3 +274,31 @@ Revisa el enlace en Canales y, si todos están viejos,
 GitHub → Actions → Scheduled crons. El correo comprueba configuración, no entrega: ante un correo
 ausente revisa Resend → Logs. El historial del resumen diario no se muestra porque la sesión no tiene
 permiso de lectura. Actualiza la página para volver a comprobar.
+
+## Importar de Airbnb
+
+Una vez por semana, descarga en Airbnb **Ganancias → Pendientes → Descargar CSV** y
+**Ganancias → Pagados → Descargar CSV**. En el panel, abre **Dinero → Importar de Airbnb**
+(`/app/finance/importar`), elige cualquiera de los archivos y pulsa **Ver vista previa**.
+También encontrarás el enlace en Ajustes → Canales. Solo el dueño puede importar.
+
+Vincula cada anuncio con su casa, actualiza la vista previa y, si hay ingresos pagados en USD,
+indica el tipo de cambio a soles. Después pulsa **Importar**. Pendientes completa los datos
+del calendario y muestra cuánto queda por cobrar y su fecha prevista; no crea ingresos.
+Pagados completa el calendario y registra lo depositado en Dinero. Puedes repetir el archivo:
+si el importe cambió, se corrige el ingreso anterior de Airbnb.
+
+- **Se importará**: reserva válida para procesar.
+- **Ya importada**: el ingreso ya estaba registrado; no se duplica.
+- **Se actualizará**: se corregirá un ingreso previo de Airbnb.
+- **Se registrará al terminar la estadía**: vuelve a importar el archivo cuando termine para registrar el ingreso.
+- **Con advertencia** (aviso ámbar junto al estado): requiere revisar el detalle, por ejemplo un importe
+  que no cuadra o una reserva pendiente que no coincide con el calendario. Cuenta en «para revisar a mano».
+- Las notas pequeñas en gris son informativas: faltan datos opcionales, se aplicó un ajuste o una reserva
+  pagada antigua ya no está en iCal. No aumentan el contador de revisión; el ingreso pagado sí se registra.
+- **Error**: esa fila no se importa; revisa el archivo o el cargo a mano. Las demás sí continúan.
+- **Ignorada**: transferencia bancaria, reserva cancelada, cancelación sin costo u otro tipo que
+  no crea ingreso. Los ajustes válidos se incluyen en su reserva.
+
+La conciliación de depósitos es informativa: una diferencia puede corresponder a otro período.
+Al terminar, revisa las filas «para revisar a mano» antes de registrar movimientos adicionales.
