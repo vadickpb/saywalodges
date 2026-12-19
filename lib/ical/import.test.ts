@@ -62,6 +62,21 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("OTA parser", () => {
+  it("recognizes blocked summaries stored as objects with a string val", () => {
+    const rows = parseCalendar(fixture("airbnb").replace("SUMMARY:Airbnb (Not available)", "SUMMARY;LANGUAGE=en:  Airbnb (Not available)  "));
+    expect(rows.find((e) => e.start === "2027-09-15")).toEqual({
+      uid: expect.stringMatching(/^[a-f0-9]{64}$/), start: "2027-09-15", end: "2027-10-08", blocked: true,
+    });
+  });
+  it.each(["Airbnb (Not available)", "  aIrBnB (nOt AvAiLaBlE)  ", "Not available", " BLOCKED "])("only retains a blocked boolean for %s", (summary) => {
+    const rows = parseCalendar(fixture("airbnb").replace("SUMMARY:Airbnb (Not available)", `SUMMARY:${summary}`));
+    const block = rows.find((e) => e.start === "2027-09-15");
+    expect(block).toEqual({ uid: expect.stringMatching(/^[a-f0-9]{64}$/), start: "2027-09-15", end: "2027-10-08", blocked: true });
+    expect(rows.filter((e) => e.start !== "2027-09-15").every((e) => !("blocked" in e))).toBe(true);
+  });
+  it.each(["Reserved", "Blocked by owner", "Airbnb (Not available) extra", "Guest name"])("does not flag %s as blocked", (summary) => {
+    expect(parseCalendar(fixture("airbnb").replace("SUMMARY:Airbnb (Not available)", `SUMMARY:${summary}`)).every((e) => !("blocked" in e))).toBe(true);
+  });
   it.each(["airbnb", "booking"])(
     "parses anonymized real %s export, only UID digest and dates survive",
     (name) => {
@@ -73,7 +88,7 @@ describe("OTA parser", () => {
         /Anonymous|Phone|Reservation|SUMMARY|DESCRIPTION|@/,
       );
       // Only Airbnb's feed carries the reservation code and phone last-4; Booking.com's carries neither.
-      const expectedKeys = name === "airbnb" ? ["code,end,last4,start,uid", "end,start,uid", "end,start,uid"] : rows.map(() => "end,start,uid");
+      const expectedKeys = name === "airbnb" ? ["code,end,last4,start,uid", "end,start,uid", "blocked,end,start,uid"] : rows.map(() => "end,start,uid");
       expect(rows.map((r) => Object.keys(r).sort().join(","))).toEqual(expectedKeys);
       if (name === "airbnb") expect(rows[0]).toMatchObject({ code: "ANONYMIZED", last4: "0000" });
       expect(parseCalendar(fixture(name))).toEqual(rows);
@@ -263,6 +278,15 @@ describe("SSRF boundary", () => {
 });
 
 describe("airbnbStayHints (SD-1129)", () => {
+  it("reads the current reservations/details URL without retaining its text", () => {
+    expect(airbnbStayHints("Reservation URL: https://www.airbnb.com/hosting/reservations/details/HMABC12345\nPhone Number (Last 4 Digits): 7788")).toEqual({ code: "HMABC12345", last4: "7788" });
+  });
+  it.each(["HMABC12345xyz", "hmabc12345", "ABCDE", "A".repeat(21)])("rejects malformed details code %s", (code) => {
+    expect(airbnbStayHints(`/reservations/details/${code}`)).toEqual({});
+  });
+  it("keeps the 4000-character description limit for details URLs", () => {
+    expect(airbnbStayHints("x".repeat(4000) + "/reservations/details/HMABC12345")).toEqual({});
+  });
   it("reads the reservation code and phone last-4, nothing else", () => {
     expect(airbnbStayHints("Reservation URL: https://www.airbnb.com/reservation/itinerary?code=HMABC12345\nPhone Number (Last 4 Digits): 7788")).toEqual({ code: "HMABC12345", last4: "7788" });
     expect(airbnbStayHints({ val: "Phone Number (Last 4 Digits): 1234", params: {} })).toEqual({ last4: "1234" });

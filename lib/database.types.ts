@@ -359,6 +359,7 @@ isOneToOne: true
         Row: {
           derived_from: string | null;
           is_echo: boolean;
+          ical_blocked: boolean;
           booking_id: string | null;
           created_at: string;
           expires_at: string | null;
@@ -377,6 +378,7 @@ isOneToOne: true
         Insert: {
           derived_from?: string | null;
           is_echo?: boolean;
+          ical_blocked?: boolean;
           booking_id?: string | null;
           created_at?: string;
           expires_at?: string | null;
@@ -394,6 +396,7 @@ isOneToOne: true
         Update: {
           derived_from?: string | null;
           is_echo?: boolean;
+          ical_blocked?: boolean;
           booking_id?: string | null;
           created_at?: string;
           expires_at?: string | null;
