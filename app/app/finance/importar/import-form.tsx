@@ -15,8 +15,8 @@ function Rows({ rows }: { rows: PreviewRow[] }) {
     <thead><tr><th className="p-2">Fila / reserva</th><th className="p-2">Estado</th><th className="p-2">Detalle</th></tr></thead>
     <tbody>{rows.map((r) => <tr key={r.line} className="border-t align-top">
       <td className="p-2">{r.line || "—"}{r.code && <span className="block">{r.code}</span>}</td>
-      <td className="p-2"><span className={`inline-block rounded border px-2 py-1 ${r.status === "Error" ? "text-destructive" : ""}`}>{r.status}</span></td>
-      <td className="p-2"><p>{r.reason}</p>{r.warnings.length > 0 && <ul className="list-inside list-disc text-muted-foreground">{r.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}</td>
+      <td className="p-2"><span className={`inline-block rounded border px-2 py-1 ${r.status === "Error" ? "text-destructive" : ""}`}>{r.status}</span>{r.warnings.length > 0 && <span className="mt-1 block w-fit rounded border border-amber-500 px-2 py-1 text-xs text-amber-700 dark:text-amber-400">Con advertencia</span>}</td>
+      <td className="p-2"><p>{r.reason}</p>{r.warnings.length > 0 && <ul className="list-inside list-disc text-amber-700 dark:text-amber-400">{r.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}{r.notes.length > 0 && <ul className="text-xs text-muted-foreground">{r.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}</td>
     </tr>)}</tbody>
   </table></div>;
 }
@@ -79,7 +79,7 @@ function ImportSession({ file, units, onFileChange }: { file: File | null; units
     </section>}
     {result && <section role="status" className="flex flex-col gap-3 rounded-md border p-4">
       <h2 className="font-medium">Importación terminada</h2>
-      <p>{result.calendar} reservas completadas en el calendario · {result.inserted} ingresos registrados · {result.updated} actualizados · {result.duplicates} ya estaban · {result.review.length} para revisar a mano</p>
+      <p>{result.calendar} reservas completadas en el calendario · {result.inserted} ingresos registrados · {result.updated} actualizados · {result.duplicates} ya estaban · {result.skippedFuture} se registrarán cuando termine la estadía · {result.reviewCount} para revisar a mano</p>
       {result.pending.length > 0 && <>
         {Object.entries(result.totals).map(([currency, t]) => <p key={currency}>Por cobrar de Airbnb: {formatAirbnbTotal(t.deposited, currency)} en {result.pending.filter((r) => r.currency === currency).length} reservas</p>)}
         <ul className="text-sm">{result.pending.map((r) => <li key={r.code}>{r.code} · Cobro previsto: {r.date}</li>)}</ul>

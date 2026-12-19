@@ -50,7 +50,7 @@ export async function listExistingAirbnbIncome(supabase: Client, orgId: string, 
   const entries = [];
   for (let i = 0; i < refs.length; i += 100) {
     const { data, error } = await supabase.from("finance_entries")
-      .select("external_ref, source, amount_cents, stay_start, stay_end, unit_id")
+      .select("external_ref, source, amount_cents, stay_start, stay_end, unit_id, occurred_on, currency, fx_rate_pen")
       .eq("org_id", orgId).in("external_ref", refs.slice(i, i + 100).map((ref) => `airbnb:${ref}`));
     if (error) throw new Error("No se pudo consultar el historial.");
     entries.push(...data);

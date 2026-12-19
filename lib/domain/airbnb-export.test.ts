@@ -15,11 +15,46 @@ describe("Airbnb export", () => {
   it("keeps expected payout date on pending files", () => {
     expect(parse(exportFixture()).rows[0]).toMatchObject({ expectedPayoutDate: "2026-12-01" });
   });
+  it("ignores zero and currency-less payouts but rejects invalid payouts", () => {
+    const result = parse(exportFixture(paidHeader, [
+      { Tipo: "Payout", "Total pagado": "0.00" },
+      { Tipo: "Payout", "Total pagado": "10", Moneda: "" },
+      { Tipo: "Payout", "Total pagado": "-10" },
+      { Tipo: "Payout", "Total pagado": "bad" },
+      { Tipo: "Payout", "Total pagado": "10", Moneda: "EUR" },
+    ]));
+    expect(result.rows).toMatchObject([
+      { kind: "ignored", reason: "Pago de S/ 0 (sin efecto)" },
+      { kind: "ignored", reason: "Pago sin moneda" },
+      { kind: "error", reason: "Total pagado inválido." },
+      { kind: "error", reason: "Total pagado inválido." },
+      { kind: "error", reason: expect.stringContaining("Moneda") },
+    ]);
+  });
+  it("pairs old-format cancellation commission types by code and currency", () => {
+    const fee = { Tipo: "Comisión de cancelación", Monto: "-15" };
+    const refund = { Tipo: "Reembolso de comisión por cancelación", Monto: "15" };
+    expect(parse(exportFixture(oldHeader, [fee, refund])).rows).toMatchObject([
+      { kind: "ignored", reason: "Cancelación sin costo" }, { kind: "ignored", reason: "Cancelación sin costo" },
+    ]);
+    expect(parse(exportFixture(oldHeader, [fee, { ...refund, Moneda: "USD" }])).rows.map((r) => r.kind)).toEqual(["error", "error"]);
+  });
+  it("keeps illegible booking dates as actionable warnings", () => {
+    expect(parse(exportFixture(pendingHeader, [{ "Fecha de la reservación": "bad" }])).rows[0]).toMatchObject({ kind: "reservation", warnings: ["Fecha de reservación ilegible"] });
+  });
+  it("excludes errored transactions and explains incomplete reconciliation", () => {
+    const result = parse(exportFixture(paidHeader, [
+      {}, { "Código de confirmación": "HMERROR123", Noches: "99" }, adjustment("HMORPHAN12"),
+      { Tipo: "Tarifa de cancelación", Monto: "-15" }, { Tipo: "Payout", "Total pagado": "100" },
+    ]));
+    expect(result.reconciliation[0]).toMatchObject({ transactions: 8500, payouts: 10000, difference: 1500, message: expect.stringContaining("hay 3 filas con error que no entran en la suma") });
+    expect(result.reconciliation[0].message).not.toContain("otro período");
+  });
   it.each([paidHeader, oldHeader])("reads payout from paid-out column and fast pay alias", (header) => {
     const result = parse(exportFixture(header, [{ Monto: "83", "Tarifa de Pago rápido": "2", "Tarifa por Pago rápido": "2" },
       { Tipo: "Payout", Monto: "", "Código de confirmación": "", "Total pagado": "83", "Ingresos recibidos": "83" }]));
     expect(result.rows[0]).toMatchObject({ fastPayFeeCents: 200, depositedCents: 8300, warnings: [] });
-    expect(result.rows[1]).toEqual({ kind: "payout", line: 3, warnings: [], currency: "PEN", cents: 8300 });
+    expect(result.rows[1]).toEqual({ kind: "payout", line: 3, warnings: [], notes: [], currency: "PEN", cents: 8300 });
     expect(result.reconciliation[0]).toMatchObject({ difference: 0, message: "Los depósitos cuadran" });
   });
   it("detects paid by payout even without payout header", () => {
@@ -27,7 +62,7 @@ describe("Airbnb export", () => {
   });
   it("folds adjustments exactly once and reconciles raw paid transactions", () => {
     const result = parse(exportFixture(paidHeader, [{}, adjustment(), { Tipo: "Payout", "Total pagado": "80" }]));
-    expect(result.rows[0]).toMatchObject({ kind: "reservation", depositedCents: 8000, adjustmentCents: -500, warnings: [expect.stringMatching(/Ajuste −S\/\s5\.00/)] });
+    expect(result.rows[0]).toMatchObject({ kind: "reservation", depositedCents: 8000, adjustmentCents: -500, notes: [expect.stringMatching(/Ajuste −S\/\s5\.00/)] });
     expect(result.reconciliation[0]).toMatchObject({ payouts: 8000, transactions: 8000, difference: 0 });
     expect(result.totals.PEN.deposited).toBe(8000);
   });
@@ -76,7 +111,7 @@ describe("Airbnb export", () => {
   });
   it("keeps useful details with invalid optional phone, name or party", () => {
     const r = parse(exportFixture(pendingHeader, [{ Contacto: "email@example.invalid", Adultos: "-1", Huésped: "x".repeat(201) }])).rows[0];
-    expect(r).toMatchObject({ kind: "reservation", guest: { name: null, phone: null, party: null }, warnings: ["sin nombre", "sin teléfono", "sin cantidad de huéspedes"] });
+    expect(r).toMatchObject({ kind: "reservation", guest: { name: null, phone: null, party: null }, notes: ["sin nombre", "sin teléfono", "sin cantidad de huéspedes"] });
     expect(parse(exportFixture(pendingHeader, [{ Adultos: "51" }])).rows[0]).toMatchObject({ guest: { party: null } });
   });
   it("warns if booked after arrival", () => {

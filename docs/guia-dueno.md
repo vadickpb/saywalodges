@@ -291,9 +291,11 @@ si el importe cambió, se corrige el ingreso anterior de Airbnb.
 - **Se importará**: reserva válida para procesar.
 - **Ya importada**: el ingreso ya estaba registrado; no se duplica.
 - **Se actualizará**: se corregirá un ingreso previo de Airbnb.
-- **Con advertencia**: revisa el detalle; se conservan los datos aprovechables. Una reserva pagada
-  antigua puede no estar en iCal; su ingreso sí se registra. Si la estadía no terminó, vuelve a
-  importar el archivo cuando termine para registrar el ingreso.
+- **Se registrará al terminar la estadía**: vuelve a importar el archivo cuando termine para registrar el ingreso.
+- **Con advertencia** (aviso ámbar junto al estado): requiere revisar el detalle, por ejemplo un importe
+  que no cuadra o una reserva pendiente que no coincide con el calendario. Cuenta en «para revisar a mano».
+- Las notas pequeñas en gris son informativas: faltan datos opcionales, se aplicó un ajuste o una reserva
+  pagada antigua ya no está en iCal. No aumentan el contador de revisión; el ingreso pagado sí se registra.
 - **Error**: esa fila no se importa; revisa el archivo o el cargo a mano. Las demás sí continúan.
 - **Ignorada**: transferencia bancaria, reserva cancelada, cancelación sin costo u otro tipo que
   no crea ingreso. Los ajustes válidos se incluyen en su reserva.

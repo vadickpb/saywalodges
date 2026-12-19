@@ -56,17 +56,44 @@ describe("unified Airbnb action", () => {
     expect(vi.mocked(importAirbnbDetails).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(importAirbnbHistory).mock.invocationCallOrder[0]);
   });
   it("shows already imported and corrected income in preview", async () => {
-    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([{ external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 10000, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT }]);
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([{ external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 10000, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT, occurred_on: "2026-12-01", currency: "PEN", fx_rate_pen: null }]);
     expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader)))).toMatchObject({ summary: { preview: [{ status: "Se actualizará" }] } });
-    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([{ external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 8500, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT }]);
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([{ external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 8500, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT, occurred_on: "2026-12-01", currency: "PEN", fx_rate_pen: null }]);
     expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader)))).toMatchObject({ summary: { preview: [{ status: "Ya importada" }] } });
   });
-  it("imports past paid stays with missing calendar match and warns", async () => {
+  it("keeps past paid missing calendar matches informational", async () => {
     vi.mocked(importAirbnbDetails).mockResolvedValue([{ line: 2, code: "HMTEST1234", status: "missing", reason: "No está en el calendario" }]);
-    expect(await airbnbImportAction(null, form("import", exportFixture(paidHeader)))).toMatchObject({ result: { inserted: 1, review: [{ warnings: ["No está en el calendario"] }] } });
+    expect(await airbnbImportAction(null, form("import", exportFixture(paidHeader)))).toMatchObject({ result: { inserted: 1, review: [], reviewCount: 0 } });
   });
   it("explains future paid stays", async () => {
-    expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader, [{ "Fecha de inicio": "12/20/2026", "Fecha de finalización": "12/22/2026" }])))).toMatchObject({ summary: { preview: [{ reason: "Se registrará cuando termine la estadía" }] } });
+    expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader, [{ "Fecha de inicio": "12/20/2026", "Fecha de finalización": "12/22/2026" }])))).toMatchObject({ summary: { preview: [{ status: "Se registrará al terminar la estadía", warnings: [], notes: ["Se registrará cuando termine la estadía"] }] } });
+  });
+  it("does not send informational notes or deferred income to manual review", async () => {
+    const csv = exportFixture(paidHeader, [
+      { Huésped: "", Contacto: "", Adultos: "", "Fecha de inicio": "12/20/2026", "Fecha de finalización": "12/22/2026" },
+      { Tipo: "Ajuste", Monto: "-5" },
+    ]);
+    vi.mocked(importAirbnbHistory).mockResolvedValue({ ok: true, result: { inserted: 0, updated: 0, duplicates: 0, skippedFuture: 1, skippedOverlap: 0, commissions: 0 } });
+    expect(await airbnbImportAction(null, form("preview", csv))).toMatchObject({ summary: { preview: [
+      { status: "Se registrará al terminar la estadía", warnings: [], notes: ["sin nombre", "sin teléfono", "sin cantidad de huéspedes", expect.stringContaining("Ajuste"), "Se registrará cuando termine la estadía"] }, { status: "Ignorada" },
+    ] } });
+    expect(await airbnbImportAction(null, form("import", csv))).toMatchObject({ result: { review: [], reviewCount: 0, skippedFuture: 1 } });
+  });
+  it("preserves update status with a separate actionable warning and counts only review rows", async () => {
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([{ external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 10000, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT, occurred_on: "2026-12-01", currency: "PEN", fx_rate_pen: null }]);
+    const csv = exportFixture(paidHeader, [{ Monto: "70" }, { "Código de confirmación": "bad" }]);
+    expect(await airbnbImportAction(null, form("preview", csv))).toMatchObject({ summary: { preview: [
+      { status: "Se actualizará", warnings: [expect.stringContaining("Lo depositado no cuadra")] }, { status: "Error" },
+    ] } });
+    expect(await airbnbImportAction(null, form("import", csv))).toMatchObject({ result: { reviewCount: 2 } });
+  });
+  it("keeps missing pending calendar matches actionable", async () => {
+    vi.mocked(importAirbnbDetails).mockResolvedValue([{ line: 2, code: "HMTEST1234", status: "missing", reason: "No está en el calendario" }]);
+    expect(await airbnbImportAction(null, form("import"))).toMatchObject({ result: { reviewCount: 1, review: [{ status: "Se importará", warnings: ["No está en el calendario"] }] } });
+  });
+  it("includes each skipped overlap in the review count", async () => {
+    vi.mocked(importAirbnbHistory).mockResolvedValue({ ok: true, result: { inserted: 0, updated: 0, duplicates: 0, skippedFuture: 0, skippedOverlap: 2, commissions: 0 } });
+    expect(await airbnbImportAction(null, form("import", exportFixture(paidHeader)))).toMatchObject({ result: { reviewCount: 2, review: [{ status: "Ignorada", warnings: [expect.stringContaining("ingresos existentes")] }] } });
   });
   it("requires FX for paid USD before applying details", async () => {
     const data = form("import", exportFixture(paidHeader, [{ Moneda: "USD" }]));

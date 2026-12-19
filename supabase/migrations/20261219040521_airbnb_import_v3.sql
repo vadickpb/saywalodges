@@ -1,4 +1,5 @@
 -- SD-1161: record deposited amounts and repair prior CSV incomes on re-import.
+-- Corrections refresh dates, currency and FX while retaining known guests when the CSV omits them.
 -- Additive, same signature and legacy behavior. Rollback: restore the function body from
 -- 20261106120000_airbnb_import_net_income.sql (corrected amounts are retained).
 
@@ -108,10 +109,18 @@ begin
     if v_rental is null then
       update public.finance_entries e set amount_cents = v_amount::integer, note = v_note,
         stay_start = r.stay_start, stay_end = r.stay_end, unit_id = r.unit_id,
-        guests = r.guests, counterparty = nullif(left(btrim(r.guest), 200), '')
+        guests = coalesce(r.guests, e.guests),
+        counterparty = coalesce(nullif(left(btrim(r.guest), 200), ''), e.counterparty),
+        occurred_on = r.occurred_on, currency = r.currency::public.currency_code,
+        fx_rate_pen = case when r.currency = 'USD' then p_fx_rate_pen end
       where e.org_id = p_org_id and e.source = 'airbnb_csv' and e.external_ref = 'airbnb:' || r.ref
         and (e.amount_cents is distinct from v_amount or e.stay_start is distinct from r.stay_start
-          or e.stay_end is distinct from r.stay_end or e.unit_id is distinct from r.unit_id)
+          or e.stay_end is distinct from r.stay_end or e.unit_id is distinct from r.unit_id
+          or e.occurred_on is distinct from r.occurred_on or e.currency::text is distinct from r.currency
+          or e.fx_rate_pen is distinct from (case when r.currency = 'USD' then p_fx_rate_pen end)
+          or e.guests is distinct from coalesce(r.guests, e.guests)
+          or e.counterparty is distinct from coalesce(nullif(left(btrim(r.guest), 200), ''), e.counterparty)
+          or e.note is distinct from v_note)
       returning e.id into v_rental;
       if v_rental is not null then v_updated := v_updated + 1;
       else v_duplicates := v_duplicates + 1; end if;

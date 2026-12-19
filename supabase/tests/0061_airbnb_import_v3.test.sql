@@ -1,6 +1,6 @@
 -- SD-1161: explicit deposited amount, correction on re-import and legacy compatibility.
 begin;
-select plan(15);
+select plan(19);
 insert into public.units (id, org_id, property_id, name, kind, max_guests, included_guests, active) values
   ('ee116100-0000-4000-8000-000000000001', 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', 'Synthetic import unit', 'room', 4, 4, true);
 create function pg_temp.import_row(p_changes jsonb default '{}'::jsonb) returns jsonb language sql stable as $$
@@ -32,6 +32,13 @@ select is((select amount_cents::text || '|' || note from public.finance_entries 
   '7500|Bruto 100.00 · Comisión Airbnb 15.00 · Ajuste -10.00 · Depositado 75.00 PEN', 'correction updates amount and note');
 select is(pg_temp.run_import('{"net_cents":null,"adjust_cents":null,"fast_fee_cents":null}')->>'updated', '1', 'legacy call remains supported');
 select is((select amount_cents from public.finance_entries where external_ref = 'airbnb:HMTEST1161'), 8500, 'legacy amount is gross minus fee');
+select is(pg_temp.run_import('{"net_cents":8000,"guest":"  ","guests":null}')->>'updated', '1', 'correction accepts missing optional guest details');
+select is((select counterparty || '|' || guests::text from public.finance_entries where external_ref = 'airbnb:HMTEST1161'),
+  'Synthetic Guest|3', 'empty guest name and null party retain existing details');
+select is((public.import_airbnb_history('bf88f504-051f-4fdc-ab73-4fa12d715817', jsonb_build_array(pg_temp.import_row(
+  jsonb_build_object('currency', 'USD', 'occurred_on', current_date - 86))), 3.7))->>'updated', '1', 'currency and movement date correction updates even when amount is unchanged');
+select ok((select currency = 'USD' and fx_rate_pen = 3.7 and occurred_on = current_date - 86 from public.finance_entries where external_ref = 'airbnb:HMTEST1161'),
+  'correction refreshes currency, FX and movement date');
 select is(pg_temp.run_import(jsonb_build_object('ref', 'HMFUT1161', 'stay_start', current_date + 5, 'stay_end', current_date + 7))->>'skipped_future', '1', 'future paid stay deferred');
 reset role;
 -- Current schema prevents manual references. Model a legacy/manual fixture solely in this

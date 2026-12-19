@@ -22,7 +22,7 @@ const aliases = {
 // Bank details/reference and every other unneeded column are scanned but never collected.
 const wanted = new Set(Object.values(aliases).flat());
 const required = ["tipo"];
-type Base = { line: number; warnings: string[] };
+type Base = { line: number; warnings: string[]; notes: string[] };
 export type ExportReservation = Base & {
   kind: "reservation"; code: string; listing: string; start: string; end: string; nights: number;
   guest: { name: string | null; phone: string | null; party: number | null };
@@ -142,19 +142,23 @@ export function parseAirbnbExport(text: string, today = new Date().toLocaleDateS
   const limit = `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`;
   const date = (raw: string) => { const d = parseAirbnbDate(raw); return d && d >= "2015-01-01" && d <= limit ? d : null; };
   const rows: ExportRow[] = records_.map((r, index): ExportRow => {
-    const base = { line: index + 2, warnings: [] as string[] };
+    const base = { line: index + 2, warnings: [] as string[], notes: [] as string[] };
     const error = (reason: string): ExportRow => ({ ...base, kind: "error", reason });
     const ignored = (reason: string): ExportRow => ({ ...base, kind: "ignored", reason });
     if (r.has("__invalid")) return error("La cantidad de columnas no coincide con el encabezado.");
-    const type = normalizeHeader(get(r, "type"));
+    const rawType = normalizeHeader(get(r, "type"));
+    const type = rawType === "comision de cancelacion" ? "tarifa de cancelacion" : rawType === "reembolso de comision por cancelacion" ? "reembolso de la tarifa de cancelacion" : rawType;
     if (type === "reservacion" && /cancel/i.test(get(r, "status"))) return ignored("Reservación cancelada");
     if (!["reservacion", "payout", "ajuste", "tarifa de cancelacion", "reembolso de la tarifa de cancelacion"].includes(type)) return ignored(`Tipo "${get(r, "type").slice(0, 100)}" no se importa`);
     const currency = get(r, "currency").toUpperCase();
-    if (currency !== "PEN" && currency !== "USD") return error("Moneda no soportada: solo PEN o USD.");
     if (type === "payout") {
+      if (!currency) return ignored("Pago sin moneda");
+      if (currency !== "PEN" && currency !== "USD") return error("Moneda no soportada: solo PEN o USD.");
       const cents = parseAirbnbMoney(get(r, "payout") || get(r, "amount"));
+      if (cents === 0) return ignored("Pago de S/ 0 (sin efecto)");
       return cents !== null && cents > 0 ? { ...base, kind: "payout", currency, cents } : error("Total pagado inválido.");
     }
+    if (currency !== "PEN" && currency !== "USD") return error("Moneda no soportada: solo PEN o USD.");
     const code = get(r, "code");
     if (!/^HM[A-Z0-9]{6,18}$/.test(code)) return error("Código de confirmación inválido.");
     const amount = parseAirbnbMoney(get(r, "amount"));
@@ -172,8 +176,8 @@ export function parseAirbnbExport(text: string, today = new Date().toLocaleDateS
     const occurredOn = date(get(r, "date"));
     if (!occurredOn) return error("Fecha del movimiento inválida o fuera del rango permitido.");
     const booked = get(r, "booked");
-    if (booked && !date(booked)) return error("Fecha de la reservación inválida.");
-    if (booked && date(booked)! > start) base.warnings.push("La fecha de la reservación es posterior al inicio.");
+    if (booked && !date(booked)) base.warnings.push("Fecha de reservación ilegible");
+    if (booked && date(booked) && date(booked)! > start) base.warnings.push("La fecha de la reservación es posterior al inicio.");
     const gross = parseAirbnbMoney(get(r, "gross")), service = parseAirbnbMoney(get(r, "service")), fast = parseAirbnbMoney(get(r, "fast"));
     if (gross === null || gross <= 0 || service === null || fast === null || service < 0 || fast < 0 || service + fast >= gross || amount === null || amount <= 0 || amount > gross) return error("Montos inválidos: revisa bruto, comisiones y depositado.");
     if (Math.abs(amount - (gross - service - fast)) > 1) base.warnings.push(`Lo depositado no cuadra con bruto − comisión: se registra lo depositado (${formatAirbnbTotal(amount, currency)})`);
@@ -182,40 +186,42 @@ export function parseAirbnbExport(text: string, today = new Date().toLocaleDateS
     const adults = get(r, "adults"), children = get(r, "children");
     const sum = /^\d+$/.test(adults) && /^\d+$/.test(children) ? Number(adults) + Number(children) : 0;
     const guest = { name: name.success ? name.data : null, phone: phone.success ? phone.data : null, party: sum >= 1 && sum <= 50 ? sum : null };
-    if (!guest.name) base.warnings.push("sin nombre");
-    if (!guest.phone) base.warnings.push("sin teléfono");
-    if (!guest.party) base.warnings.push("sin cantidad de huéspedes");
+    if (!guest.name) base.notes.push("sin nombre");
+    if (!guest.phone) base.notes.push("sin teléfono");
+    if (!guest.party) base.notes.push("sin cantidad de huéspedes");
     const listing = get(r, "listing");
     if (!listing || listing.length > 1000) return error("Anuncio vacío o demasiado largo.");
     return { ...base, kind: "reservation", code, listing, start, end, nights, guest, currency,
       grossCents: gross, serviceFeeCents: service, fastPayFeeCents: fast, depositedCents: amount, adjustmentCents: 0,
       occurredOn, expectedPayoutDate: kind === "pending" ? occurredOn : null };
   });
-  // Reconciliation uses raw transactions once, before adjustments are folded into reservations.
-  const transactions: Record<string, number> = {}, payouts: Record<string, number> = {};
-  for (const r of rows) {
-    if (r.kind === "payout") payouts[r.currency] = (payouts[r.currency] ?? 0) + r.cents;
-    else if (r.kind === "reservation" || r.kind === "adjustment" || r.kind === "cancellation") transactions[r.currency] = (transactions[r.currency] ?? 0) + (r.kind === "reservation" ? r.depositedCents : r.cents);
-  }
   const reservations = new Map(rows.flatMap((r) => r.kind === "reservation" ? [[r.code, r] as const] : []));
   const cancellationGroups = new Map<string, Extract<ExportRow, { kind: "adjustment" | "cancellation" }>[]>();
   rows.forEach((r, i) => {
     if (r.kind === "cancellation") { const key = `${r.code}:${r.currency}`; cancellationGroups.set(key, [...(cancellationGroups.get(key) ?? []), r]); }
     if (r.kind !== "adjustment") return;
     const reservation = reservations.get(r.code);
-    if (!reservation || reservation.currency !== r.currency) { rows[i] = { line: r.line, warnings: [], kind: "error", reason: "Ajuste de una reserva que no está en este archivo: revísalo a mano" }; return; }
+    if (!reservation || reservation.currency !== r.currency) { rows[i] = { line: r.line, warnings: [], notes: [], kind: "error", reason: "Ajuste de una reserva que no está en este archivo: revísalo a mano" }; return; }
     reservation.adjustmentCents += r.cents;
     reservation.depositedCents += r.cents;
-    reservation.warnings.push(`Ajuste −${formatAirbnbTotal(-r.cents, r.currency)}`);
+    reservation.notes.push(`Ajuste −${formatAirbnbTotal(-r.cents, r.currency)}`);
     r.reason = "Incluido en la reserva";
   });
   rows.forEach((r, i) => {
-    if (r.kind === "reservation" && r.depositedCents <= 0) rows[i] = { line: r.line, warnings: r.warnings, kind: "error", reason: "El ajuste deja la reserva en cero o negativo: revísalo a mano" };
+    if (r.kind === "reservation" && r.depositedCents <= 0) rows[i] = { line: r.line, warnings: r.warnings, notes: r.notes, kind: "error", reason: "El ajuste deja la reserva en cero o negativo: revísalo a mano" };
     if (r.kind === "cancellation") {
       const sum = cancellationGroups.get(`${r.code}:${r.currency}`)!.reduce((a, b) => a + b.cents, 0);
-      rows[i] = { line: r.line, warnings: [], kind: sum === 0 ? "ignored" : "error", reason: sum === 0 ? "Cancelación sin costo" : "Cargo de cancelación: revísalo a mano" };
+      rows[i] = { line: r.line, warnings: [], notes: [], kind: sum === 0 ? "ignored" : "error", reason: sum === 0 ? "Cancelación sin costo" : "Cargo de cancelación: revísalo a mano" };
     }
   });
+  // Folded adjustments are already included in valid reservations. Cancellation pairs net to zero;
+  // errored transactions are excluded, so the reconciliation explains incomplete sums.
+  const transactions: Record<string, number> = {}, payouts: Record<string, number> = {};
+  for (const r of rows) {
+    if (r.kind === "payout") payouts[r.currency] = (payouts[r.currency] ?? 0) + r.cents;
+    else if (r.kind === "reservation") transactions[r.currency] = (transactions[r.currency] ?? 0) + r.depositedCents;
+  }
+  const transactionErrors = rows.filter((r, i) => r.kind === "error" && normalizeHeader(get(records_[i], "type")) !== "payout").length;
   const counts: Record<string, number> = {}, totals: AirbnbExport["totals"] = {};
   for (const r of rows) {
     counts[r.kind] = (counts[r.kind] ?? 0) + 1;
@@ -227,7 +233,7 @@ export function parseAirbnbExport(text: string, today = new Date().toLocaleDateS
     reconciliation: kind === "pending" ? [] : [...new Set([...Object.keys(transactions), ...Object.keys(payouts)])].map((currency) => {
       const difference = (payouts[currency] ?? 0) - (transactions[currency] ?? 0);
       return { currency, payouts: payouts[currency] ?? 0, transactions: transactions[currency] ?? 0, difference,
-        message: difference === 0 ? "Los depósitos cuadran" : `Diferencia de ${formatAirbnbTotal(Math.abs(difference), currency)} (el archivo puede incluir pagos de otro período)` };
+        message: difference === 0 ? "Los depósitos cuadran" : transactionErrors ? `Diferencia de ${formatAirbnbTotal(Math.abs(difference), currency)}: hay ${transactionErrors} filas con error que no entran en la suma` : `Diferencia de ${formatAirbnbTotal(Math.abs(difference), currency)} (el archivo puede incluir pagos de otro período)` };
     }) };
 }
 
