@@ -34,6 +34,12 @@ describe("unified Airbnb action", () => {
   });
   it("previews without writing and prefills exact listing names", async () => {
     expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader)))).toMatchObject({ ok: true, mode: "preview", summary: { kind: "paid", mapping: { "Casa Prueba": UNIT } } });
+    // Regression: a null-prototype object cannot cross the Server→Client Component boundary.
+    const state = await airbnbImportAction(null, form("preview", exportFixture(paidHeader)));
+    if (!state.ok || state.mode !== "preview") throw new Error("expected preview");
+    const plain = (value: unknown): boolean => value === null || typeof value !== "object"
+      || ((Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype) && Object.values(value).every(plain));
+    expect(plain(state)).toBe(true);
     expect(importAirbnbDetails).toHaveBeenCalledWith(expect.any(Array), ORG, false, [{ listing: "Casa Prueba", unitId: UNIT }]);
     expect(importAirbnbHistory).not.toHaveBeenCalled();
   });
