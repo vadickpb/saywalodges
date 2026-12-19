@@ -2716,10 +2716,15 @@ subpestañas centralizadas con aria-current y objetivos de 44 px. Hub con tarjet
 conservando permisos de dueño. Interruptores de módulos filtran secciones, pestañas y tarjetas; enlace alternativo
 a la primera ruta visible. Vitest cubre cada ruta, rutas hijas, coincidencia exacta de Hoy y módulos ocultos.
 
-### [ ] SD-1159 · feat(settings): «Estado del sistema» con semáforos
+### [x] SD-1159 · feat(settings): «Estado del sistema» con semáforos
 `M` · Review: `R+S`
 
-Correo, cron/sincronización Airbnb, WhatsApp y avisos con semáforos y qué hacer en cada uno.
+Ruta de dueño /app/settings/estado, pestaña y tarjeta en Ajustes; aviso en Hoy solo si hay rojos.
+Criterios cubiertos: correo por configuración sin exponer claves, sincronización por feed (40 min / 6 h),
+errores iCal traducidos, conflictos, WhatsApp opcional, cuentas activas y web publicada con enlace.
+Lecturas aisladas con sesión/RLS, fallos ámbar y logs de código; Vitest de reglas, DAL y navegación.
+Sin migraciones: owner_digest_runs y booking_email_events no conceden SELECT a authenticated;
+se omite el resumen diario y no se afirma entrega de correo.
 
 ### [x] SD-1160 · fix(ical): reconocer automáticamente los bloqueos espejo de Airbnb
 `M` · Review: `R+S`

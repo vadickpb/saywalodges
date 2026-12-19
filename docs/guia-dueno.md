@@ -259,3 +259,18 @@ El mensaje aparece debajo del campo que debes corregir y el cursor va al primer 
 - **Tipo de cambio:** para un pago en USD, indica un valor mayor que 0 y menor que 100 si todavía no registraste ninguno; de lo contrario se reutiliza el último. Sin pago o en PEN no es necesario.
 
 Si aparece «No se pudo guardar: algún dato no es válido», la base de datos rechazó un dato que el formulario no pudo identificar. Revisa fechas, teléfono, correo y montos; si persiste, comunica el problema sin enviar datos personales del huésped.
+
+## Estado del sistema
+
+Como dueño, abre **Ajustes → Estado del sistema** (`/app/settings/estado`). Verde indica configuración
+lista, ámbar pide atención, rojo indica que algo no funciona y gris es opcional sin configurar.
+Abre **Qué hacer** en cada fila para ver los clics y nombres de variables; nunca se muestran claves.
+Si hay rojos, Hoy muestra «Hay N cosas por configurar → Ver estado». El equipo sin rol de dueño no ve esta pantalla.
+
+Los calendarios pasan a ámbar a los 40 minutos y a rojo a las 6 horas sin sincronizar; un error o una
+primera sincronización pendiente después de una hora también es rojo. Un enlace recién creado muestra
+«Esperando la primera sincronización» en ámbar durante su primera hora; cada fila identifica la casa.
+Revisa el enlace en Canales y, si todos están viejos,
+GitHub → Actions → Scheduled crons. El correo comprueba configuración, no entrega: ante un correo
+ausente revisa Resend → Logs. El historial del resumen diario no se muestra porque la sesión no tiene
+permiso de lectura. Actualiza la página para volver a comprobar.
