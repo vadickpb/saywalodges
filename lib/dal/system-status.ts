@@ -38,10 +38,16 @@ export const getSystemStatus = cache(async () => {
       return config.mode === "disabled" ? { mode: config.mode, reason: config.reason } : { mode: config.mode };
     }),
     check("feeds", async () => {
-      const { data, error } = await (await db()).from("ical_feeds")
-        .select("id, channel, last_synced_at, last_error").eq("org_id", activeOrg.id).not("import_url", "is", null).order("created_at");
-      if (error) throw error;
-      return data ?? [];
+      const supabase = await db();
+      const [feeds, units] = await Promise.all([
+        supabase.from("ical_feeds").select("id, unit_id, channel, created_at, last_synced_at, last_error")
+          .eq("org_id", activeOrg.id).not("import_url", "is", null).order("created_at"),
+        supabase.from("units").select("id, name").eq("org_id", activeOrg.id),
+      ]);
+      if (feeds.error) throw feeds.error;
+      if (units.error) throw units.error;
+      const unitNames = new Map((units.data ?? []).map((unit) => [unit.id, unit.name]));
+      return (feeds.data ?? []).map((feed) => ({ ...feed, unitName: unitNames.get(feed.unit_id) ?? "Casa" }));
     }),
     check("conflicts", async () => {
       const { count, error } = await (await db()).from("sync_conflicts").select("id", { count: "exact", head: true }).eq("org_id", activeOrg.id);

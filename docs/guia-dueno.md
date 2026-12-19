@@ -268,7 +268,9 @@ Abre **Qué hacer** en cada fila para ver los clics y nombres de variables; nunc
 Si hay rojos, Hoy muestra «Hay N cosas por configurar → Ver estado». El equipo sin rol de dueño no ve esta pantalla.
 
 Los calendarios pasan a ámbar a los 40 minutos y a rojo a las 6 horas sin sincronizar; un error o una
-primera sincronización pendiente también es rojo. Revisa el enlace en Canales y, si todos están viejos,
+primera sincronización pendiente después de una hora también es rojo. Un enlace recién creado muestra
+«Esperando la primera sincronización» en ámbar durante su primera hora; cada fila identifica la casa.
+Revisa el enlace en Canales y, si todos están viejos,
 GitHub → Actions → Scheduled crons. El correo comprueba configuración, no entrega: ante un correo
 ausente revisa Resend → Logs. El historial del resumen diario no se muestra porque la sesión no tiene
 permiso de lectura. Actualiza la página para volver a comprobar.

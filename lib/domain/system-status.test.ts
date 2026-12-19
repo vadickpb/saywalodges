@@ -24,22 +24,30 @@ describe("system status", () => {
     expect(row({ email: { ok: true, data: { mode: "simulate" } } }, "email").tone).toBe("amber");
   });
   it.each([[0, "green"], [39.99, "green"], [40, "amber"], [359.99, "amber"], [360, "red"], [1000, "red"]])("evaluates calendar freshness at %s minutes", (minutes, tone) => {
-    expect(row({ feeds: { ok: true, data: [{ id: "1", channel: "airbnb", last_synced_at: new Date(now - Number(minutes) * 60_000).toISOString(), last_error: null }] } }, "feed-1").tone).toBe(tone);
+    expect(row({ feeds: { ok: true, data: [{ id: "1", channel: "airbnb", unitName: "Casa A", created_at: "2026-12-18T10:00:00Z", last_synced_at: new Date(now - Number(minutes) * 60_000).toISOString(), last_error: null }] } }, "feed-1").tone).toBe(tone);
   });
   it.each([null, "invalid", "2026-12-19T15:00:00Z"])("rejects missing or invalid calendar timestamp %s", (last_synced_at) => {
-    expect(row({ feeds: { ok: true, data: [{ id: "1", channel: "booking", last_synced_at, last_error: null }] } }, "feed-1").tone).toBe("red");
+    expect(row({ feeds: { ok: true, data: [{ id: "1", channel: "booking", unitName: "Casa B", created_at: "2026-12-18T10:00:00Z", last_synced_at, last_error: null }] } }, "feed-1").tone).toBe("red");
+  });
+  it.each([[0, "amber"], [59.99, "amber"], [60, "red"], [61, "red"], [-1, "red"]])("gives unsynced feeds a one-hour grace period at %s minutes", (minutes, tone) => {
+    const result = row({ feeds: { ok: true, data: [{ id: "new", channel: "airbnb", unitName: "Casa nueva", created_at: new Date(now - Number(minutes) * 60_000).toISOString(), last_synced_at: null, last_error: null }] } }, "feed-new");
+    expect(result.tone).toBe(tone);
+    if (tone === "amber") expect(result.meaning).toBe("Esperando la primera sincronización");
+  });
+  it("keeps errors red during the first-sync grace period", () => {
+    expect(row({ feeds: { ok: true, data: [{ id: "new", channel: "airbnb", unitName: "Casa nueva", created_at: new Date(now).toISOString(), last_synced_at: null, last_error: "URL" }] } }, "feed-new").tone).toBe("red");
   });
   it.each([["URL", "enlace"], ["NETWORK", "descargar"], ["SIZE", "tamaño"], ["FORMAT", "formato"], ["secret URL and error", "importar"], ["", "importar"], ["constructor", "importar"]])("maps %s to safe Spanish", (last_error, meaning) => {
-    const result = row({ feeds: { ok: true, data: [{ id: "1", channel: "unknown", last_synced_at: new Date(now).toISOString(), last_error }] } }, "feed-1");
+    const result = row({ feeds: { ok: true, data: [{ id: "1", channel: "unknown", unitName: "Casa A", created_at: "2026-12-18T10:00:00Z", last_synced_at: new Date(now).toISOString(), last_error }] } }, "feed-1");
     expect(result.tone).toBe("red"); expect(result.meaning).toContain(meaning);
     expect(JSON.stringify(result)).not.toContain("secret URL");
     expect(result.steps.join(" ")).toContain("CRON_URL / CRON_SECRET");
   });
   it("shows individual feeds and optional unconnected calendars", () => {
     expect(row({}, "feeds").tone).toBe("gray");
-    const rows = evaluateSystemStatus({ ...base, feeds: { ok: true, data: ["a", "b"].map((id) => ({ id, channel: "airbnb", last_synced_at: null, last_error: null })) } }, now);
+    const rows = evaluateSystemStatus({ ...base, feeds: { ok: true, data: ["A", "B"].map((id) => ({ id, channel: "airbnb", unitName: `Casa ${id}`, created_at: "2026-12-18T10:00:00Z", last_synced_at: null, last_error: null })) } }, now);
     expect(redStatusCount(rows)).toBe(2);
-    expect(rows.filter((item) => item.id.startsWith("feed-")).map((item) => item.title)).toEqual(["Sincronización de calendarios · Airbnb (1)", "Sincronización de calendarios · Airbnb (2)"]);
+    expect(rows.filter((item) => item.id.startsWith("feed-")).map((item) => item.title)).toEqual(["Sincronización de calendarios · Airbnb · Casa A", "Sincronización de calendarios · Airbnb · Casa B"]);
   });
   it("covers conflicts, optional WhatsApp and missing accounts", () => {
     expect(row({}, "conflicts").tone).toBe("green");

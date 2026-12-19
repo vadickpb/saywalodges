@@ -2,7 +2,7 @@ export type StatusTone = "green" | "amber" | "red" | "gray";
 export type StatusRow = { id: string; title: string; tone: StatusTone; meaning: string; steps: string[]; href?: string; unavailable?: boolean };
 export type Check<T> = { ok: true; data: T } | { ok: false };
 export type EmailStatus = { mode: "resend" } | { mode: "simulate" } | { mode: "disabled"; reason: "missing_api_key" | "invalid_from" | "invalid_reply_to" | "simulate_in_production" };
-export type FeedStatus = { id: string; channel: string; last_synced_at: string | null; last_error: string | null };
+export type FeedStatus = { id: string; channel: string; unitName: string; created_at: string; last_synced_at: string | null; last_error: string | null };
 export type SystemStatusInput = {
   email: Check<EmailStatus>;
   feeds: Check<FeedStatus[]>;
@@ -41,14 +41,16 @@ export function evaluateSystemStatus(input: SystemStatusInput, now: number): Sta
   });
   if (!input.feeds.ok) rows.push(unavailable("feeds", "Sincronización de calendarios (Airbnb/Booking)"));
   else if (!input.feeds.data.length) rows.push({ id: "feeds", title: "Sincronización de calendarios (Airbnb/Booking)", tone: "gray", meaning: "No hay calendarios externos conectados para importar reservas.", steps: [FEED_STEPS[0]], href: "/app/calendar/feeds" });
-  else input.feeds.data.forEach((feed, index) => {
+  else input.feeds.data.forEach((feed) => {
     const age = feed.last_synced_at ? now - Date.parse(feed.last_synced_at) : Infinity;
     const hasError = feed.last_error !== null;
-    const tone = hasError || !Number.isFinite(age) || age < 0 || age >= 6 * 60 * 60_000 ? "red" : age >= 40 * 60_000 ? "amber" : "green";
+    const createdAge = now - Date.parse(feed.created_at);
+    const awaitingFirstSync = feed.last_synced_at === null && createdAge >= 0 && createdAge < 60 * 60_000;
+    const tone = hasError ? "red" : awaitingFirstSync ? "amber" : !Number.isFinite(age) || age < 0 || age >= 6 * 60 * 60_000 ? "red" : age >= 40 * 60_000 ? "amber" : "green";
     const channels: Record<string, string> = { airbnb: "Airbnb", booking: "Booking", vrbo: "Vrbo" };
     const channel = Object.hasOwn(channels, feed.channel) ? channels[feed.channel] : "Canal externo";
-    rows.push({ id: `feed-${feed.id}`, title: `Sincronización de calendarios · ${channel} (${index + 1})`, tone,
-      meaning: hasError ? (Object.hasOwn(FEED_ERRORS, feed.last_error ?? "") ? FEED_ERRORS[feed.last_error ?? ""] : "No se pudo importar el calendario.") : tone === "green" ? "Las reservas del canal se han actualizado en los últimos 40 minutos." : tone === "amber" ? "Las reservas del canal llevan más de 40 minutos sin actualizarse." : "Las reservas del canal no se están actualizando; podrías ofrecer noches ya ocupadas.",
+    rows.push({ id: `feed-${feed.id}`, title: `Sincronización de calendarios · ${channel} · ${feed.unitName}`, tone,
+      meaning: hasError ? (Object.hasOwn(FEED_ERRORS, feed.last_error ?? "") ? FEED_ERRORS[feed.last_error ?? ""] : "No se pudo importar el calendario.") : awaitingFirstSync ? "Esperando la primera sincronización" : tone === "green" ? "Las reservas del canal se han actualizado en los últimos 40 minutos." : tone === "amber" ? "Las reservas del canal llevan más de 40 minutos sin actualizarse." : "Las reservas del canal no se están actualizando; podrías ofrecer noches ya ocupadas.",
       steps: FEED_STEPS, href: "/app/calendar/feeds" });
   });
   rows.push(!input.conflicts.ok ? unavailable("conflicts", "Conflictos de calendario") : { id: "conflicts", title: "Conflictos de calendario", tone: input.conflicts.data > 0 ? "amber" : "green", meaning: input.conflicts.data > 0 ? `Hay ${input.conflicts.data} conflictos entre fechas ocupadas que debes revisar.` : "No hay conflictos pendientes entre los calendarios.", steps: ["Abre Ajustes → Canales y revisa las fechas de cada conflicto."], href: "/app/calendar/feeds" });

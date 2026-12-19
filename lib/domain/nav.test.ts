@@ -69,6 +69,7 @@ describe("dashboard navigation", () => {
     expect(settingsHubRoutes(true)).toHaveLength(6);
     expect(settingsHubRoutes(true).find((route) => route.href === "/app/settings/estado")?.ownerOnly).toBe(true);
     expect(activeTab("/app/settings/estado")?.label).toBe("Estado del sistema");
+    expect(activeTab("/app/settings/estado")?.icon).toBe("activity");
     expect(settingsHubRoutes(true).find((route) => route.href === "/app/settings")?.anchor).toBe("payment-accounts");
     expect(settingsHubRoutes(false, MODULE_NAV_HREFS.whatsapp).map((route) => route.label)).toEqual(["Mi web"]);
   });
