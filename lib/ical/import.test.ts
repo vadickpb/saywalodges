@@ -62,6 +62,12 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("OTA parser", () => {
+  it("recognizes blocked summaries stored as objects with a string val", () => {
+    const rows = parseCalendar(fixture("airbnb").replace("SUMMARY:Airbnb (Not available)", "SUMMARY;LANGUAGE=en:  Airbnb (Not available)  "));
+    expect(rows.find((e) => e.start === "2027-09-15")).toEqual({
+      uid: expect.stringMatching(/^[a-f0-9]{64}$/), start: "2027-09-15", end: "2027-10-08", blocked: true,
+    });
+  });
   it.each(["Airbnb (Not available)", "  aIrBnB (nOt AvAiLaBlE)  ", "Not available", " BLOCKED "])("only retains a blocked boolean for %s", (summary) => {
     const rows = parseCalendar(fixture("airbnb").replace("SUMMARY:Airbnb (Not available)", `SUMMARY:${summary}`));
     const block = rows.find((e) => e.start === "2027-09-15");

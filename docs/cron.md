@@ -264,9 +264,10 @@ espejo sin conflicto. Si llegó primero el espejo, la reserva real lo reemplaza 
 incluido cualquier hermano bloqueado por una casa completa. Otros canales, bloqueos manuales,
 coberturas parciales y solapes entre reservas reales mantienen las reglas habituales.
 
-Los datos existentes se corrigen al volver a sincronizar cada calendario después de aprobar **Deploy database**:
-pulsar **Sincronizar ahora** en cada calendario o esperar la siguiente pasada del cron (15 minutos).
-Puede necesitar la siguiente pasada de la reserva real si su feed se procesó antes de marcar el espejo.
+Los espejos existentes se importaron con `ical_blocked=false`, por lo que la recuperación puede necesitar dos rondas:
+después de aprobar **Deploy database**, pulsar **Sincronizar ahora** en cada calendario y repetir una vez
+más en todos los calendarios (o esperar 30 minutos). La primera ronda marca los espejos; la segunda permite
+recuperar las reservas reales que se procesaron antes de marcar su espejo.
 Los conflictos se recalculan por feed; las decisiones de ocultarlos (`ical_conflict_dismissals`) no cambian.
 El código admite la BD anterior mientras se espera la aprobación de la migración.
 

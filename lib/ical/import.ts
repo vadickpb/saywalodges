@@ -279,12 +279,15 @@ export function parseCalendar(body: string): ImportedEvent[] {
         throw new ImportError("FORMAT");
       seen.add(event.uid);
       if (event.status === "CANCELLED") continue;
+      const summary: unknown = event.summary;
+      const summaryText = typeof summary === "string" ? summary
+        : typeof summary === "object" && summary !== null && "val" in summary && typeof summary.val === "string" ? summary.val : "";
       events.push({
         uid: createHash("sha256").update(event.uid).digest("hex"),
         start,
         end,
         ...airbnbStayHints(event.description),
-        ...(typeof event.summary === "string" && /^(airbnb \(not available\)|not available|blocked)$/i.test(event.summary.trim()) ? { blocked: true as const } : {}),
+        ...(/^(airbnb \(not available\)|not available|blocked)$/i.test(summaryText.trim()) ? { blocked: true as const } : {}),
       });
     }
     return events.sort((a, b) => a.uid.localeCompare(b.uid));
