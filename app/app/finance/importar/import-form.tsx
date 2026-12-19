@@ -41,7 +41,7 @@ function ImportSession({ file, units, onFileChange }: { file: File | null; units
     return next;
   }, null);
   const result = state?.ok && state.mode === "import" ? state.result : null;
-  const allMapped = summary !== null && summary.listings.every((l) => units.some((u) => u.id === mapping[l]));
+  const allMapped = summary !== null && summary.listings.every((l) => units.some((u) => Object.hasOwn(mapping, l) && u.id === mapping[l]));
 
   return <form action={formAction} className="flex min-w-0 flex-col gap-5" aria-busy={pending}>
     <fieldset disabled={pending} className="flex flex-col gap-3">
@@ -60,7 +60,7 @@ function ImportSession({ file, units, onFileChange }: { file: File | null; units
         <legend className="mb-2 font-medium">Anuncio → casa del calendario</legend>
         {summary.listings.map((l, i) => <div key={l} className="flex flex-col gap-1">
           <Label htmlFor={`listing-${i}`}>{l}</Label>
-          <select id={`listing-${i}`} value={mapping[l] ?? ""} className="min-h-11 rounded-md border bg-background px-3"
+          <select id={`listing-${i}`} value={Object.hasOwn(mapping, l) ? mapping[l] : ""} className="min-h-11 rounded-md border bg-background px-3"
             onChange={(e) => { setMapping((m) => ({ ...m, [l]: e.target.value })); setDirty(true); }}>
             <option value="">Selecciona una casa</option>{units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>

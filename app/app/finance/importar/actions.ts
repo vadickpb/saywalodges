@@ -42,16 +42,19 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
     const unitIds = new Set(units.map((u) => u.id));
     const unitsByName = new Map<string, string[]>();
     for (const u of units) unitsByName.set(u.name, [...(unitsByName.get(u.name) ?? []), u.id]);
-    const mapping: Record<string, string> = Object.create(null);
+    // Plain object (not a null prototype): it is returned to a Client Component and must be serializable.
+    // Keys only ever come from parsed.listings and are read with Object.hasOwn, so no prototype lookups happen.
+    const mapping: Record<string, string> = {};
     for (const listing of parsed.listings) {
       const supplied = Object.hasOwn(options.data.mapping, listing) ? options.data.mapping[listing] : undefined;
       if (supplied && !unitIds.has(supplied)) return fail("Empareja cada anuncio con una casa de esta organización.");
       const exact = unitsByName.get(listing) ?? [];
       const unitId = supplied ?? (exact.length === 1 ? exact[0] : undefined);
-      if (unitId) mapping[listing] = unitId;
+      if (unitId) Object.defineProperty(mapping, listing, { value: unitId, enumerable: true, writable: true, configurable: true });
     }
+    const unitFor = (listing: string) => (Object.hasOwn(mapping, listing) ? mapping[listing] : undefined);
     const apply = options.data.mode === "import";
-    if (apply && parsed.listings.some((l) => !mapping[l])) return fail("Empareja todos los anuncios con una casa antes de importar.");
+    if (apply && parsed.listings.some((l) => !Object.hasOwn(mapping, l))) return fail("Empareja todos los anuncios con una casa antes de importar.");
     if (apply && reservations.length === 0) return fail("No hay reservas para importar.");
     const needsFxRate = parsed.kind === "paid" && reservations.some((r) => r.currency === "USD");
     const fx = options.data.fxRate ? Number(options.data.fxRate.replace(",", ".")) : undefined;
@@ -76,7 +79,7 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
         else warnings.push(message);
       }
       const old = existingByRef.get(`airbnb:${r.code}`);
-      const changed = old?.source === "airbnb_csv" && (old.amount_cents !== r.depositedCents || old.unit_id !== mapping[r.listing] || old.stay_start !== r.start || old.stay_end !== r.end
+      const changed = old?.source === "airbnb_csv" && (old.amount_cents !== r.depositedCents || old.unit_id !== unitFor(r.listing) || old.stay_start !== r.start || old.stay_end !== r.end
         || old.occurred_on !== r.occurredOn || old.currency !== r.currency || (r.currency === "USD" && fx !== undefined && old.fx_rate_pen !== fx));
       const future = parsed.kind === "paid" && r.end > today;
       if (future) notes.push("Se registrará cuando termine la estadía");
@@ -89,7 +92,7 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
     let result = emptyResult;
     if (parsed.kind === "paid") {
       const finance = await importAirbnbHistory(ctx.supabase, ctx.orgId, reservations.map((r) => ({
-        ref: r.code, unit_id: mapping[r.listing], stay_start: r.start, stay_end: r.end, occurred_on: r.occurredOn,
+        ref: r.code, unit_id: unitFor(r.listing), stay_start: r.start, stay_end: r.end, occurred_on: r.occurredOn,
         guest: r.guest.name, guests: r.guest.party, currency: r.currency, gross_cents: r.grossCents,
         fee_cents: r.serviceFeeCents + r.fastPayFeeCents, fast_fee_cents: r.fastPayFeeCents, net_cents: r.depositedCents, adjust_cents: r.adjustmentCents,
       })), fx);
