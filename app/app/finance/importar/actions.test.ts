@@ -92,6 +92,23 @@ describe("unified Airbnb action", () => {
     const data = form(); data.set("mapping", JSON.stringify({ "Casa Prueba": otherUnit }));
     expect(await airbnbImportAction(null, data)).toMatchObject({ summary: { mapping: { "Casa Prueba": otherUnit } } });
   });
+  it("preserves an explicit clear across previews instead of restoring exact or historical prefill", async () => {
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([priorIncome]);
+    expect(await airbnbImportAction(null, form())).toMatchObject({ summary: { mapping: { "Casa Prueba": UNIT } } });
+    const data = form(); data.set("mapping", JSON.stringify({ "Casa Prueba": "" }));
+    for (let i = 0; i < 2; i++) {
+      const state = await airbnbImportAction(null, data);
+      expect(state).toMatchObject({ ok: true, mode: "preview", summary: { mapping: { "Casa Prueba": "" } } });
+      expect(importAirbnbDetails).toHaveBeenLastCalledWith(expect.any(Array), ORG, false, []);
+      if (!state.ok || state.mode !== "preview") throw new Error("expected preview");
+      data.set("mapping", JSON.stringify(state.summary.mapping));
+    }
+    vi.mocked(importAirbnbDetails).mockClear();
+    data.set("mode", "import");
+    expect(await airbnbImportAction(null, data)).toMatchObject({ ok: false, error: expect.stringContaining("Empareja todos") });
+    expect(importAirbnbDetails).not.toHaveBeenCalled();
+    expect(importAirbnbHistory).not.toHaveBeenCalled();
+  });
   it("never imports finance for pending files including USD", async () => {
     expect(await airbnbImportAction(null, form("import", exportFixture(pendingHeader, [{ Moneda: "USD" }])))).toMatchObject({ ok: true, mode: "import", result: { inserted: 0, calendar: 1, pending: [{ date: "2026-12-01" }] } });
     expect(importAirbnbDetails).toHaveBeenCalledWith(expect.any(Array), ORG, true, expect.any(Array));

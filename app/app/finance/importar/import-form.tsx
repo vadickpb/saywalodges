@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatAirbnbTotal } from "@/lib/domain/airbnb-import-view";
-import { airbnbImportDisabledReasons, parseStoredAirbnbMapping } from "@/lib/domain/airbnb-import-form";
+import { airbnbImportDisabledReasons, airbnbMappingToRemember, parseStoredAirbnbMapping } from "@/lib/domain/airbnb-import-form";
 import { airbnbImportAction, type AirbnbImportState, type PreviewRow } from "./actions";
 
 type Unit = { id: string; name: string };
@@ -41,25 +41,25 @@ function ImportSession({ file, units, orgId, onFileChange }: { file: File | null
   const [state, formAction, pending] = useActionState<AirbnbImportState | null, FormData>(async (previous, data) => {
     if (file) data.set("file", file);
     // Automatic previews carry the new selection explicitly, without waiting for a state render.
-    if (!data.has("mapping")) data.set("mapping", JSON.stringify(summary ? Object.fromEntries(Object.entries(mapping).filter(([, id]) => id !== "")) : rememberedMapping()));
+    if (!data.has("mapping")) data.set("mapping", JSON.stringify(summary ? mapping : rememberedMapping()));
     data.set("fxRate", fxRate);
     const next = await airbnbImportAction(previous, data);
     if (next.ok && next.mode === "preview") { setSummary(next.summary); setMapping(next.summary.mapping); }
     if (next.ok && next.mode === "import") {
-      try { localStorage.setItem(storageKey, JSON.stringify({ ...rememberedMapping(), ...next.mapping })); }
+      try { localStorage.setItem(storageKey, JSON.stringify(airbnbMappingToRemember(next.mapping, rememberedMapping(), unitIds))); }
       catch { /* Import still succeeds when browser storage is unavailable. */ }
     }
     return next;
   }, null);
   const result = state?.ok && state.mode === "import" ? state.result : null;
-  const disabledReasons = summary ? airbnbImportDisabledReasons({ listings: summary.listings, mapping, unitIds, needsFxRate: summary.needsFxRate, fxRate, reservations: summary.counts.reservation, pending }) : [];
+  const disabledReasons = summary ? airbnbImportDisabledReasons({ listings: summary.listings, mapping, unitIds, needsFxRate: summary.needsFxRate, fxRate, reservations: summary.counts.reservation ?? 0, pending }) : [];
 
   function updateMapping(listing: string, unitId: string) {
     const nextMapping = { ...mapping, [listing]: unitId };
     setMapping(nextMapping);
     const data = new FormData();
     data.set("mode", "preview");
-    data.set("mapping", JSON.stringify(Object.fromEntries(Object.entries(nextMapping).filter(([, id]) => id !== ""))));
+    data.set("mapping", JSON.stringify(nextMapping));
     startTransition(() => formAction(data));
   }
 
@@ -96,7 +96,7 @@ function ImportSession({ file, units, orgId, onFileChange }: { file: File | null
       <Rows rows={summary.preview} />
       <div><Button type="submit" name="mode" value="import" aria-describedby="airbnb-import-readiness" disabled={disabledReasons.length > 0}>3. Importar</Button></div>
       <div id="airbnb-import-readiness" aria-live="polite" className="text-sm">
-        {disabledReasons.length ? disabledReasons.map((reason) => <p key={reason}>{reason}</p>) : <p>Listo para importar {summary.counts.reservation} reservas</p>}
+        {disabledReasons.length ? disabledReasons.map((reason) => <p key={reason}>{reason}</p>) : <p>Listo para importar {summary.counts.reservation ?? 0} reservas</p>}
       </div>
       {state && !state.ok && <p role="alert" className="text-destructive">{state.error}</p>}
     </section>}

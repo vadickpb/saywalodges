@@ -14,7 +14,7 @@ export type AirbnbImportState =
   | { ok: false; error: string }
   | { ok: true; mode: "preview"; summary: AirbnbExport & { preview: PreviewRow[]; mapping: Record<string, string>; needsFxRate: boolean } }
   | { ok: true; mode: "import"; mapping: Record<string, string>; result: AirbnbImportResult & { calendar: number; review: PreviewRow[]; reviewCount: number; pending: { code: string; date: string | null; currency: string }[]; totals: AirbnbExport["totals"] } };
-const optionsSchema = z.object({ mode: z.enum(["preview", "import"]), mapping: z.record(z.string().max(1000), z.guid()), fxRate: z.string().trim().max(12).optional() });
+const optionsSchema = z.object({ mode: z.enum(["preview", "import"]), mapping: z.record(z.string().max(1000), z.union([z.guid(), z.literal("")])).refine((mapping) => Object.keys(mapping).length <= 5000), fxRate: z.string().trim().max(12).optional() });
 const fail = (error: string): AirbnbImportState => ({ ok: false, error });
 const emptyResult: AirbnbImportResult = { inserted: 0, updated: 0, duplicates: 0, skippedFuture: 0, skippedOverlap: 0, commissions: 0 };
 
@@ -63,18 +63,19 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
       const historical = historicalUnits.get(listing);
       const prior = historical?.size === 1 ? [...historical][0] : undefined;
       const unitId = supplied ?? (prior && unitIds.has(prior) ? prior : exact.length === 1 ? exact[0] : undefined);
-      if (unitId) Object.defineProperty(mapping, listing, { value: unitId, enumerable: true, writable: true, configurable: true });
+      // An explicit empty choice suppresses prefill and survives subsequent previews in this session.
+      if (unitId !== undefined) Object.defineProperty(mapping, listing, { value: unitId, enumerable: true, writable: true, configurable: true });
     }
     const unitFor = (listing: string) => (Object.hasOwn(mapping, listing) ? mapping[listing] : undefined);
     const apply = options.data.mode === "import";
-    if (apply && parsed.listings.some((l) => !Object.hasOwn(mapping, l))) return fail("Empareja todos los anuncios con una casa antes de importar.");
+    if (apply && parsed.listings.some((l) => !unitFor(l))) return fail("Empareja todos los anuncios con una casa antes de importar.");
     if (apply && reservations.length === 0) return fail("No hay reservas para importar.");
     const needsFxRate = parsed.kind === "paid" && reservations.some((r) => r.currency === "USD");
     const fx = options.data.fxRate ? Number(options.data.fxRate.replace(",", ".")) : undefined;
     if (fx !== undefined && !(fx > 0 && fx < 100)) return fail("Tipo de cambio inválido (entre 0 y 100).");
     if (apply && needsFxRate && fx === undefined) return fail("Hay reservas en USD: indica el tipo de cambio (S/ por 1 USD).");
     const detailRows: AirbnbCsvRow[] = reservations.map((r) => ({ line: r.line, code: r.code, status: "valid", guest: { ...r.guest, code: r.code }, listing: r.listing, start: r.start, end: r.end, warnings: r.warnings }));
-    const pairs = Object.entries(mapping).map(([listing, unitId]) => ({ listing, unitId }));
+    const pairs = Object.entries(mapping).filter(([, unitId]) => unitId !== "").map(([listing, unitId]) => ({ listing, unitId }));
     // Preview RPC is read-only; applying details always precedes writing finance.
     const details = await importAirbnbDetails(detailRows, ctx.orgId, apply, pairs);
     const detailsByLine = new Map(details.map((d) => [d.line, d]));
