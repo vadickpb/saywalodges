@@ -115,6 +115,13 @@ Objetivo: el dueño sabe qué hacer hoy en 10 segundos y no ve falsos avisos.
 
 Congelado: no entran funciones nuevas hasta cerrar este lote.
 
+## Lote 16 · Entregable v1.1 (2026-12-22)
+
+| Ticket | Qué | Quién | Estado |
+|---|---|---|---|
+| SD-1106 | Manual del cliente: 26 guías por pantalla y plantilla de soporte | Codex | manual escrito; PDF y ayuda en panel pendientes para SD-1421 |
+| SD-1431 | Kit de entrega: checklist, acta, bienvenida, seguimiento y demo | Codex | documentación completa; acta como borrador sujeto a revisión legal |
+
 ## Después (sin lote)
 
 | Ticket | Qué | Quién | Estado |
