@@ -1,5 +1,67 @@
 # Changelog
 
+## [1.1.0](https://github.com/vadickpb/saywalodges/compare/v1.0.0...v1.1.0) (2026-12-22)
+
+
+### Funciones
+
+* **assistant:** owner chat assistant Killa (SD-1142) ([#165](https://github.com/vadickpb/saywalodges/issues/165)) ([e257404](https://github.com/vadickpb/saywalodges/commit/e2574049bc1f70ea46ef8ba299f59ce23bdab353))
+* **assistant:** rename to Luma, free typing and noise handling (SD-1143) ([#167](https://github.com/vadickpb/saywalodges/issues/167)) ([3282899](https://github.com/vadickpb/saywalodges/commit/3282899e295f1a767c863e03952bb195bd71438c))
+* **bookings:** optional guest e-mail when registering a reservation (SD-1145) ([#170](https://github.com/vadickpb/saywalodges/issues/170)) ([372947e](https://github.com/vadickpb/saywalodges/commit/372947ec51ecc7fd7db3e31b1dfe225b0ad6153f))
+* **calendar:** Airbnb-style calendar and stay panel (SD-1136) ([#162](https://github.com/vadickpb/saywalodges/issues/162)) ([508d6cd](https://github.com/vadickpb/saywalodges/commit/508d6cde047ace934620cf14044b8cdaa5e94aad))
+* **calendar:** booking channel and reservation code (SD-1139) ([#166](https://github.com/vadickpb/saywalodges/issues/166)) ([53d2430](https://github.com/vadickpb/saywalodges/commit/53d2430be138258ecf998c2fae0d55830e398bed))
+* **calendar:** dismiss reviewed iCal conflicts ([#183](https://github.com/vadickpb/saywalodges/issues/183)) ([81391d3](https://github.com/vadickpb/saywalodges/commit/81391d3202a13e0f275bf76153b05877d8da6cf9))
+* **calendar:** import Airbnb CSV stay details (SD-1140) ([#181](https://github.com/vadickpb/saywalodges/issues/181)) ([3b12b79](https://github.com/vadickpb/saywalodges/commit/3b12b79829d6a5eeda995e7d32802494626aa9b0))
+* **calendar:** manage blocks and reservations from the stay panel (SD-1144) ([#169](https://github.com/vadickpb/saywalodges/issues/169)) ([8d0b45b](https://github.com/vadickpb/saywalodges/commit/8d0b45b7f903fb75c4a2a72e106ddf5623d1abf0))
+* **calendar:** match Airbnb CSV stays by unit and dates ([#182](https://github.com/vadickpb/saywalodges/issues/182)) ([a87c5a3](https://github.com/vadickpb/saywalodges/commit/a87c5a30e580f0cadc1fe44995b2c9f786db8d8c))
+* **calendar:** pick stays across months, two months at a time (SD-1135) ([#160](https://github.com/vadickpb/saywalodges/issues/160)) ([e7a547b](https://github.com/vadickpb/saywalodges/commit/e7a547b029029f15c457bbf818f82cff39aaf7ee))
+* **calendar:** register a booking from the calendar (SD-1137) ([#161](https://github.com/vadickpb/saywalodges/issues/161)) ([cdc91e1](https://github.com/vadickpb/saywalodges/commit/cdc91e13709f34c5e063b4a5f805713c927ba0f7))
+* **calendar:** touch drag selection and clearer iCal stay panel (SD-1141) ([#168](https://github.com/vadickpb/saywalodges/issues/168)) ([00e463d](https://github.com/vadickpb/saywalodges/commit/00e463df01421e8284ded68c27bf1814f1bd628a))
+* **calendar:** unit and guest labels (SD-1153) ([#179](https://github.com/vadickpb/saywalodges/issues/179)) ([23d0edf](https://github.com/vadickpb/saywalodges/commit/23d0edf9bf920ff32666b0c0a3f6293ed7d3cd01))
+* **dashboard:** five navigation sections (SD-1158) ([#185](https://github.com/vadickpb/saywalodges/issues/185)) ([d1545f8](https://github.com/vadickpb/saywalodges/commit/d1545f8d3471db94837fb95968e4dee69ab67bcd))
+* **dashboard:** group photo uploads by villa (SD-1118) ([#136](https://github.com/vadickpb/saywalodges/issues/136)) ([e886aa0](https://github.com/vadickpb/saywalodges/commit/e886aa0c8718133e2a1836d8d3e96f2f34187704))
+* **dashboard:** inventory editor per unit and space (SD-1302) ([#157](https://github.com/vadickpb/saywalodges/issues/157)) ([4de91b2](https://github.com/vadickpb/saywalodges/commit/4de91b25d2c865620541574548a48a4f6976edc3))
+* **dashboard:** pantalla Hoy como portada del panel (SD-1157) ([#184](https://github.com/vadickpb/saywalodges/issues/184)) ([a68d852](https://github.com/vadickpb/saywalodges/commit/a68d852b206c9e72a5f647c78442dadd9de4e839))
+* **dashboard:** printable inventory sheets (SD-1303) ([#192](https://github.com/vadickpb/saywalodges/issues/192)) ([c3b18ac](https://github.com/vadickpb/saywalodges/commit/c3b18acb771ad4c327f18f5ac51d073b3e5af44d))
+* **db:** inventory items per unit and space (SD-1301) ([#156](https://github.com/vadickpb/saywalodges/issues/156)) ([a23dfd8](https://github.com/vadickpb/saywalodges/commit/a23dfd80a263db827132e72686b6d7d805ceac9d))
+* **email:** daily owner digest at 07:00 Lima (SD-1138) ([#163](https://github.com/vadickpb/saywalodges/issues/163)) ([2ebde29](https://github.com/vadickpb/saywalodges/commit/2ebde296605e18a520b8ea95de36bf9594c68b87))
+* **finance:** unificar importación de Airbnb (SD-1161) ([#188](https://github.com/vadickpb/saywalodges/issues/188)) ([7c7bcb0](https://github.com/vadickpb/saywalodges/commit/7c7bcb0ffde749041e965a7ea2b429dda328aa92))
+* **marketing:** add vendor site base ([#129](https://github.com/vadickpb/saywalodges/issues/129)) ([074a05c](https://github.com/vadickpb/saywalodges/commit/074a05cdb618214a3e63684f4666c8c92c5f5dac))
+* **marketing:** demo by request and sample website button (SD-1114) ([#133](https://github.com/vadickpb/saywalodges/issues/133)) ([cc6ccff](https://github.com/vadickpb/saywalodges/commit/cc6ccff21427a57f3389fd6f8bfa9ac520bae6d7))
+* **marketing:** HostStay brand identity and redesign (SD-1113) ([#130](https://github.com/vadickpb/saywalodges/issues/130)) ([51acade](https://github.com/vadickpb/saywalodges/commit/51acadea1f8122d46fb108fbffb468cb2da096f5))
+* **marketing:** packages, FAQ and lead form (SD-1111) ([#132](https://github.com/vadickpb/saywalodges/issues/132)) ([88070d3](https://github.com/vadickpb/saywalodges/commit/88070d3d1c8f2879a34c5386f379801ebbc4c1e3))
+* **messages:** message library with variables, ready to send per stay (SD-1130) ([#152](https://github.com/vadickpb/saywalodges/issues/152)) ([3fa21c7](https://github.com/vadickpb/saywalodges/commit/3fa21c7a83bd6b19bcd229c237f34f1502dbd960))
+* **rates:** add owner property currency selector ([#172](https://github.com/vadickpb/saywalodges/issues/172)) ([a742aa6](https://github.com/vadickpb/saywalodges/commit/a742aa691d2bab008871bf39d4f8d38535236f98))
+* **settings:** Estado del sistema con semáforos (SD-1159) ([#187](https://github.com/vadickpb/saywalodges/issues/187)) ([174a1ba](https://github.com/vadickpb/saywalodges/commit/174a1ba00845880cf4a6bf7789918d8968849d60))
+* **site:** redesigned home with new header, hero, availability bar, villas and amenities (SD-1134) ([#153](https://github.com/vadickpb/saywalodges/issues/153)) ([ffb5f66](https://github.com/vadickpb/saywalodges/commit/ffb5f66a5c5e3605c48f335801e58837ea877f38))
+* **site:** show the parts' spaces on a combined unit page (SD-1119) ([#137](https://github.com/vadickpb/saywalodges/issues/137)) ([cc2f5a1](https://github.com/vadickpb/saywalodges/commit/cc2f5a13877831d7da813fba7ffd6daf3d7367b9))
+* **stays:** quick stay details with autosave, also for Airbnb (SD-1129) ([#151](https://github.com/vadickpb/saywalodges/issues/151)) ([d5e3d48](https://github.com/vadickpb/saywalodges/commit/d5e3d48f7027a929ea678ceaeac429bfdb7ab348))
+* **whatsapp:** booking templates, guest opt-in and scheduled sends (SD-1009) ([#141](https://github.com/vadickpb/saywalodges/issues/141)) ([86c83d9](https://github.com/vadickpb/saywalodges/commit/86c83d939dc66692e8d181e033cb98d44cc203f0))
+* **whatsapp:** inbound inbox and one auto-reply per sender per 24 h (SD-1012) ([#144](https://github.com/vadickpb/saywalodges/issues/144)) ([9154a13](https://github.com/vadickpb/saywalodges/commit/9154a134f94889e7c0ae0a376d51782588a22fe2))
+* **whatsapp:** owner alerts on WhatsApp (SD-1011) ([#142](https://github.com/vadickpb/saywalodges/issues/142)) ([3392c6b](https://github.com/vadickpb/saywalodges/commit/3392c6ba0fa1c2c3e98d253ff762920f1d450d83))
+* **whatsapp:** owner rules and Lima send window for the queue (SD-1010) ([#143](https://github.com/vadickpb/saywalodges/issues/143)) ([d93a20e](https://github.com/vadickpb/saywalodges/commit/d93a20e3709d0179fadc6869c9e6e6f64a3e0cd7))
+
+
+### Correcciones
+
+* **bookings:** allow agreed calendar prices without rates ([#171](https://github.com/vadickpb/saywalodges/issues/171)) ([4630fd1](https://github.com/vadickpb/saywalodges/commit/4630fd1e912784f68dc0fe6b7870f68112d8def2))
+* **bookings:** always visible booking errors (SD-1149) ([#174](https://github.com/vadickpb/saywalodges/issues/174)) ([134e888](https://github.com/vadickpb/saywalodges/commit/134e888747752524131a1337e22fd6c894d2e16e))
+* **bookings:** field-level errors when registering a reservation (SD-1148) ([#173](https://github.com/vadickpb/saywalodges/issues/173)) ([10327a6](https://github.com/vadickpb/saywalodges/commit/10327a62df7991dbb9d67d33d920e0c5e95e31a5))
+* **bookings:** treat absent optional form fields as not provided (SD-1151) ([#177](https://github.com/vadickpb/saywalodges/issues/177)) ([ceca9c5](https://github.com/vadickpb/saywalodges/commit/ceca9c5c15f319dc9a10ff71e6a0af9b7b681827))
+* **calendar:** distinguish unit shadows from own stays (SD-1154) ([#180](https://github.com/vadickpb/saywalodges/issues/180)) ([c6f53d7](https://github.com/vadickpb/saywalodges/commit/c6f53d7fd03c56eb96190c048d1bdf15b8431a38))
+* **calendar:** success toasts and reservation shadows painted from their origin (SD-1152) ([#178](https://github.com/vadickpb/saywalodges/issues/178)) ([deea33f](https://github.com/vadickpb/saywalodges/commit/deea33fc674cd273adc72f91a72664006d2ab82f))
+* **ci:** make the scheduled-crons workflow valid again (SD-1124) ([#146](https://github.com/vadickpb/saywalodges/issues/146)) ([256ff77](https://github.com/vadickpb/saywalodges/commit/256ff7705e49ac7403fc684da31c8901b57511f6))
+* **db:** grant service_role execute on private.is_owner (SD-1117) ([#135](https://github.com/vadickpb/saywalodges/issues/135)) ([def97c8](https://github.com/vadickpb/saywalodges/commit/def97c809b25abdbeef8d845e0e9d523dd2cc7e8))
+* **db:** grant service_role usage on the private schema (SD-1116) ([#134](https://github.com/vadickpb/saywalodges/issues/134)) ([62cae25](https://github.com/vadickpb/saywalodges/commit/62cae25c323aeea2b8f301f96d30765348717be0))
+* **finance:** Airbnb import preview crashed with a server error (SD-1162) ([#189](https://github.com/vadickpb/saywalodges/issues/189)) ([5e8179d](https://github.com/vadickpb/saywalodges/commit/5e8179d69d80313b758795b81e7b1c28a9b7514c))
+* **finance:** unblock Airbnb imports and remember listing mappings ([#191](https://github.com/vadickpb/saywalodges/issues/191)) ([f65dfc9](https://github.com/vadickpb/saywalodges/commit/f65dfc991060208ff8d7ac508cfcd104523c2a5f))
+* **ical:** recognize Airbnb mirrors between combined units ([#186](https://github.com/vadickpb/saywalodges/issues/186)) ([981884d](https://github.com/vadickpb/saywalodges/commit/981884d25c888a6218f424b41c16b0be83c679bc))
+* **marketing:** serve HostStay hero image from /images ([#131](https://github.com/vadickpb/saywalodges/issues/131)) ([1009140](https://github.com/vadickpb/saywalodges/commit/10091408357ef3f6e1ca7f75e4b1576c66ec4888))
+* **security:** nonce dialog scroll-lock styles ([#175](https://github.com/vadickpb/saywalodges/issues/175)) ([a2edd1d](https://github.com/vadickpb/saywalodges/commit/a2edd1d41c0c368bd48080637f8f1342a106f971))
+* **seo:** serve robots and sitemap on the client's own domain (SD-1125) ([#147](https://github.com/vadickpb/saywalodges/issues/147)) ([c97a64b](https://github.com/vadickpb/saywalodges/commit/c97a64b35636264a2c53111fbc7817aa5f594b37))
+* **test:** allow generated CHANGELOG in white-label guard ([#126](https://github.com/vadickpb/saywalodges/issues/126)) ([e166251](https://github.com/vadickpb/saywalodges/commit/e16625167cf92bbd1f5440f0a91066057d7ade42))
+* **vendor:** the sales site needs no database credentials (SD-1127) ([#150](https://github.com/vadickpb/saywalodges/issues/150)) ([aa9316c](https://github.com/vadickpb/saywalodges/commit/aa9316c6d9dbff7cd6607590522926bfe750e9ff))
+
 ## [1.0.0](https://github.com/vadickpb/saywalodges/compare/v0.1.0...v1.0.0) (2026-11-17)
 
 
