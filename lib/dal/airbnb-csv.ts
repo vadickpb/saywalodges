@@ -14,7 +14,7 @@ export async function listAirbnbImportUnits(orgId: string) {
   await requireAirbnbImportOwner(orgId);
   const client = await createClient();
   const { data, error } = await client.from("units").select("id, name").eq("org_id", orgId).order("name");
-  const parsed = z.array(z.object({ id: z.uuid(), name: z.string() })).safeParse(data);
+  const parsed = z.array(z.object({ id: z.guid(), name: z.string() })).safeParse(data);
   if (error || !parsed.success) throw new Error(AIRBNB_IMPORT_ERROR);
   return parsed.data;
 }

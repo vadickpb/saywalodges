@@ -10,5 +10,5 @@ export type AirbnbCsvRow = { line: number; code: string | null } & (
 export const airbnbGuestSchema = stayDetailsSchema.pick({ name: true, phone: true, party: true }).extend({ code: z.string().regex(/^HM[A-Z0-9]{6,18}$/) });
 export type AirbnbImportStatus = "ready" | "complete" | "missing" | "error" | "ignored" | "updated";
 export type AirbnbImportRow = { line: number; code: string | null; name?: string | null; status: AirbnbImportStatus; reason?: string; warnings?: string[] };
-export const airbnbMappingSchema = z.array(z.object({ listing: z.string().max(1000), unitId: z.uuid() }).strict()).max(5000).refine((items) => new Set(items.map((i) => i.listing)).size === items.length);
+export const airbnbMappingSchema = z.array(z.object({ listing: z.string().max(1000), unitId: z.guid() }).strict()).max(5000).refine((items) => new Set(items.map((i) => i.listing)).size === items.length);
 export type AirbnbListingMapping = z.infer<typeof airbnbMappingSchema>;

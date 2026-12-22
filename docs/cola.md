@@ -112,6 +112,7 @@ Objetivo: el dueño sabe qué hacer hoy en 10 segundos y no ve falsos avisos.
 | SD-1159 | Estado del sistema con semáforos y acciones | Codex | implementado; PR sin merge |
 | SD-1160 | Reconocer espejos Airbnb entre unidades combinadas | Codex | implementado; PR en revisión |
 | SD-1161 | Importador único de Airbnb (pedido del dueño 2026-12-18) | Codex | implementado; pendiente de revisión y despliegue |
+| SD-1163 | Desbloquear Importar de Airbnb, explicar impedimentos y recordar casas | Codex | implementado; PR sin merge |
 
 Congelado: no entran funciones nuevas hasta cerrar este lote.
 
@@ -121,6 +122,7 @@ Congelado: no entran funciones nuevas hasta cerrar este lote.
 |---|---|---|---|
 | SD-1106 | Manual del cliente: 26 guías por pantalla y plantilla de soporte | Codex | manual escrito; PDF y ayuda en panel pendientes para SD-1421 |
 | SD-1431 | Kit de entrega: checklist, acta, bienvenida, seguimiento y demo | Codex | documentación completa; acta como borrador sujeto a revisión legal |
+| SD-1303 | Hoja imprimible de inventario por espacio o unidad | Codex | implementado; PR sin merge |
 
 ## Después (sin lote)
 
