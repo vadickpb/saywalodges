@@ -9,7 +9,7 @@ import { guideCookieName,readGuide } from "@/lib/dal/guest-guide";
 import { guideTokenSchema } from "@/lib/domain/house-guide";
 import { getSiteByHost } from "@/lib/dal/public/site";
 import { getProperty } from "@/lib/dal/public/property";
-import { PrintButton } from "./print-button";
+import { PrintButton } from "@/components/print-button";
 import styles from "./guide-print.module.css";
 import { UnlockForm } from "./unlock-form";
 import { closeGuideAction } from "./actions";

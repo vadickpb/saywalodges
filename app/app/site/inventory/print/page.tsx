@@ -5,7 +5,7 @@ import { getInventoryPrintData } from "@/lib/dal/inventory";
 import { foregroundFor } from "@/lib/domain/site-theme";
 import { inventoryPrintDictionary } from "@/dictionaries/inventory-print";
 import { inventoryPrintName } from "@/lib/domain/inventory-print";
-import { PrintButton } from "@/app/sites/[host]/[lang]/guia/[token]/print-button";
+import { PrintButton } from "@/components/print-button";
 import styles from "./inventory-print.module.css";
 
 export const metadata: Metadata = { robots: { index: false, follow: false, noarchive: true } };

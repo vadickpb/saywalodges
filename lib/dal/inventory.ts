@@ -1,7 +1,7 @@
 import "server-only";
 
 import { inventoryPrintDictionary } from "@/dictionaries/inventory-print";
-import { buildInventoryPrintSheet, inventoryPrintName, inventoryPrintQuerySchema } from "@/lib/domain/inventory-print";
+import { buildInventoryPrintSheet, inventoryPrintName, inventoryPrintQuerySchema, type InventoryPrintItem } from "@/lib/domain/inventory-print";
 import { resolveTheme } from "@/lib/domain/site-theme";
 import { getPublicPhotoUrl } from "@/lib/storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -199,6 +199,32 @@ export async function getInventoryEditorData(): Promise<InventoryEditorData | nu
   };
 }
 
+type InventoryPrintRow = Pick<Database["public"]["Tables"]["inventory_items"]["Row"],
+  "unit_id" | "space_id" | "name_es" | "name_en" | "quantity" | "guest_visible">;
+const PRINT_ITEM_COLUMNS = "unit_id, space_id, name_es, name_en, quantity, guest_visible";
+
+async function readPrintInventoryRows(ctx: Context, unitId: string | undefined, spaceIds: string[]): Promise<InventoryPrintRow[] | null> {
+  if (!unitId && spaceIds.length === 0) return [];
+  const rows: InventoryPrintRow[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    let query = ctx.supabase.from("inventory_items").select(PRINT_ITEM_COLUMNS)
+      .eq("org_id", ctx.orgId).eq("property_id", ctx.propertyId);
+    // IDs come from the validated GUID query / scoped spaces query, never raw
+    // PostgREST expressions. Read all spaces and unit-wide items in one batch.
+    if (unitId && spaceIds.length) query = query.or(`unit_id.eq.${unitId},space_id.in.(${spaceIds.join(",")})`);
+    else if (unitId) query = query.eq("unit_id", unitId);
+    else query = query.in("space_id", spaceIds);
+    const { data, error } = await query.order("sort_order").order("name_es").order("id")
+      .range(offset, offset + PAGE_SIZE - 1);
+    if (error) {
+      console.error("getInventoryPrintData: items query failed");
+      return null;
+    }
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) return rows;
+  }
+}
+
 // Uses the editor's membership/session boundary, but never loads private costs.
 // Only allowlisted presentation data is returned to the print route.
 export async function getInventoryPrintData(input: unknown) {
@@ -213,33 +239,50 @@ export async function getInventoryPrintData(input: unknown) {
   if (unit) spacesQuery = spacesQuery.eq("unit_id", unit);
   if (space) spacesQuery = spacesQuery.eq("id", space);
   const { data: spaces, error: spaceError } = await spacesQuery;
-  if (spaceError || !spaces || (space && spaces.length !== 1)) return null;
+  if (spaceError) {
+    console.error("getInventoryPrintData: spaces query failed");
+    return null;
+  }
+  if (!spaces || (space && spaces.length !== 1)) return null;
 
   const unitId = unit ?? spaces[0]?.unit_id;
   let unitName: string | null = null;
   if (unitId) {
     const { data, error } = await ctx.supabase.from("units").select("name")
       .eq("id", unitId).eq("org_id", ctx.orgId).eq("property_id", ctx.propertyId).maybeSingle();
-    if (error || !data) return null;
+    if (error) {
+      console.error("getInventoryPrintData: units query failed");
+      return null;
+    }
+    if (!data) return null;
     unitName = data.name;
   }
   const { data: property, error } = await ctx.supabase.from("properties").select("name, logo_path, theme")
     .eq("org_id", ctx.orgId).eq("id", ctx.propertyId).maybeSingle();
-  if (error || !property) return null;
+  if (error) {
+    console.error("getInventoryPrintData: properties query failed");
+    return null;
+  }
+  if (!property) return null;
+
+  const rows = await readPrintInventoryRows(ctx, space ? undefined : unit, spaces.map(location => location.id));
+  if (!rows) return null;
+  const itemsBySpace = new Map<string | null, InventoryPrintItem[]>();
+  for (const row of rows) {
+    const items = itemsBySpace.get(row.space_id) ?? [];
+    items.push({ nameEs: row.name_es, nameEn: row.name_en, quantity: row.quantity, guestVisible: row.guest_visible });
+    itemsBySpace.set(row.space_id, items);
+  }
 
   const pages: { name: string; sheet: ReturnType<typeof buildInventoryPrintSheet> }[] = [];
   if (unit && !space) {
-    const rows = await readInventoryRows(ctx, { kind: "unit", id: unit });
-    if (!rows) return null;
-    const sheet = buildInventoryPrintSheet(rows.map(toItem), lang);
+    const sheet = buildInventoryPrintSheet(itemsBySpace.get(null) ?? [], lang);
     if (sheet.rows.length || spaces.length === 0) pages.push({
       name: inventoryPrintName(inventoryPrintDictionary.es.general, inventoryPrintDictionary.en.general, lang), sheet,
     });
   }
   for (const location of spaces) {
-    const rows = await readInventoryRows(ctx, { kind: "space", id: location.id });
-    if (!rows) return null;
-    pages.push({ name: inventoryPrintName(location.label_es, location.label_en, lang), sheet: buildInventoryPrintSheet(rows.map(toItem), lang) });
+    pages.push({ name: inventoryPrintName(location.label_es, location.label_en, lang), sheet: buildInventoryPrintSheet(itemsBySpace.get(location.id) ?? [], lang) });
   }
   // Guide tokens are stored only as hashes, and existing links have no unit
   // association. No recoverable unit guide URL exists; never invent one.

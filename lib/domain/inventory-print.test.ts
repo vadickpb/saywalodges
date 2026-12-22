@@ -25,6 +25,11 @@ describe("inventory print sheets", () => {
     expect(buildInventoryPrintSheet([{ ...item, guestVisible: false }], "en")).toMatchObject({ rows: [], emptyMessage: "There are no visible items in this space." });
     expect(buildInventoryPrintSheet([], "both").emptyMessage).toContain(" / ");
   });
+  it("accepts script-generated GUIDs without RFC version or variant bits", () => {
+    const id = "11111111-1111-1111-1111-111111111111";
+    expect(inventoryPrintQuerySchema.parse({ unit: id })).toEqual({ unit: id, lang: "es" });
+    expect(inventoryPrintQuerySchema.parse({ space: id })).toEqual({ space: id, lang: "es" });
+  });
   it("rejects missing, malformed or repeated location parameters and invalid languages", () => {
     for (const query of [{}, { unit: "other" }, { space: ["id"] }, { unit: "85dd6525-9d12-45cd-8fbd-92c95013ff40", lang: "fr" }]) {
       expect(inventoryPrintQuerySchema.safeParse(query).success).toBe(false);

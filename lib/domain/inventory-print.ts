@@ -2,8 +2,8 @@ import { z } from "zod";
 import { inventoryPrintDictionary } from "@/dictionaries/inventory-print";
 
 export const inventoryPrintQuerySchema = z.object({
-  unit: z.uuid().optional(),
-  space: z.uuid().optional(),
+  unit: z.guid().optional(),
+  space: z.guid().optional(),
   lang: z.enum(["es", "en", "both"]).default("es"),
 }).refine(value => value.unit || value.space);
 
