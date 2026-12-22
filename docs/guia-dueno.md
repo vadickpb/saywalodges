@@ -282,7 +282,9 @@ Una vez por semana, descarga en Airbnb **Ganancias → Pendientes → Descargar 
 (`/app/finance/importar`), elige cualquiera de los archivos y pulsa **Ver vista previa**.
 También encontrarás el enlace en Ajustes → Canales. Solo el dueño puede importar.
 
-Vincula cada anuncio con su casa, actualiza la vista previa y, si hay ingresos pagados en USD,
+Vincula cada anuncio con su casa: la vista previa se actualiza automáticamente y puedes refrescarla
+con **Actualizar vista previa**. Después de la primera importación, el navegador recuerda las casas
+para esta organización; también se proponen a partir de ingresos previos coincidentes. Si hay ingresos pagados en USD,
 indica el tipo de cambio a soles. Después pulsa **Importar**. Pendientes completa los datos
 del calendario y muestra cuánto queda por cobrar y su fecha prevista; no crea ingresos.
 Pagados completa el calendario y registra lo depositado en Dinero. Puedes repetir el archivo:

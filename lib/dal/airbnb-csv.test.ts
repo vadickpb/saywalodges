@@ -26,6 +26,12 @@ describe("Airbnb CSV owner DAL", () => {
     await expect(importAirbnbDetails([row], ORG, true, [{ ...mapping[0], unitId: ORG }])).rejects.toThrow("No se pudo importar");
     expect(rpc).not.toHaveBeenCalled();
   });
+  it("accepts a non-RFC guid mapping after checking org membership", async () => {
+    const guid = "11111111-1111-1111-1111-111111111111";
+    from().order.mockResolvedValue({ data: [{ id: guid, name: "Villa 1" }], error: null });
+    await importAirbnbDetails([row], ORG, false, [{ listing: "Synthetic listing", unitId: guid }]);
+    expect(rpc.mock.calls[0][1].p_rows[0].unit).toBe(guid);
+  });
   it("sends validated mapping and dates for preview and confirmation with the same resolver", async () => {
     for (const apply of [false, true]) {
       const [result] = await importAirbnbDetails([row], ORG, apply, mapping);

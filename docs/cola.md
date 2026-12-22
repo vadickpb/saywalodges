@@ -112,6 +112,7 @@ Objetivo: el dueño sabe qué hacer hoy en 10 segundos y no ve falsos avisos.
 | SD-1159 | Estado del sistema con semáforos y acciones | Codex | implementado; PR sin merge |
 | SD-1160 | Reconocer espejos Airbnb entre unidades combinadas | Codex | implementado; PR en revisión |
 | SD-1161 | Importador único de Airbnb (pedido del dueño 2026-12-18) | Codex | implementado; pendiente de revisión y despliegue |
+| SD-1163 | Desbloquear Importar de Airbnb, explicar impedimentos y recordar casas | Codex | implementado; PR sin merge |
 
 Congelado: no entran funciones nuevas hasta cerrar este lote.
 

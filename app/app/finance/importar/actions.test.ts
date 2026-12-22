@@ -50,6 +50,48 @@ describe("unified Airbnb action", () => {
     expect(await airbnbImportAction(null, data)).toMatchObject({ ok: false });
     expect(importAirbnbDetails).not.toHaveBeenCalled(); expect(importAirbnbHistory).not.toHaveBeenCalled();
   });
+  it("accepts a non-RFC guid in the org and rejects the same guid outside it", async () => {
+    const guid = "11111111-1111-1111-1111-111111111111";
+    const data = form("import");
+    data.set("mapping", JSON.stringify({ "Casa Prueba": guid }));
+    expect(await airbnbImportAction(null, data)).toMatchObject({ ok: false, error: expect.stringContaining("esta organización") });
+    expect(importAirbnbDetails).not.toHaveBeenCalled();
+    vi.mocked(listImportUnits).mockResolvedValue([{ id: guid, name: "Different name" }]);
+    expect(await airbnbImportAction(null, data)).toMatchObject({ ok: true, mode: "import", mapping: { "Casa Prueba": guid } });
+    expect(importAirbnbDetails).toHaveBeenCalledWith(expect.any(Array), ORG, true, [{ listing: "Casa Prueba", unitId: guid }]);
+  });
+  type ExistingIncome = Awaited<ReturnType<typeof listExistingAirbnbIncome>>[number];
+  const priorIncome: ExistingIncome = { external_ref: "airbnb:HMTEST1234", source: "airbnb_csv", amount_cents: 8500, stay_start: "2026-11-28", stay_end: "2026-11-30", unit_id: UNIT, occurred_on: "2026-12-01", currency: "PEN", fx_rate_pen: null };
+  it.each([pendingHeader, paidHeader])("prefills a renamed listing from consistent prior CSV imports (%s)", async (header) => {
+    vi.mocked(listImportUnits).mockResolvedValue([{ id: UNIT, name: "New calendar name" }]);
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([priorIncome, { ...priorIncome, external_ref: "airbnb:HMTEST5678" }]);
+    const csv = exportFixture(header, [{}, { "Código de confirmación": "HMTEST5678" }]);
+    expect(await airbnbImportAction(null, form("preview", csv))).toMatchObject({ summary: { mapping: { "Casa Prueba": UNIT } } });
+    expect(listExistingAirbnbIncome).toHaveBeenCalledWith(supabase, ORG, ["HMTEST1234", "HMTEST5678"]);
+    expect(importAirbnbHistory).not.toHaveBeenCalled();
+  });
+  it("does not infer a house when prior entries for a listing disagree", async () => {
+    const otherUnit = "11111111-1111-1111-1111-111111111111";
+    vi.mocked(listImportUnits).mockResolvedValue([{ id: UNIT, name: "New name" }, { id: otherUnit, name: "Other" }]);
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([priorIncome, { ...priorIncome, external_ref: "airbnb:HMTEST5678", unit_id: otherUnit }]);
+    expect(await airbnbImportAction(null, form("preview", exportFixture(paidHeader, [{}, { "Código de confirmación": "HMTEST5678" }])))).toMatchObject({ summary: { mapping: {} } });
+    expect(importAirbnbDetails).toHaveBeenCalledWith(expect.any(Array), ORG, false, []);
+  });
+  it("ignores other sources and units outside the org for historical prefill", async () => {
+    vi.mocked(listImportUnits).mockResolvedValue([{ id: UNIT, name: "New name" }]);
+    const entries: ExistingIncome[] = [{ ...priorIncome, source: "manual" }, { ...priorIncome, unit_id: ORG }, { ...priorIncome, unit_id: null }];
+    for (const entry of entries) {
+      vi.mocked(listExistingAirbnbIncome).mockResolvedValue([entry]);
+      expect(await airbnbImportAction(null, form())).toMatchObject({ summary: { mapping: {} } });
+    }
+  });
+  it("keeps the supplied mapping ahead of the historical suggestion", async () => {
+    const otherUnit = "11111111-1111-1111-1111-111111111111";
+    vi.mocked(listImportUnits).mockResolvedValue([{ id: UNIT, name: "New name" }, { id: otherUnit, name: "Other" }]);
+    vi.mocked(listExistingAirbnbIncome).mockResolvedValue([priorIncome]);
+    const data = form(); data.set("mapping", JSON.stringify({ "Casa Prueba": otherUnit }));
+    expect(await airbnbImportAction(null, data)).toMatchObject({ summary: { mapping: { "Casa Prueba": otherUnit } } });
+  });
   it("never imports finance for pending files including USD", async () => {
     expect(await airbnbImportAction(null, form("import", exportFixture(pendingHeader, [{ Moneda: "USD" }])))).toMatchObject({ ok: true, mode: "import", result: { inserted: 0, calendar: 1, pending: [{ date: "2026-12-01" }] } });
     expect(importAirbnbDetails).toHaveBeenCalledWith(expect.any(Array), ORG, true, expect.any(Array));

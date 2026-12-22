@@ -13,8 +13,8 @@ export type PreviewRow = { line: number; code?: string; status: "Se importará" 
 export type AirbnbImportState =
   | { ok: false; error: string }
   | { ok: true; mode: "preview"; summary: AirbnbExport & { preview: PreviewRow[]; mapping: Record<string, string>; needsFxRate: boolean } }
-  | { ok: true; mode: "import"; result: AirbnbImportResult & { calendar: number; review: PreviewRow[]; reviewCount: number; pending: { code: string; date: string | null; currency: string }[]; totals: AirbnbExport["totals"] } };
-const optionsSchema = z.object({ mode: z.enum(["preview", "import"]), mapping: z.record(z.string().max(1000), z.uuid()), fxRate: z.string().trim().max(12).optional() });
+  | { ok: true; mode: "import"; mapping: Record<string, string>; result: AirbnbImportResult & { calendar: number; review: PreviewRow[]; reviewCount: number; pending: { code: string; date: string | null; currency: string }[]; totals: AirbnbExport["totals"] } };
+const optionsSchema = z.object({ mode: z.enum(["preview", "import"]), mapping: z.record(z.string().max(1000), z.guid()), fxRate: z.string().trim().max(12).optional() });
 const fail = (error: string): AirbnbImportState => ({ ok: false, error });
 const emptyResult: AirbnbImportResult = { inserted: 0, updated: 0, duplicates: 0, skippedFuture: 0, skippedOverlap: 0, commissions: 0 };
 
@@ -40,6 +40,17 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
     const reservations = parsed.rows.filter((r): r is ExportReservation => r.kind === "reservation");
     const units = await listImportUnits(ctx.supabase, ctx.orgId);
     const unitIds = new Set(units.map((u) => u.id));
+    // Read-only, session/RLS and org-scoped. Pending exports can also reuse a previous paid import.
+    const existing = await listExistingAirbnbIncome(ctx.supabase, ctx.orgId, reservations.map((r) => r.code));
+    const listingByRef = new Map(reservations.map((r) => [`airbnb:${r.code}`, r.listing]));
+    const historicalUnits = new Map<string, Set<string | null>>();
+    for (const entry of existing) {
+      const listing = entry.external_ref ? listingByRef.get(entry.external_ref) : undefined;
+      if (listing === undefined || entry.source !== "airbnb_csv") continue;
+      const ids = historicalUnits.get(listing) ?? new Set<string | null>();
+      ids.add(entry.unit_id);
+      historicalUnits.set(listing, ids);
+    }
     const unitsByName = new Map<string, string[]>();
     for (const u of units) unitsByName.set(u.name, [...(unitsByName.get(u.name) ?? []), u.id]);
     // Plain object (not a null prototype): it is returned to a Client Component and must be serializable.
@@ -49,7 +60,9 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
       const supplied = Object.hasOwn(options.data.mapping, listing) ? options.data.mapping[listing] : undefined;
       if (supplied && !unitIds.has(supplied)) return fail("Empareja cada anuncio con una casa de esta organización.");
       const exact = unitsByName.get(listing) ?? [];
-      const unitId = supplied ?? (exact.length === 1 ? exact[0] : undefined);
+      const historical = historicalUnits.get(listing);
+      const prior = historical?.size === 1 ? [...historical][0] : undefined;
+      const unitId = supplied ?? (prior && unitIds.has(prior) ? prior : exact.length === 1 ? exact[0] : undefined);
       if (unitId) Object.defineProperty(mapping, listing, { value: unitId, enumerable: true, writable: true, configurable: true });
     }
     const unitFor = (listing: string) => (Object.hasOwn(mapping, listing) ? mapping[listing] : undefined);
@@ -63,10 +76,9 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
     const detailRows: AirbnbCsvRow[] = reservations.map((r) => ({ line: r.line, code: r.code, status: "valid", guest: { ...r.guest, code: r.code }, listing: r.listing, start: r.start, end: r.end, warnings: r.warnings }));
     const pairs = Object.entries(mapping).map(([listing, unitId]) => ({ listing, unitId }));
     // Preview RPC is read-only; applying details always precedes writing finance.
-    const existing = parsed.kind === "paid" ? await listExistingAirbnbIncome(ctx.supabase, ctx.orgId, reservations.map((r) => r.code)) : [];
     const details = await importAirbnbDetails(detailRows, ctx.orgId, apply, pairs);
     const detailsByLine = new Map(details.map((d) => [d.line, d]));
-    const existingByRef = new Map(existing.map((e) => [e.external_ref, e]));
+    const existingByRef = new Map((parsed.kind === "paid" ? existing : []).map((e) => [e.external_ref, e]));
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
     const preview = parsed.rows.map((r): PreviewRow => {
       if (r.kind !== "reservation") return { line: r.line, status: r.kind === "error" ? "Error" : "Ignorada", reason: "reason" in r ? r.reason ?? "Incluido en la reserva" : "Transferencia al banco: no se registra como ingreso", warnings: r.warnings, notes: r.notes };
@@ -107,7 +119,7 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
     if (result.skippedOverlap) review.push({ line: 0, status: "Ignorada", notes: [], warnings: ["Coincidencia con ingresos existentes: revisa Dinero antes de registrar a mano."], reason: `${result.skippedOverlap} ingresos omitidos por coincidencia de unidad y fechas.` });
     revalidatePath("/app/finance", "layout");
     revalidatePath("/app/calendar", "layout");
-    return { ok: true, mode: "import", result: { ...result, calendar: details.filter((d) => d.status === "updated" || d.status === "complete").length, review, reviewCount,
+    return { ok: true, mode: "import", mapping, result: { ...result, calendar: details.filter((d) => d.status === "updated" || d.status === "complete").length, review, reviewCount,
       pending: parsed.kind === "pending" ? reservations.map((r) => ({ code: r.code, date: r.expectedPayoutDate, currency: r.currency })) : [], totals: parsed.totals } };
   } catch (error) {
     unstable_rethrow(error);
