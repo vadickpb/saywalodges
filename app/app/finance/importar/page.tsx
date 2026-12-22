@@ -17,8 +17,9 @@ export default async function AirbnbImportPage() {
         Descarga un CSV en Airbnb → Ganancias → Pendientes o Pagados → Descargar CSV.
         Pendientes completa el calendario; Pagados también registra lo depositado en Dinero.
         Puedes volver a importar un archivo para corregir ingresos sin duplicarlos.
+        {" "}Si subes dos veces el mismo archivo no se duplica nada.
       </p>
-      <AirbnbImportForm units={units} />
+      <AirbnbImportForm units={units} orgId={ctx.orgId} />
       <Link href="/app/finance/importar-movimientos" className="text-sm underline">Importar ingresos y gastos →</Link>
     </div>
   );

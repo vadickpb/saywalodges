@@ -2748,3 +2748,13 @@ anuncios vinculados a casas, conciliación informativa y resultados para revisar
 Pendientes completa huéspedes y muestra por cobrar; Pagados registra Monto como ingreso neto,
 después de completar el calendario. Reimportar corrige ingresos CSV previos sin tocar otras fuentes.
 Una migración compatible con llamadas antiguas; pruebas sintéticas Vitest y pgTAP.
+
+### [x] SD-1163 · fix(finance): botón de importación Airbnb y flujo guiado
+`M` · Review: `R+S`
+
+Importar no exige refrescar manualmente: cambiar una casa actualiza la vista previa automáticamente.
+El botón explica cada impedimento y muestra errores de acción junto a él. GUIDs de casas aceptados
+con autorización por organización; mapeo recordado por organización tras importar, filtrando ids ajenos.
+Historial CSV previo permite proponer casa cuando todos los ingresos del anuncio coinciden.
+Ayuda sobre archivos duplicados; pruebas de GUIDs, prefill coherente/ambiguo, razones y objetos planos.
+Sin migraciones.
