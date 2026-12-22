@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { RowAction } from "@/components/dashboard/row-action";
 import { Textarea } from "@/components/ui/textarea";
 import type { InventoryText } from "@/dictionaries/inventory";
+import { inventoryPrintDictionary } from "@/dictionaries/inventory-print";
 import { INVENTORY_CATEGORIES, formatReplacementAmount, type InventoryAnchor } from "@/lib/domain/inventory";
 import type { InventoryEditorData, InventoryItem, InventoryLocation } from "@/lib/dal/inventory";
 
@@ -235,6 +236,15 @@ export function InventoryEditor({ data, text }: { data: InventoryEditorData; tex
               {data.locations.map((location) => <option key={location.key} value={location.key}>{locationLabel(location, text).name} — {locationLabel(location, text).detail}</option>)}
             </select>
           </div>
+          {selected.anchor.kind !== "property" && <form action="/app/site/inventory/print" method="get" target="_blank" className="flex flex-wrap items-end gap-2">
+            <input type="hidden" name={selected.anchor.kind} value={selected.anchor.id} />
+            <div className="space-y-1.5"><Label htmlFor="inventory-print-language">{inventoryPrintDictionary.es.language}</Label>
+              <select id="inventory-print-language" name="lang" className={selectClass} defaultValue="es">
+                <option value="es">Español</option><option value="en">English</option><option value="both">{inventoryPrintDictionary.es.both}</option>
+              </select>
+            </div>
+            <Button type="submit" variant="outline">{selected.anchor.kind === "unit" ? inventoryPrintDictionary.es.printUnit : inventoryPrintDictionary.es.print}</Button>
+          </form>}
           {selected.anchor.kind !== "property" && <QuickTools selected={selected} locations={data.locations} text={text} />}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div><h2 className="font-semibold">{locationLabel(selected, text).name}</h2><p className="text-sm text-muted-foreground">{locationLabel(selected, text).detail}</p></div>

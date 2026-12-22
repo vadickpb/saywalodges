@@ -302,3 +302,7 @@ si el importe cambió, se corrige el ingreso anterior de Airbnb.
 
 La conciliación de depósitos es informativa: una diferencia puede corresponder a otro período.
 Al terminar, revisa las filas «para revisar a mano» antes de registrar movimientos adicionales.
+
+## Imprimir el inventario
+
+En **Sitio → Inventario**, elige un espacio y pulsa **Imprimir hoja**, o elige una unidad y pulsa **Imprimir toda la casa**. Selecciona español, inglés o ambos: se abre una pestaña con el diálogo del navegador para imprimir en A4 o guardar como PDF (también desde el celular). Cada espacio empieza en una página nueva; solo aparecen objetos visibles para huéspedes, nombres y cantidades, nunca notas internas ni costos. El logo y los colores vienen de la apariencia del sitio. Por ahora no se incluye enlace a la guía privada porque los enlaces existentes no están asociados a una unidad ni conservan una URL recuperable.

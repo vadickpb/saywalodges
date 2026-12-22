@@ -1,5 +1,9 @@
 import "server-only";
 
+import { inventoryPrintDictionary } from "@/dictionaries/inventory-print";
+import { buildInventoryPrintSheet, inventoryPrintName, inventoryPrintQuerySchema } from "@/lib/domain/inventory-print";
+import { resolveTheme } from "@/lib/domain/site-theme";
+import { getPublicPhotoUrl } from "@/lib/storage";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { getPropertyId } from "@/lib/dal/content";
@@ -192,6 +196,57 @@ export async function getInventoryEditorData(): Promise<InventoryEditorData | nu
         currency: cost?.currency === "USD" ? "USD" : "PEN",
       };
     }),
+  };
+}
+
+// Uses the editor's membership/session boundary, but never loads private costs.
+// Only allowlisted presentation data is returned to the print route.
+export async function getInventoryPrintData(input: unknown) {
+  const parsed = inventoryPrintQuerySchema.safeParse(input);
+  if (!parsed.success) return null;
+  const ctx = await inventoryContext();
+  if (!ctx) return null;
+  const { unit, space, lang } = parsed.data;
+
+  let spacesQuery = ctx.supabase.from("spaces").select("id, unit_id, label_es, label_en")
+    .eq("org_id", ctx.orgId).eq("property_id", ctx.propertyId).order("sort_order").order("label_es").order("id");
+  if (unit) spacesQuery = spacesQuery.eq("unit_id", unit);
+  if (space) spacesQuery = spacesQuery.eq("id", space);
+  const { data: spaces, error: spaceError } = await spacesQuery;
+  if (spaceError || !spaces || (space && spaces.length !== 1)) return null;
+
+  const unitId = unit ?? spaces[0]?.unit_id;
+  let unitName: string | null = null;
+  if (unitId) {
+    const { data, error } = await ctx.supabase.from("units").select("name")
+      .eq("id", unitId).eq("org_id", ctx.orgId).eq("property_id", ctx.propertyId).maybeSingle();
+    if (error || !data) return null;
+    unitName = data.name;
+  }
+  const { data: property, error } = await ctx.supabase.from("properties").select("name, logo_path, theme")
+    .eq("org_id", ctx.orgId).eq("id", ctx.propertyId).maybeSingle();
+  if (error || !property) return null;
+
+  const pages: { name: string; sheet: ReturnType<typeof buildInventoryPrintSheet> }[] = [];
+  if (unit && !space) {
+    const rows = await readInventoryRows(ctx, { kind: "unit", id: unit });
+    if (!rows) return null;
+    const sheet = buildInventoryPrintSheet(rows.map(toItem), lang);
+    if (sheet.rows.length || spaces.length === 0) pages.push({
+      name: inventoryPrintName(inventoryPrintDictionary.es.general, inventoryPrintDictionary.en.general, lang), sheet,
+    });
+  }
+  for (const location of spaces) {
+    const rows = await readInventoryRows(ctx, { kind: "space", id: location.id });
+    if (!rows) return null;
+    pages.push({ name: inventoryPrintName(location.label_es, location.label_en, lang), sheet: buildInventoryPrintSheet(rows.map(toItem), lang) });
+  }
+  // Guide tokens are stored only as hashes, and existing links have no unit
+  // association. No recoverable unit guide URL exists; never invent one.
+  return {
+    propertyName: property.name, unitName, lang, pages,
+    logoUrl: property.logo_path ? getPublicPhotoUrl(property.logo_path) : null,
+    theme: resolveTheme(property.theme),
   };
 }
 

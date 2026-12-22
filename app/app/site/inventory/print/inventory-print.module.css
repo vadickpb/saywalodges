@@ -1,0 +1,40 @@
+.inventory { max-width: 210mm; margin: 0 auto; color: #111; }
+.controls { margin-bottom: 1rem; }
+.sheet { padding: 8mm; margin-bottom: 1rem; background: white; overflow-wrap: anywhere; }
+.header { display: flex; align-items: center; gap: 5mm; padding: 5mm; background: var(--inventory-primary); color: var(--inventory-foreground); border-bottom: 2mm solid var(--inventory-accent); }
+.logo { width: 18mm; height: 18mm; object-fit: contain; }
+.sheet h1 { font-size: 22pt; font-weight: 700; }
+.sheet h2 { font-size: 17pt; font-weight: 600; margin: 4mm 0; }
+.unit { margin-top: 5mm; font-size: 14pt; }
+.sheet table { width: 100%; border-collapse: collapse; font-size: 12pt; }
+.sheet th, .sheet td { border-bottom: 1px solid #bbb; padding: 3mm 2mm; text-align: left; }
+.sheet th:last-child, .sheet td:last-child { text-align: right; width: 30%; }
+
+@media print {
+  @page { size: A4; margin: 12mm; }
+  /* PP-11: flatten ancestors and remove shell siblings, including mobile nav,
+     so their viewport minimums cannot reserve a blank first/trailing page. */
+  :global(html):has(.inventory),
+  :global(body):has(.inventory),
+  :global(body) *:has(.inventory),
+  .inventory {
+    display: block !important;
+    position: static !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+  :global(body):has(.inventory) > :not(:has(.inventory)):not(.inventory),
+  :global(body) *:has(.inventory) > :not(:has(.inventory)):not(.inventory),
+  .controls { display: none !important; }
+  .sheet { padding: 0; margin: 0; break-inside: auto; }
+  /* Break BEFORE subsequent spaces, never after the final sheet. */
+  .sheet + .sheet { break-before: page; }
+  .header { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .sheet h1, .sheet h2 { break-after: avoid; }
+  .sheet thead { display: table-header-group; }
+  .sheet tr, .header { break-inside: avoid; }
+}

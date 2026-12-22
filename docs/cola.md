@@ -115,6 +115,12 @@ Objetivo: el dueño sabe qué hacer hoy en 10 segundos y no ve falsos avisos.
 
 Congelado: no entran funciones nuevas hasta cerrar este lote.
 
+## Lote 16 · Entregable v1.1 (2026-12-22)
+
+| Ticket | Qué | Quién | Estado |
+|---|---|---|---|
+| SD-1303 | Hoja imprimible de inventario por espacio o unidad | Codex | implementado; PR sin merge |
+
 ## Después (sin lote)
 
 | Ticket | Qué | Quién | Estado |
