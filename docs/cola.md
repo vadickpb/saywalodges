@@ -120,6 +120,8 @@ Congelado: no entran funciones nuevas hasta cerrar este lote.
 
 | Ticket | Qué | Quién | Estado |
 |---|---|---|---|
+| SD-1106 | Manual del cliente: 26 guías por pantalla y plantilla de soporte | Codex | manual escrito; PDF y ayuda en panel pendientes para SD-1421 |
+| SD-1431 | Kit de entrega: checklist, acta, bienvenida, seguimiento y demo | Codex | documentación completa; acta como borrador sujeto a revisión legal |
 | SD-1303 | Hoja imprimible de inventario por espacio o unidad | Codex | implementado; PR sin merge |
 
 ## Después (sin lote)

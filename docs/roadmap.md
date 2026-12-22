@@ -2035,9 +2035,13 @@ Plan completo: [`plan-comercial.md`](plan-comercial.md). SD-1006 (web de ventas)
 - **Alcance**: páginas editables de privacidad y términos, y Libro de Reclamaciones virtual (formulario público con
   límite por origen, constancia por correo y bandeja en el panel). El texto legal lo aporta cada cliente.
 
-### [ ] SD-1106 · docs: client manual, in-panel help and support intake
+### [~] SD-1106 · docs: client manual, in-panel help and support intake
 `S` · Depende: — · Review: `R`
 - **Alcance**: manual del cliente (PDF y web), ayuda contextual en el panel, plantillas de incidencia y canal de soporte.
+- **Criterios**
+  - [x] Manual escrito en [`ayuda/`](ayuda/README.md): 26 capítulos cortos contrastados con rutas, formularios, diccionarios y navegación actuales; incluye roles, módulos opcionales, errores y marcadores de captura.
+  - [x] Plantilla de incidencia y tiempos de soporte en [`entrega/`](entrega/README.md).
+  - [ ] PDF y ayuda dentro del panel pendientes para SD-1421; las capturas aún son marcadores.
 
 ### [x] SD-1107 · chore(legal): license and contract templates
 `S` · Depende: D9 · Review: `R`
@@ -2464,9 +2468,14 @@ tutoriales). Los marcados «dueño» no tienen código: el agente prepara el tex
 `S` · Depende: D17 · Quién: dueño
 - **Alcance**: RUC, régimen, emisión de facturas y control de IGV; resultado: una página de procedimiento sin datos sensibles.
 
-### [ ] SD-1431 · docs(ops): onboarding checklist and delivery record
+### [x] SD-1431 · docs(ops): onboarding checklist and delivery record
 `S` · Depende: — · Review: `R` · Quién: Codex
 - **Alcance**: checklist de 9 pasos de la sección 7.5, plantilla de acta de entrega, correo de bienvenida y seguimiento a 7, 30 y 90 días; enlaza `runbook-instalacion.md`.
+- **Criterios**
+  - [x] [`Checklist`](entrega/checklist-incorporacion.md) con nueve pasos, responsables, evidencia y enlaces al runbook y manual.
+  - [x] [`Acta`](entrega/acta-de-entrega.md) con marcadores, verificaciones, módulos y garantía; marcada como borrador para revisión de abogado.
+  - [x] Bienvenida, seguimiento a 7/30/90 días, incidencia y guion de demo de 20 minutos sobre la instalación ficticia, reunidos en [`entrega/`](entrega/README.md).
+  - [x] Sin precios publicados, datos reales de huéspedes ni cambios de código o base de datos.
 
 ### [ ] SD-1432 · chore(ops): external uptime check and cron failure alerts
 `S` · Depende: SD-1401 · Review: `R+S` · Quién: Claude + dueño
