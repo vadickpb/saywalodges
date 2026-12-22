@@ -8,10 +8,10 @@ export function PrintButton({ label, autoPrint = false }: { label: string; autoP
     if (!autoPrint) return;
     let cancelled = false;
     async function printWhenReady() {
-      const guide = button.current?.closest("article, main");
+      const content = button.current?.closest("article, main");
       await Promise.all([
         document.fonts.ready,
-        ...Array.from(guide?.querySelectorAll("img") ?? []).map(image => image.decode().catch(() => undefined)),
+        ...Array.from(content?.querySelectorAll("img") ?? []).map(image => image.decode().catch(() => undefined)),
       ]);
       if (!cancelled) window.print();
     }

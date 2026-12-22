@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getOwnerPublishedGuide } from "@/lib/dal/guest-guide";
 import { HouseGuideContent } from "@/components/site/house-guide-content";
-import { PrintButton } from "@/app/sites/[host]/[lang]/guia/[token]/print-button";
+import { PrintButton } from "@/components/print-button";
 import styles from "@/app/sites/[host]/[lang]/guia/[token]/guide-print.module.css";
 
 export const dynamic = "force-dynamic";

@@ -2332,13 +2332,16 @@ Decisiones de diseño:
   (una línea por objeto, «12 platos») y copiar el inventario de un espacio a otro parecido (Villa I → Villa II).
   Importación CSV opcional siguiendo el asistente de SD-420. Textos es/en en `dictionaries/`.
 
-### [ ] SD-1303 · feat(dashboard): printable inventory sheet
+### [x] SD-1303 · feat(dashboard): printable inventory sheet
 `S` · Depende: SD-1302 · Review: `R` · Quién: Codex
 - **Alcance**: hoja A4 por espacio o por unidad, lista para imprimir y pegar en la pared: logo y colores del
   alojamiento, nombre del espacio, objetos y cantidades, idioma es/en o ambos, y QR a la guía privada. Impresión
   con CSS del navegador, sin dependencias ni generación en servidor (mismo enfoque que PP-10).
 - **Criterios**
-  - [ ] Ni el costo de reposición ni las notas internas aparecen en la hoja.
+  - [x] Ni el costo de reposición ni las notas internas aparecen en la hoja (mapeo puro con allowlist y tests; se excluyen también objetos ocultos al huésped).
+  - [x] Hoja A4 por espacio o unidad desde el editor, es/en/ambos, logo y colores del alojamiento; cada espacio empieza en página nueva sin salto final.
+  - [x] Misma sesión owner/staff y alcance org/propiedad que el editor; unidades ajenas devuelven no encontrado.
+  - [x] Sin dependencias ni migraciones. No se imprime enlace/QR: los enlaces actuales son por organización, sin unidad, y solo conservan el hash del token; no hay URL recuperable ni helper QR.
 
 ### [ ] SD-1304 · feat(guide): inventory inside the private guest guide
 `S` · Depende: SD-1301 · Review: `R+S` · Quién: Codex (+ revisión de Claude)
