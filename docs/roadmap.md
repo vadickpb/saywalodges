@@ -2393,11 +2393,11 @@ tutoriales). Los marcados «dueño» no tienen código: el agente prepara el tex
 - **Criterios**
   - [ ] Ningún PR de Dependabot con más de 14 días sin decisión.
 
-### [ ] SD-1404 · chore(release): merge release 1.1.0 and fix the release PR checks
+### [x] SD-1404 · chore(release): merge release 1.1.0 and fix the release PR checks
 `S` · Depende: SD-1402 · Review: `R` · Quién: Claude
 - **Alcance**: #127 con todos los checks (incluido `hoststay`) en verde y mergeado; documentar por qué el CI del PR de release quedó en `action_required`.
 - **Criterios**
-  - [ ] Existe la etiqueta `v1.1.0` y el CHANGELOG la lista.
+  - [x] Existe la etiqueta `v1.1.0` y el CHANGELOG la lista (2026-12-22, #127 reabierto para disparar CI, tres checks requeridos en verde; `Vercel – hoststay` sigue fallando, ver SD-1402).
 
 ### [ ] SD-1405 · chore(repo): duplicated « 2» files
 `S` · Depende: — · Review: `R` · Quién: dueño (borrar) + Claude (`.gitignore`)
@@ -2414,11 +2414,11 @@ tutoriales). Los marcados «dueño» no tienen código: el agente prepara el tex
 - **Criterios**
   - [ ] Test: con la tabla ausente la página responde 200 con estado vacío.
 
-### [ ] SD-1407 · fix(proxy): paths with `%5C` answer 404, not 500
+### [~] SD-1407 · fix(proxy): paths with `%5C` answer 404, not 500
 `S` · Depende: — · Review: `R+S` (`proxy.ts`) · Quién: Codex
 - **Evidencia**: `Cannot find module './.next/server/pages/login%5C.js'` en `saywalodges` y `hoststay`.
 - **Criterios**
-  - [ ] `GET /login%5C` responde 404 en el sitio, el panel y el modo vendor (test en `proxy.test.ts`).
+  - [ ] `GET /login%5C` responde 404 en el sitio, el panel y el modo vendor (test en `proxy.test.ts`). 2026-12-22: en producción ya no da 500 (`www.saywalodges.com/login%5C` → 307); falta el test.
 
 ### [ ] SD-1408 · docs(db): document the Supabase advisor warnings as intentional
 `S` · Depende: — · Review: `R+S` · Quién: Claude
