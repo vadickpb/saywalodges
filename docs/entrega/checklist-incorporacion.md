@@ -28,11 +28,11 @@ Marca cada paso solo cuando guardes su evidencia en el expediente privado del cl
 
   **Enlace:** [Runbook 0–4](../runbook-instalacion.md#0-antes-de-empezar-una-vez), [6](../runbook-instalacion.md#6-primer-despliegue), [9](../runbook-instalacion.md#9-entregar-al-cliente) y [10](../runbook-instalacion.md#10-registrar-la-instalación-para-las-actualizaciones-manual-una-vez-por-cliente); [cap. 1](../ayuda/01-entrar.md).
 
-- [ ] **Qué:** 4. Cargar casas, tarifas, fotos e historial incluido; obtener aprobación de textos legales del cliente.
+- [ ] **Qué:** 4. Cargar casas, tarifas, fotos e historial incluido; obtener aprobación de textos legales del cliente. Sitio publicado y visible en /es y /en.
 
-  **Quién:** Proveedor carga; cliente valida contenido y abogado revisa legales.
+  **Quién:** Proveedor carga; cliente y proveedor verifican la web pública; cliente valida contenido y abogado revisa legales.
 
-  **Cómo se verifica:** `/es` y `/en` revisados en móvil; casas, capacidades y cotización correctas; historial conciliado si se incluye; aprobación escrita de textos legales.
+  **Cómo se verifica:** Cliente y proveedor abren `https://{{dominio}}/es` y `https://{{dominio}}/en` en una ventana privada y comprueban que la web responde en tu dominio con tus casas activas. Revisan también en móvil casas, capacidades y cotización; concilian el historial si se incluye y guardan la aprobación escrita de textos legales.
 
   **Enlace:** [Runbook 9](../runbook-instalacion.md#9-entregar-al-cliente); [cap. 12](../ayuda/12-tarifas.md), [15](../ayuda/15-importar.md), [17](../ayuda/17-casas.md), [20](../ayuda/20-inventario.md); [borrador legal](../legal/contrato-licencia-mantenimiento.md).
 

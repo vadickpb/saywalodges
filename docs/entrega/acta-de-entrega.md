@@ -20,6 +20,7 @@ Escribe «Conforme», «Pendiente» o «No aplica»; justifica cada «No aplica�
 
 | Prueba | Resultado | Evidencia privada / fecha / responsable |
 |---|---|---|
+| Sitio publicado y visible en /es y /en: la web responde en tu dominio con tus casas activas | {{sitio_publicado}} | Cliente y proveedor abren `https://{{dominio}}/es` y `https://{{dominio}}/en` en una ventana privada; {{evidencia_publicacion_y_fecha}} |
 | Sitio público `/es` en móvil; textos, fotos y marca correctos | {{sitio_es}} | {{evidencia_es}} |
 | Sitio público `/en` en móvil | {{sitio_en}} | {{evidencia_en}} |
 | Acceso del dueño a `https://app.{{dominio}}/login` y recuperación de contraseña | {{login}} | {{evidencia_login}} |
