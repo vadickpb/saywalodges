@@ -7,6 +7,8 @@ import { RowAction } from "@/components/dashboard/row-action";
 import { PendingExpenses, type PendingItemData } from "@/components/dashboard/recurring-pending";
 import { PendingRentals, type PendingRentalData } from "@/components/dashboard/ical-pending";
 import { LEDGER_LIMIT, getLastFxRate, listCategories, listEntries, listLinkedCosts, type LedgerEntry } from "@/lib/dal/finance";
+import { getAirbnbOverview } from "@/lib/dal/finance-airbnb-import";
+import { airbnbDateLabel } from "@/lib/domain/airbnb-receivables";
 import { listRentalsToComplete } from "@/lib/dal/finance-ical";
 import { listConfirmed, listTemplates } from "@/lib/dal/finance-recurring";
 import { listUnits } from "@/lib/dal/units";
@@ -14,7 +16,7 @@ import { rentalProfits, summarizeEntries, type FinanceEntry } from "@/lib/domain
 import { CHANNEL_LABELS, PAYMENT_METHOD_LABELS } from "@/lib/domain/finance-forms";
 import { centsToText, overdueMonths, pendingForMonth } from "@/lib/domain/finance-recurring";
 import { addDays } from "@/lib/domain/finance-reports";
-import { currentMonth, ledgerQuery, monthLabel, monthRange, parseLedgerView, shiftMonth } from "@/lib/domain/finance-view";
+import { currentMonth, ledgerQuery, monthLabel, monthRange, parseLedgerView, shiftMonth, todayInLima } from "@/lib/domain/finance-view";
 import { formatPrice } from "@/lib/domain/rates-management";
 import { deleteEntryAction } from "./actions";
 import { completeRentalAction } from "./ical-actions";
@@ -122,6 +124,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     }));
   }
 
+  const airbnb = ctx.isOwner ? await getAirbnbOverview(ctx.supabase, ctx.orgId, todayInLima(new Date())) : null;
   const prev = ledgerQuery({ ...view, month: shiftMonth(view.month, -1) });
   const next = ledgerQuery({ ...view, month: shiftMonth(view.month, 1) });
 
@@ -135,8 +138,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           <Button asChild size="sm" variant="outline"><Link href="/app/finance/new?type=expense">+ Egreso</Link></Button>
           {ctx.isOwner && <Button asChild size="sm" variant="secondary"><Link href="/app/finance/reports">Reportes</Link></Button>}
           {ctx.isOwner && <Button asChild size="sm" variant="secondary"><Link href="/app/finance/recurring">Recurrentes</Link></Button>}
-          {ctx.isOwner && <Button asChild size="sm" variant="outline"><Link href="/app/finance/importar-movimientos">Importar ingresos y gastos</Link></Button>}
-          {ctx.isOwner && <Button asChild size="sm" variant="outline"><Link href="/app/finance/importar">Importar historial de Airbnb</Link></Button>}
+          {ctx.isOwner && <Button asChild size="sm" variant="outline"><Link href="/app/finance/importar">Importar</Link></Button>}
         </div>
       </div>
 
@@ -145,6 +147,21 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <span className="min-w-36 text-center font-medium capitalize text-foreground">{monthLabel(view.month)}</span>
         <Button asChild variant="outline" size="sm"><Link href={`/app/finance${next}`} aria-label="Mes siguiente">→</Link></Button>
       </nav>
+
+      {airbnb && <Card><CardContent className="flex flex-col gap-2 py-4 text-sm">
+        <h2 className="font-medium">Airbnb</h2>
+        {airbnb.totals.map((total) => <div key={total.currency} className="flex flex-col gap-2">
+          {total.pendingCents > 0 && <details>
+            <summary className="cursor-pointer">Airbnb por cobrar: {formatPrice(total.pendingCents, total.currency)} en {total.pendingCount} reservas · próximo pago {airbnbDateLabel(total.nextOn)}</summary>
+            <ul className="mt-2 flex flex-col gap-2">{airbnb.pending.filter((r) => r.currency === total.currency).map((r) => <li key={r.refCode} className="rounded border p-2">
+              <span className="font-medium">{r.refCode} · {r.unitId ? unitName.get(r.unitId) ?? "Casa" : "Sin casa"}</span>
+              <p>{airbnbDateLabel(r.stayStart)}–{airbnbDateLabel(r.stayEnd)} · {formatPrice(r.netCents, r.currency)} · cobro previsto {airbnbDateLabel(r.expectedOn, true)} {r.overdue && <strong className="text-destructive">· atrasado</strong>}</p>
+            </li>)}</ul>
+          </details>}
+          {(total.paidCount > 0 || total.pendingCount > 0) && <p>Airbnb pagado este año: {formatPrice(total.paidCents, total.currency)} en {total.paidCount} reservas</p>}
+        </div>)}
+        <p className="text-muted-foreground">Última importación: {airbnb.lastImport ? airbnbDateLabel(todayInLima(new Date(airbnb.lastImport)), true) : "sin importaciones"}</p>
+      </CardContent></Card>}
 
       {ctx.isOwner && overdue.length > 0 && (
         <p role="status" className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">

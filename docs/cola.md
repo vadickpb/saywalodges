@@ -124,6 +124,7 @@ Congelado: no entran funciones nuevas hasta cerrar este lote.
 | SD-1431 | Kit de entrega: checklist, acta, bienvenida, seguimiento y demo | Codex | documentación completa; acta como borrador sujeto a revisión legal |
 | SD-1303 | Hoja imprimible de inventario por espacio o unidad | Codex | implementado; PR sin merge |
 | SD-1165 | «Importar movimientos» reconoce un CSV de Airbnb y lo deriva al importador de Airbnb | Claude | hecho |
+| SD-1166 | Airbnb por cobrar persistente, pagado anual y entrada Importar única | Codex | implementado; PR sin merge |
 
 ## Después (sin lote)
 

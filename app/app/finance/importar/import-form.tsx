@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { airbnbDateLabel } from "@/lib/domain/airbnb-receivables";
 import { formatAirbnbTotal } from "@/lib/domain/airbnb-import-view";
 import { airbnbImportDisabledReasons, airbnbMappingToRemember, parseStoredAirbnbMapping } from "@/lib/domain/airbnb-import-form";
 import { airbnbImportAction, type AirbnbImportState, type PreviewRow } from "./actions";
@@ -22,13 +23,13 @@ function Rows({ rows }: { rows: PreviewRow[] }) {
   </table></div>;
 }
 
-export function AirbnbImportForm({ units, orgId }: { units: Unit[]; orgId: string }) {
-  const [selection, setSelection] = useState<{ file: File | null; version: number }>({ file: null, version: 0 });
-  return <ImportSession key={`${orgId}:${selection.version}`} file={selection.file} units={units} orgId={orgId}
+export function AirbnbImportForm({ units, orgId, initialFile = null }: { units: Unit[]; orgId: string; initialFile?: File | null }) {
+  const [selection, setSelection] = useState<{ file: File | null; version: number }>({ file: initialFile, version: 0 });
+  return <ImportSession key={`${orgId}:${selection.version}`} file={selection.file} hideFilePicker={initialFile !== null} units={units} orgId={orgId}
     onFileChange={(file) => setSelection((p) => ({ file, version: p.version + 1 }))} />;
 }
 
-function ImportSession({ file, units, orgId, onFileChange }: { file: File | null; units: Unit[]; orgId: string; onFileChange: (file: File | null) => void }) {
+function ImportSession({ file, hideFilePicker, units, orgId, onFileChange }: { file: File | null; hideFilePicker: boolean; units: Unit[]; orgId: string; onFileChange: (file: File | null) => void }) {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [fxRate, setFxRate] = useState("");
@@ -52,7 +53,7 @@ function ImportSession({ file, units, orgId, onFileChange }: { file: File | null
     return next;
   }, null);
   const result = state?.ok && state.mode === "import" ? state.result : null;
-  const disabledReasons = summary ? airbnbImportDisabledReasons({ listings: summary.listings, mapping, unitIds, needsFxRate: summary.needsFxRate, fxRate, reservations: summary.counts.reservation ?? 0, pending }) : [];
+  const disabledReasons = summary ? airbnbImportDisabledReasons({ listings: summary.listings, mapping, unitIds, needsFxRate: summary.needsFxRate, fxRate, reservations: summary.counts.reservation ?? 0, pending, allowEmptySnapshot: summary.kind === "pending" }) : [];
 
   function updateMapping(listing: string, unitId: string) {
     const nextMapping = { ...mapping, [listing]: unitId };
@@ -66,8 +67,8 @@ function ImportSession({ file, units, orgId, onFileChange }: { file: File | null
   return <form action={formAction} className="flex min-w-0 flex-col gap-5" aria-busy={pending}>
     <fieldset disabled={pending} className="flex flex-col gap-3">
       <legend className="mb-3 font-medium">1. Elige tu archivo</legend>
-      <Label htmlFor="airbnb-file">CSV de Airbnb (máximo 2 MB)</Label>
-      <Input id="airbnb-file" type="file" name="file" accept=".csv" onChange={(e) => onFileChange(e.target.files?.[0] ?? null)} />
+      {!hideFilePicker && <><Label htmlFor="airbnb-file">CSV de Airbnb (máximo 2 MB)</Label>
+      <Input id="airbnb-file" type="file" name="file" accept=".csv" onChange={(e) => onFileChange(e.target.files?.[0] ?? null)} /></>}
       <p className="break-all text-sm text-muted-foreground">{file ? `Archivo seleccionado: ${file.name}` : "Ningún archivo seleccionado."}</p>
       <div><Button type="submit" name="mode" value="preview" formNoValidate disabled={!file}>Ver vista previa</Button></div>
     </fieldset>
@@ -75,6 +76,7 @@ function ImportSession({ file, units, orgId, onFileChange }: { file: File | null
     {state && !state.ok && <p role="alert" className="text-destructive">{state.error}</p>}
     {summary && !result && <section aria-label="Vista previa" className="flex flex-col gap-4 rounded-md border p-4">
       <h2 className="font-medium">2. Revisa antes de importar</h2>
+      {summary.kind === "pending" && <p>Se guardará como por cobrar. Esta lista reemplaza todos los pendientes: sube la exportación completa y más reciente.{!summary.counts.reservation && " No hay reservas: al importar se quitará todo lo por cobrar de Airbnb."}</p>}
       <p>{summary.kind === "paid" ? "Archivo de pagados" : "Archivo de pendientes"} · {summary.counts.reservation ?? 0} reservas · {summary.counts.error ?? 0} errores · {summary.counts.ignored ?? 0} ignoradas</p>
       <fieldset disabled={pending} className="flex flex-col gap-3">
         <legend className="mb-2 font-medium">Anuncio → casa del calendario</legend>
@@ -104,9 +106,11 @@ function ImportSession({ file, units, orgId, onFileChange }: { file: File | null
       <h2 className="font-medium">Importación terminada</h2>
       <p>{result.calendar} reservas completadas en el calendario · {result.inserted} ingresos registrados · {result.updated} actualizados · {result.duplicates} ya estaban · {result.skippedFuture} se registrarán cuando termine la estadía · {result.reviewCount} para revisar a mano</p>
       {result.pending.length > 0 && <>
-        {Object.entries(result.totals).map(([currency, t]) => <p key={currency}>Por cobrar de Airbnb: {formatAirbnbTotal(t.deposited, currency)} en {result.pending.filter((r) => r.currency === currency).length} reservas</p>)}
-        <ul className="text-sm">{result.pending.map((r) => <li key={r.code}>{r.code} · Cobro previsto: {r.date}</li>)}</ul>
+        {Object.entries(result.totals).map(([currency, t]) => <p key={currency}>Por cobrar guardado: {result.pending.filter((r) => r.currency === currency).length} reservas · {formatAirbnbTotal(t.deposited, currency)} · próximo pago {airbnbDateLabel(result.pending.filter((r) => r.currency === currency).flatMap((r) => r.date ? [r.date] : []).sort()[0] ?? null, true)}</p>)}
+        <ul className="text-sm">{result.pending.map((r) => <li key={r.code}>{r.code} · Cobro previsto: {airbnbDateLabel(r.date, true)}</li>)}</ul>
       </>}
+      {result.receivables && result.pending.length === 0 && <p>Por cobrar guardado: 0 reservas</p>}
+      {result.receivables && result.receivables.removed > 0 && <p>Quitadas: {result.receivables.removed} (ya pagadas o canceladas)</p>}
       {result.review.length > 0 && <><h3>Revisar a mano</h3><Rows rows={result.review} /></>}
     </section>}
   </form>;

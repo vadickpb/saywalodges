@@ -37,19 +37,21 @@ function CurrencyTotals({ summary }: { summary: Summary }) {
   );
 }
 
-export function FinanceCsvImportForm({ template }: { template: string }) {
-  const [selection, setSelection] = useState<{ file: File | null; version: number }>({ file: null, version: 0 });
+export function FinanceCsvImportForm({ template, initialFile = null }: { template: string; initialFile?: File | null }) {
+  const [selection, setSelection] = useState<{ file: File | null; version: number }>({ file: initialFile, version: 0 });
   return (
     <ImportSession
       key={selection.version}
       file={selection.file}
+      hideFilePicker={initialFile !== null}
       template={template}
       onFileChange={(file) => setSelection((previous) => ({ file, version: previous.version + 1 }))}
     />
   );
 }
 
-function ImportSession({ file, template, onFileChange }: {
+function ImportSession({ file, hideFilePicker, template, onFileChange }: {
+  hideFilePicker: boolean;
   file: File | null;
   template: string;
   onFileChange: (file: File | null) => void;
@@ -72,7 +74,7 @@ function ImportSession({ file, template, onFileChange }: {
         <div>
           <Button type="button" variant="outline" onClick={() => downloadTemplate(template)}>Descargar plantilla</Button>
         </div>
-        <Label htmlFor="finance-csv-file">Archivo CSV (máximo 2 MB)</Label>
+        {!hideFilePicker && <><Label htmlFor="finance-csv-file">Archivo CSV (máximo 2 MB)</Label>
         <Input
           id="finance-csv-file"
           type="file"
@@ -80,7 +82,7 @@ function ImportSession({ file, template, onFileChange }: {
           accept=".csv,text/csv"
           aria-describedby="finance-csv-file-name"
           onChange={(event) => onFileChange(event.target.files?.[0] ?? null)}
-        />
+        /></>}
         <p id="finance-csv-file-name" className="break-all text-sm text-muted-foreground">
           {file ? `Archivo seleccionado: ${file.name}` : "Ningún archivo seleccionado."}
         </p>

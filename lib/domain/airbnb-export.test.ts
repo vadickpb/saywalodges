@@ -5,6 +5,11 @@ const parse = (csv: string) => parseAirbnbExport(csv, "2026-12-18");
 const adjustment = (code = "HMTEST1234", amount = "-5.00") => ({ Tipo: "Ajuste", "Código de confirmación": code, Monto: amount });
 
 describe("Airbnb export", () => {
+  it("accepts a fully validated empty pending export for clearing the snapshot", () => {
+    expect(parse(pendingHeader)).toMatchObject({ kind: "pending", rows: [], listings: [] });
+    expect(() => parse(paidHeader)).toThrow("El archivo no tiene filas");
+    expect(() => parse("Fecha,Tipo,Código de confirmación")).toThrow();
+  });
   it.each([pendingHeader, paidHeader, oldHeader])("recognizes fees and deposited income in format %s", (header) => {
     const result = parse(exportFixture(header));
     expect(result.kind).toBe(header === pendingHeader ? "pending" : "paid");

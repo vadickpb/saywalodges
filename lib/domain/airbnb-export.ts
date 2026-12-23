@@ -131,12 +131,12 @@ export function parseAirbnbExport(text: string, today = new Date().toLocaleDateS
     const key = aliases[field].find((h) => headers.includes(h));
     return key ? r.get(key)?.trim() ?? "" : "";
   };
-  if (!records_.length) throw new AirbnbCsvError("El archivo no tiene filas.");
   if (!["code", "start", "end", "gross", "currency", "amount", "listing"].every((f) => {
     const list = Object.entries(aliases).find(([k]) => k === f)?.[1] ?? [];
     return list.some((h) => headers.includes(h));
   })) throw new AirbnbCsvError(UNKNOWN_FILE);
   const kind = aliases.payout.some((h) => headers.includes(h)) || records_.some((r) => normalizeHeader(get(r, "type")) === "payout") ? "paid" : "pending";
+  if (kind === "paid" && !records_.length) throw new AirbnbCsvError("El archivo no tiene filas.");
   if (kind === "pending" && records_.some((r) => normalizeHeader(get(r, "type")) !== "reservacion")) throw new AirbnbCsvError(UNKNOWN_FILE);
   const seen = new Set<string>();
   const limit = `${Number(today.slice(0, 4)) + 2}${today.slice(4)}`;

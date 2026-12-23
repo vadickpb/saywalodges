@@ -89,7 +89,7 @@ Si una salida termina en `(END)`, pulsa `q`.
 
 1. En Airbnb entra a **Menú > Ganancias > Descargar CSV** y descarga el período que quieres incorporar.
    Las fechas deben tener formato **M/D/YYYY** (mes/día/año; por ejemplo, `10/25/2026`).
-2. Como dueño, abre **Finanzas > Importar historial de Airbnb**, elige el CSV (máximo 2 MB) y pulsa
+2. Como dueño, abre **Finanzas > Importar**, elige el CSV (máximo 2 MB) y pulsa
    **Ver vista previa**. Revisa reservas, ingresos brutos, comisiones y filas omitidas.
    Las transferencias al banco se muestran como referencia: no se cuentan otra vez como ingreso.
 3. Empareja cada espacio de Airbnb con una casa. Si hay reservas en dólares, indica el
@@ -101,7 +101,7 @@ Si eliges otro CSV, vuelve a revisar la vista previa y emparejar sus espacios.
 
 ## Importar ingresos y gastos desde Excel/CSV
 
-1. Como dueño, abre **Finanzas > Importar ingresos y gastos** y pulsa **Descargar plantilla**.
+1. Como dueño, abre **Finanzas > Importar > Usar la plantilla de ingresos y gastos** y pulsa **Descargar plantilla**.
 2. Abre la plantilla en Excel o tu hoja de cálculo, completa los movimientos y guárdala como archivo **CSV**.
    Usa una fila por movimiento y escribe el nombre exacto de la casa, o deja esa celda vacía.
 3. Elige el CSV y pulsa **Ver vista previa**. Revisa las filas válidas, los totales, las categorías que irán a
@@ -278,7 +278,7 @@ permiso de lectura. Actualiza la página para volver a comprobar.
 ## Importar de Airbnb
 
 Una vez por semana, descarga en Airbnb **Ganancias → Pendientes → Descargar CSV** y
-**Ganancias → Pagados → Descargar CSV**. En el panel, abre **Dinero → Importar de Airbnb**
+**Ganancias → Pagados → Descargar CSV**. En el panel, abre **Dinero → Importar**
 (`/app/finance/importar`), elige cualquiera de los archivos y pulsa **Ver vista previa**.
 También encontrarás el enlace en Ajustes → Canales. Solo el dueño puede importar.
 
@@ -286,11 +286,12 @@ Vincula cada anuncio con su casa: la vista previa se actualiza automáticamente 
 con **Actualizar vista previa**. Después de la primera importación, el navegador recuerda las casas
 para esta organización; también se proponen a partir de ingresos previos coincidentes. Si hay ingresos pagados en USD,
 indica el tipo de cambio a soles. Después pulsa **Importar**. Pendientes completa los datos
-del calendario y muestra cuánto queda por cobrar y su fecha prevista; no crea ingresos.
+del calendario y guarda cuánto queda por cobrar y su fecha prevista; no crea ingresos.
 Pagados completa el calendario y registra lo depositado en Dinero. Puedes repetir el archivo:
 si el importe cambió, se corrige el ingreso anterior de Airbnb.
 
-- **Se importará**: reserva válida para procesar.
+- **Se guardará como por cobrar**: reserva de Pendientes que reemplaza la instantánea de cobros.
+- **Se importará**: reserva pagada válida para procesar.
 - **Ya importada**: el ingreso ya estaba registrado; no se duplica.
 - **Se actualizará**: se corregirá un ingreso previo de Airbnb.
 - **Se registrará al terminar la estadía**: vuelve a importar el archivo cuando termine para registrar el ingreso.
@@ -298,12 +299,24 @@ si el importe cambió, se corrige el ingreso anterior de Airbnb.
   que no cuadra o una reserva pendiente que no coincide con el calendario. Cuenta en «para revisar a mano».
 - Las notas pequeñas en gris son informativas: faltan datos opcionales, se aplicó un ajuste o una reserva
   pagada antigua ya no está en iCal. No aumentan el contador de revisión; el ingreso pagado sí se registra.
-- **Error**: esa fila no se importa; revisa el archivo o el cargo a mano. Las demás sí continúan.
+- **Error**: revisa el archivo o el cargo a mano. En Pagados las demás filas continúan; en Pendientes corrige todas las filas antes de reemplazar la lista.
 - **Ignorada**: transferencia bancaria, reserva cancelada, cancelación sin costo u otro tipo que
   no crea ingreso. Los ajustes válidos se incluyen en su reserva.
 
 La conciliación de depósitos es informativa: una diferencia puede corresponder a otro período.
 Al terminar, revisa las filas «para revisar a mano» antes de registrar movimientos adicionales.
+
+
+### Airbnb por cobrar y pagado
+
+Dinero tiene un solo botón **Importar**. Elige primero el CSV: se reconoce Airbnb o la plantilla de ingresos y gastos, y el formulario conserva ese archivo. Para descargar la plantilla usa **Usar la plantilla de ingresos y gastos**.
+
+En Airbnb descarga **Ganancias → Pendientes → Descargar CSV** y **Ganancias → Pagados → Descargar CSV** por separado. **Pendientes = por cobrar, no es ingreso; Pagados = ingreso depositado; subir dos veces no duplica**. Antes de importar, empareja cada anuncio con su casa.
+
+Pendientes reemplaza la lista completa de por cobrar: usa siempre la exportación completa y más reciente. Una exportación Pendientes vacía con cabecera válida permite quitar todo el saldo y lo advierte en la vista previa. Las reservas que faltan se quitan (pagadas o canceladas); el resultado muestra cuántas se guardaron y cuántas se quitaron. Si hay filas inválidas, corrige el archivo antes de guardar la instantánea. Pagados registra ingresos; una referencia ya pagada nunca se suma al saldo pendiente.
+
+Solo el dueño ve la tarjeta **Airbnb** en Dinero: saldo y número de reservas por moneda, próximo pago, pagado este año (año de Lima) y última importación. Toca el saldo por cobrar para ver código, casa, fechas, neto y cobro previsto; **atrasado** significa que la fecha prevista ya pasó. Los importes PEN y USD se muestran por separado. La lista de por cobrar no almacena nombres ni teléfonos.
+
 
 ## Imprimir el inventario
 
