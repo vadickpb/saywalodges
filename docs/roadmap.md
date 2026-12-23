@@ -2770,3 +2770,12 @@ con autorización por organización; mapeo recordado por organización tras impo
 Historial CSV previo permite proponer casa cuando todos los ingresos del anuncio coinciden.
 Ayuda sobre archivos duplicados; pruebas de GUIDs, prefill coherente/ambiguo, razones y objetos planos.
 Sin migraciones.
+
+
+### [x] SD-1166 · feat(finance): Airbnb por cobrar e importación única
+
+- [x] Pendientes guarda una instantánea por organización, solo dueño, sin nombre ni teléfono; RPC validada y RLS con pgTAP.
+- [x] Dinero muestra por cobrar por moneda, reservas desplegables, próximo pago, atrasos, pagado del año de Lima y última importación.
+- [x] Referencias ya pagadas quedan excluidas de por cobrar, incluso al cargar un archivo antiguo.
+- [x] Un botón **Importar** detecta Airbnb o movimientos por cabecera y conserva el archivo seleccionado; enlaces antiguos siguen funcionando.
+- [x] Vista previa, resultados de guardado y bajas, tests de dominio/acción y ayuda actualizada. Una migración aditiva; Deploy database requiere aprobación del dueño tras merge.

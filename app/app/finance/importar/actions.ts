@@ -3,17 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
-import { importAirbnbHistory, listImportUnits, listExistingAirbnbIncome, type AirbnbImportResult } from "@/lib/dal/finance-airbnb-import";
+import { syncAirbnbReceivables, importAirbnbHistory, listImportUnits, listExistingAirbnbIncome, type AirbnbImportResult } from "@/lib/dal/finance-airbnb-import";
 import { importAirbnbDetails } from "@/lib/dal/airbnb-csv";
 import { MAX_AIRBNB_CSV_BYTES, AirbnbCsvError, parseAirbnbExport, type AirbnbExport, type ExportReservation } from "@/lib/domain/airbnb-export";
+import { summarizePendingImport } from "@/lib/domain/airbnb-receivables";
 import type { AirbnbCsvRow } from "@/lib/domain/airbnb-csv";
 import { GENERIC_ERROR, NO_CONTEXT_ERROR, getFinanceContext } from "../_lib/context";
 
-export type PreviewRow = { line: number; code?: string; status: "Se importará" | "Ya importada" | "Se actualizará" | "Se registrará al terminar la estadía" | "Error" | "Ignorada"; reason: string; warnings: string[]; notes: string[] };
+export type PreviewRow = { line: number; code?: string; status: "Se guardará como por cobrar" | "Se importará" | "Ya importada" | "Se actualizará" | "Se registrará al terminar la estadía" | "Error" | "Ignorada"; reason: string; warnings: string[]; notes: string[] };
 export type AirbnbImportState =
   | { ok: false; error: string }
   | { ok: true; mode: "preview"; summary: AirbnbExport & { preview: PreviewRow[]; mapping: Record<string, string>; needsFxRate: boolean } }
-  | { ok: true; mode: "import"; mapping: Record<string, string>; result: AirbnbImportResult & { calendar: number; review: PreviewRow[]; reviewCount: number; pending: { code: string; date: string | null; currency: string }[]; totals: AirbnbExport["totals"] } };
+  | { ok: true; mode: "import"; mapping: Record<string, string>; result: AirbnbImportResult & { receivables: { inserted: number; updated: number; removed: number } | null; calendar: number; review: PreviewRow[]; reviewCount: number; pending: { code: string; date: string | null; currency: string }[]; totals: AirbnbExport["totals"] } };
 const optionsSchema = z.object({ mode: z.enum(["preview", "import"]), mapping: z.record(z.string().max(1000), z.union([z.guid(), z.literal("")])).refine((mapping) => Object.keys(mapping).length <= 5000), fxRate: z.string().trim().max(12).optional() });
 const fail = (error: string): AirbnbImportState => ({ ok: false, error });
 const emptyResult: AirbnbImportResult = { inserted: 0, updated: 0, duplicates: 0, skippedFuture: 0, skippedOverlap: 0, commissions: 0 };
@@ -69,7 +70,8 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
     const unitFor = (listing: string) => (Object.hasOwn(mapping, listing) ? mapping[listing] : undefined);
     const apply = options.data.mode === "import";
     if (apply && parsed.listings.some((l) => !unitFor(l))) return fail("Empareja todos los anuncios con una casa antes de importar.");
-    if (apply && reservations.length === 0) return fail("No hay reservas para importar.");
+    if (apply && parsed.kind === "paid" && reservations.length === 0) return fail("No hay reservas para importar.");
+    if (apply && parsed.kind === "pending" && parsed.rows.some((r) => r.kind === "error")) return fail("Corrige las filas con error antes de reemplazar lo por cobrar.");
     const needsFxRate = parsed.kind === "paid" && reservations.some((r) => r.currency === "USD");
     const fx = options.data.fxRate ? Number(options.data.fxRate.replace(",", ".")) : undefined;
     if (fx !== undefined && !(fx > 0 && fx < 100)) return fail("Tipo de cambio inválido (entre 0 y 100).");
@@ -81,11 +83,14 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
     const detailsByLine = new Map(details.map((d) => [d.line, d]));
     const existingByRef = new Map((parsed.kind === "paid" ? existing : []).map((e) => [e.external_ref, e]));
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" });
+    const pendingSummary = summarizePendingImport(parsed.kind === "pending" ? reservations : [], existing.filter((e) => e.source === "airbnb_csv").map((e) => e.external_ref));
+    const pendingCodes = new Set(pendingSummary.pending.map((r) => r.code));
     const preview = parsed.rows.map((r): PreviewRow => {
       if (r.kind !== "reservation") return { line: r.line, status: r.kind === "error" ? "Error" : "Ignorada", reason: "reason" in r ? r.reason ?? "Incluido en la reserva" : "Transferencia al banco: no se registra como ingreso", warnings: r.warnings, notes: r.notes };
       const detail = detailsByLine.get(r.line);
       const warnings = [...r.warnings];
       const notes = [...r.notes];
+      if (parsed.kind === "pending" && !pendingCodes.has(r.code)) notes.push("Ya pagada: no se sumará a por cobrar.");
       if (detail && (detail.status === "missing" || detail.status === "error")) {
         const message = detail.reason ?? "Revisa el calendario.";
         if (detail.status === "missing" && parsed.kind === "paid" && r.end <= today) notes.push(message);
@@ -98,11 +103,19 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
       if (future) notes.push("Se registrará cuando termine la estadía");
       if (old && old.source !== "airbnb_csv") warnings.push("Ya hay un ingreso de otra fuente con esta referencia: revisa Dinero; no se modificará.");
       const complete = parsed.kind === "pending" && detail?.status === "complete";
-      return { line: r.line, code: r.code, status: future ? "Se registrará al terminar la estadía" : old ? changed ? "Se actualizará" : "Ya importada" : complete ? "Ya importada" : "Se importará",
+      return { line: r.line, code: r.code, status: parsed.kind === "pending" ? "Se guardará como por cobrar" : future ? "Se registrará al terminar la estadía" : old ? changed ? "Se actualizará" : "Ya importada" : complete ? "Ya importada" : "Se importará",
         reason: future ? "Se registrará cuando termine la estadía" : old ? changed ? "Se corregirá el ingreso previo de Airbnb" : "El ingreso ya estaba registrado" : detail?.reason ?? "Reserva validada", warnings, notes };
     });
-    if (!apply) return { ok: true, mode: "preview", summary: { ...parsed, preview, mapping, needsFxRate } };
+    if (!apply) return { ok: true, mode: "preview", summary: { ...parsed, totals: parsed.kind === "pending" ? pendingSummary.totals : parsed.totals, preview, mapping, needsFxRate } };
     let result = emptyResult;
+    let receivables = null;
+    if (parsed.kind === "pending") {
+      receivables = await syncAirbnbReceivables(ctx.supabase, ctx.orgId, reservations.map((r) => ({
+        org_id: ctx.orgId, ref_code: r.code, unit_id: unitFor(r.listing), stay_start: r.start, stay_end: r.end,
+        currency: r.currency, net_cents: r.depositedCents, gross_cents: r.grossCents, fee_cents: r.serviceFeeCents + r.fastPayFeeCents, expected_on: r.expectedPayoutDate,
+      })));
+      if (!receivables) { revalidatePath("/app/calendar", "layout"); return fail(GENERIC_ERROR); }
+    }
     if (parsed.kind === "paid") {
       const finance = await importAirbnbHistory(ctx.supabase, ctx.orgId, reservations.map((r) => ({
         ref: r.code, unit_id: unitFor(r.listing), stay_start: r.start, stay_end: r.end, occurred_on: r.occurredOn,
@@ -120,8 +133,8 @@ export async function airbnbImportAction(_prev: AirbnbImportState | null, formDa
     if (result.skippedOverlap) review.push({ line: 0, status: "Ignorada", notes: [], warnings: ["Coincidencia con ingresos existentes: revisa Dinero antes de registrar a mano."], reason: `${result.skippedOverlap} ingresos omitidos por coincidencia de unidad y fechas.` });
     revalidatePath("/app/finance", "layout");
     revalidatePath("/app/calendar", "layout");
-    return { ok: true, mode: "import", mapping, result: { ...result, calendar: details.filter((d) => d.status === "updated" || d.status === "complete").length, review, reviewCount,
-      pending: parsed.kind === "pending" ? reservations.map((r) => ({ code: r.code, date: r.expectedPayoutDate, currency: r.currency })) : [], totals: parsed.totals } };
+    return { ok: true, mode: "import", mapping, result: { ...result, receivables, calendar: details.filter((d) => d.status === "updated" || d.status === "complete").length, review, reviewCount,
+      pending: pendingSummary.pending, totals: parsed.kind === "pending" ? pendingSummary.totals : parsed.totals } };
   } catch (error) {
     unstable_rethrow(error);
     return fail(error instanceof AirbnbCsvError ? error.message : GENERIC_ERROR);

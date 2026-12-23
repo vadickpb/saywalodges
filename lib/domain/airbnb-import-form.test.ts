@@ -5,6 +5,9 @@ const UNIT = "11111111-1111-1111-1111-111111111111";
 const ready = { listings: ["Anuncio"], mapping: { Anuncio: UNIT }, unitIds: [UNIT], needsFxRate: false, fxRate: "", reservations: 4, pending: false };
 
 describe("Airbnb import readiness", () => {
+  it("permits an explicitly recognized empty pending snapshot", () => {
+    expect(airbnbImportDisabledReasons({ ...ready, listings: [], reservations: 0, allowEmptySnapshot: true })).toEqual([]);
+  });
   it("names every listing without a valid house", () => {
     expect(airbnbImportDisabledReasons({ ...ready, listings: ["Anuncio", "Otro"], mapping: { Anuncio: "foreign" } })).toEqual(["Falta elegir la casa de: Anuncio, Otro"]);
   });

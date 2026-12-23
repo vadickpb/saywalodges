@@ -8,6 +8,7 @@ type ImportReadiness = {
   fxRate: string;
   reservations: number | undefined;
   pending: boolean;
+  allowEmptySnapshot?: boolean;
 };
 
 export function airbnbImportDisabledReasons(input: ImportReadiness): string[] {
@@ -15,7 +16,7 @@ export function airbnbImportDisabledReasons(input: ImportReadiness): string[] {
   const missing = input.listings.filter((listing) => !Object.hasOwn(input.mapping, listing) || !input.unitIds.includes(input.mapping[listing]));
   if (missing.length) reasons.push(`Falta elegir la casa de: ${missing.join(", ")}`);
   if (input.needsFxRate && !input.fxRate.trim()) reasons.push("Indica el tipo de cambio (S/ por 1 USD)");
-  if ((input.reservations ?? 0) <= 0) reasons.push("El archivo no tiene reservas para importar");
+  if ((input.reservations ?? 0) <= 0 && !input.allowEmptySnapshot) reasons.push("El archivo no tiene reservas para importar");
   if (input.pending) reasons.push("Procesando…");
   return reasons;
 }

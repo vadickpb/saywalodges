@@ -33,7 +33,17 @@ export type Database = {
     };
   };
   public: {
-    Tables: {"house_guide_images": {
+    Tables: {
+      airbnb_receivables: {
+        Row: { id: string; org_id: string; ref_code: string; unit_id: string | null; stay_start: string; stay_end: string; currency: string; net_cents: number; gross_cents: number; fee_cents: number; expected_on: string | null; created_at: string; updated_at: string };
+        Insert: { id?: string; org_id: string; ref_code: string; unit_id?: string | null; stay_start: string; stay_end: string; currency: string; net_cents: number; gross_cents: number; fee_cents: number; expected_on?: string | null; created_at?: string; updated_at?: string };
+        Update: { id?: string; org_id?: string; ref_code?: string; unit_id?: string | null; stay_start?: string; stay_end?: string; currency?: string; net_cents?: number; gross_cents?: number; fee_cents?: number; expected_on?: string | null; created_at?: string; updated_at?: string };
+        Relationships: [
+          { foreignKeyName: "airbnb_receivables_org_id_fkey"; columns: ["org_id"]; isOneToOne: false; referencedRelation: "organizations"; referencedColumns: ["id"] },
+          { foreignKeyName: "airbnb_receivables_unit_id_org_id_fkey"; columns: ["unit_id", "org_id"]; isOneToOne: false; referencedRelation: "units"; referencedColumns: ["id", "org_id"] }
+        ];
+      };
+"house_guide_images": {
                   Row: {
                     "created_at": string,"id": string,"org_id": string,"storage_path": string
                   }
@@ -2513,6 +2523,8 @@ isOneToOne: true
       [_ in never]: never;
     };
     Functions: {
+      sync_airbnb_receivables: { Args: { p_org_id: string; p_rows: Json }; Returns: Json };
+
       assistant_consume: { Args: { p_org_id: string; p_limit: number }; Returns: Json };
       assistant_record_tokens: { Args: { p_org_id: string; p_input: number; p_output: number }; Returns: undefined };
       assistant_usage_summary: { Args: { p_org_id: string }; Returns: Json };
