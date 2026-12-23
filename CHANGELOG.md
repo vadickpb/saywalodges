@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/vadickpb/saywalodges/compare/v1.1.0...v1.2.0) (2026-12-23)
+
+
+### Funciones
+
+* **finance:** persist Airbnb receivables and unify imports ([#198](https://github.com/vadickpb/saywalodges/issues/198)) ([f34fd5b](https://github.com/vadickpb/saywalodges/commit/f34fd5bcd4b315f3f8ad47c8fd7c85616fba0caf))
+
+
+### Correcciones
+
+* **finance:** send Airbnb CSVs from the movements importer to the Airbnb importer ([#196](https://github.com/vadickpb/saywalodges/issues/196)) ([58d4bc0](https://github.com/vadickpb/saywalodges/commit/58d4bc04302be183d9ce021ccefa93cde24f41b8))
+
 ## [1.1.0](https://github.com/vadickpb/saywalodges/compare/v1.0.0...v1.1.0) (2026-12-22)
 
 
