@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FINANCE_CSV_TEMPLATE, parseFinanceCsv, parseFinanceDate } from "./finance-csv-import";
+import { AIRBNB_FILE_ERROR, FINANCE_CSV_TEMPLATE, parseFinanceCsv, parseFinanceDate } from "./finance-csv-import";
 
 const TODAY = "2026-11-15";
 const UNITS = { "Casa 1": "11111111-1111-4111-8111-111111111111" };
@@ -14,6 +14,11 @@ describe("parseFinanceDate", () => {
 });
 
 describe("parseFinanceCsv", () => {
+  it("redirects an Airbnb earnings export to the Airbnb importer (SD-1165)", () => {
+    const csv = "\uFEFFFecha,Tipo,Código de confirmación,Anuncio,Moneda,Monto\n12/28/2026,Reservación,HMXXXXXXXX,Casa,PEN,100.00\n";
+    expect(parseFinanceCsv(csv, "2026-12-31", {})).toEqual({ ok: false, error: AIRBNB_FILE_ERROR });
+  });
+
   it("parses the downloadable template", () => {
     const r = parseFinanceCsv(FINANCE_CSV_TEMPLATE, TODAY, UNITS);
     expect(r.ok && r.rows.length).toBe(2);
