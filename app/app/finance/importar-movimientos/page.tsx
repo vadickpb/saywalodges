@@ -19,6 +19,7 @@ export default async function FinanceCsvImportPage() {
       <p className="text-sm text-muted-foreground">
         La categoría se busca por nombre; si no existe, el movimiento irá a «Otros ingresos» u «Otros egresos».
         Casa debe ser el nombre exacto de una casa o quedar vacío. Puedes reimportar el mismo archivo: lo ya importado no se duplica.
+        Los archivos de Airbnb (pendientes o pagados) no van aquí: usa «Importar historial de Airbnb».
       </p>
       <FinanceCsvImportForm template={FINANCE_CSV_TEMPLATE} />
       <Link href="/app/finance/importar" className="text-sm underline">Importar historial de Airbnb →</Link>

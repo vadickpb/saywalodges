@@ -25,6 +25,8 @@ const ALIASES = {
   unit: ["casa", "unidad", "unit"],
 } as const;
 type Field = keyof typeof ALIASES;
+const AIRBNB_CODE_HEADERS = new Set(["codigo de confirmacion", "confirmation code"]);
+export const AIRBNB_FILE_ERROR = "Este archivo es de Airbnb. Súbelo en «Importar historial de Airbnb» (enlace al final de esta página).";
 const REQUIRED: Field[] = ["date", "kind", "amount"];
 
 const METHODS: Record<string, string> = {
@@ -85,6 +87,9 @@ export function parseFinanceCsv(text: string, todayLima: string, unitIdByName: R
   if (table.length - 1 > MAX_FINANCE_CSV_ROWS) return { ok: false, error: "El archivo supera 5.000 filas." };
 
   const headers = table[0].map(norm);
+  // SD-1165: an Airbnb earnings export has fecha/tipo/monto too, but US dates (MM/DD/YYYY) and payout rows. Send it to
+  // its own importer instead of reporting every row as an invalid date.
+  if (headers.some((h) => AIRBNB_CODE_HEADERS.has(h))) return { ok: false, error: AIRBNB_FILE_ERROR };
   const col = {} as Record<Field, number>;
   for (const field of Object.keys(ALIASES) as Field[]) {
     col[field] = headers.findIndex((h) => (ALIASES[field] as readonly string[]).includes(h));
