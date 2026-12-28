@@ -2779,3 +2779,106 @@ Sin migraciones.
 - [x] Referencias ya pagadas quedan excluidas de por cobrar, incluso al cargar un archivo antiguo.
 - [x] Un botón **Importar** detecta Airbnb o movimientos por cabecera y conserva el archivo seleccionado; enlaces antiguos siguen funcionando.
 - [x] Vista previa, resultados de guardado y bajas, tests de dominio/acción y ayuda actualizada. Una migración aditiva; Deploy database requiere aprobación del dueño tras merge.
+
+## Fase 15 — Operación diaria de Saywa Lodges (plan 2026-12-28)
+
+Objetivo: el dueño dedica menos tiempo a administrar, no comete errores de disponibilidad ni de cobro y consigue
+más reservas directas. El orden está en `docs/cola.md` (lotes 17–24). Las mejoras comerciales de HostStay siguen
+en las fases 13–14 y en [`plan-negocio-hoststay.md`](plan-negocio-hoststay.md); no se mezclan aquí.
+
+**Estado verificado (origin/main `f34fd5b`)**: integrado y desplegado: Hoy (SD-1157), menú (SD-1158), Estado
+(SD-1159), espejos Airbnb (SD-1160), importador Airbnb y por cobrar (SD-1161/1163/1165/1166; *Deploy database*
+aprobado). Funcionamiento verificado en producción solo para el historial pagado de Airbnb (28 reservas, depósitos
+cuadran). Sin verificar: pendientes Airbnb (0 filas importadas), segundo calendario Airbnb (1 solo feed), Booking.
+Crons iCal cada 15 min por GitHub Actions (`scheduled-crons.yml`); SD-307 queda cubierto en la práctica.
+
+**Metas de tiempo (móvil)**: entender Hoy 10 s · reserva manual 60 s · gasto 20 s · cobro Booking o cotización 30 s ·
+importar Airbnb 2 min · preparar publicación 1 min. Cero cobros duplicados y cero tareas por bloqueos conocidos.
+
+### [ ] SD-1167 · docs(plan): plan de operación de Saywa en lotes 17–24
+Claude · Dep: — · Este documento y la cola. Criterio: el dueño aprueba con «dale al lote 17».
+
+### [ ] SD-1168 · test(availability): matriz de exclusividad y retraso de cada canal
+Claude (+ dueño en Airbnb/Booking) · Dep: —
+- **Problema**: la exclusividad (Villa I 13, Villa II 9, Villa Completa 22; cualquiera ocupa la propiedad) descansa en el
+  exclusion constraint y SD-212, sin prueba por origen. Producción tiene 1 `ical_feed` para 2 anuncios de Airbnb.
+- **Alcance**: pgTAP y e2e para las 3 modalidades × web, reserva manual y cotización; cancelación, cambio de fechas,
+  salida y entrada el mismo día, dos solicitudes simultáneas. Checklist manual Airbnb/Booking en ambos sentidos de
+  iCal y tabla de retrasos medidos en `docs/operacion/canales.md`.
+- **Criterios**: [ ] reservar cualquier modalidad bloquea las otras dos en todos los orígenes · [ ] salida y entrada el
+  mismo día se permite; dos solicitudes simultáneas → una sola gana · [ ] cada calendario externo tiene su feed y su retraso anotado.
+- **Regresión**: `supabase/tests` de `calendar_blocks`/unidades combinadas y el e2e de reserva.
+
+### [ ] SD-1169 · fix(calendar): clasificar bloques y contar cada estadía una vez
+Claude · Dep: — · 1 migración
+- **Problema**: `lib/dal/today.ts:14` no lee `ical_blocked`; un «Not available» de Airbnb o un espejo aparece como
+  llegada en Hoy y en el resumen diario (`cron_claim_owner_digest`), y `list_ical_rentals_to_complete` puede pedir el
+  cobro de un bloqueo. Los bloqueos manuales solo tienen nota, sin motivo.
+- **Alcance**: función pura `lib/domain/stay-kind.ts` (reserva, bloqueo personal, mantenimiento, espejo, externo
+  incierto) usada por Hoy, calendario, resumen, cobros por completar y ocupación; motivo opcional en bloqueos manuales.
+- **Criterios**: [ ] un bloqueo conocido protege las fechas sin generar llegada, salida, cobro ni limpieza · [ ] una
+  estadía de 3 noches cuenta una vez aunque tenga espejo · [ ] un evento ambiguo sigue bloqueando y pide revisión una sola vez.
+- **Regresión**: `lib/dal/today.test.ts`, pgTAP del resumen diario y de espejos (SD-1160).
+
+### [ ] SD-1170 · feat(today): alertas accionables de sincronización y conflictos
+Codex · Dep: SD-1169
+- **Problema**: Hoy cuenta feeds con `last_error` (`lib/dal/today.ts:136`) pero no detecta una lectura atrasada sin
+  error, no dice cuándo fue la última correcta ni lleva al problema; los avisos repetidos no se agrupan.
+- **Alcance**: tarjeta de alertas con `last_synced_at` por calendario, atraso > 2 h, conflictos con enlace a la fecha
+  en Calendario y «no pudimos leer X» si falla una consulta; avisos agrupados por causa.
+- **Criterios**: [ ] un feed sin lectura correcta > 2 h muestra hora y botón al problema · [ ] 3 conflictos del mismo
+  feed → 1 aviso · [ ] una consulta fallida muestra error, nunca «todo en orden».
+- **Regresión**: `lib/dal/today.test.ts`, `lib/dal/system-status.test.ts`.
+
+### [ ] SD-1171 · docs(ops): línea base de tiempos y pasos en móvil
+Dueño + Claude · Dep: —
+- **Problema**: no hay medición previa; sin ella no se puede demostrar el ahorro.
+- **Alcance**: plantilla `docs/operacion/medicion.md` con los 7 casos de las metas; el dueño cronometra en su celular
+  antes del lote 18 y al cerrar cada lote, con los mismos casos.
+- **Criterios**: [ ] 7 casos medidos (tiempo y toques) con fecha · [ ] se repite al cerrar cada lote.
+- **Regresión**: no aplica (documento).
+
+### Lotes siguientes (detalle al aprobar cada lote)
+
+- **SD-1172 · Ingresos por canal y devoluciones** (Claude, BD) · Dep: SD-1169. Directo = pagos de la reserva con fecha
+  editable; «+ Alquiler» pasa a «reserva ya realizada»; cancelación con devolución trazable. Resultado: cada pago cuenta una vez.
+- **SD-1173 · Ficha única de estadía** (Codex) · Dep: SD-1169, SD-1172. Desde Hoy o Calendario: huésped, fechas, canal,
+  notas, llegada, guía, mensajes, preparación, pagos y saldo. Resultado: una pantalla por estadía.
+- **SD-1174 · Cobro de Booking desde la estadía** (Claude BD + Codex) · Dep: SD-1173. Bruto, comisión, neto, quién
+  cobra, fecha prevista y pago recibido, con casa y fechas precargadas. Resultado: cobro Booking en 30 s.
+- **SD-1175 · Cambio de fechas y cancelación coherentes** (Claude) · Dep: SD-1172. Ajusta disponibilidad, saldo y
+  avisos en una transacción. Resultado: nada queda huérfano.
+- **SD-1176 · Importar Airbnb en una sesión** (Codex) · Dep: SD-1166. Ambos CSV juntos, fecha y efectos antes de
+  confirmar, historial de importaciones. Resultado: importación en 2 min.
+- **SD-1177 · Relación anuncio–casa guardada por negocio** (Claude BD + Codex) · Dep: —. Hoy vive en `localStorage`
+  (`app/app/finance/importar/import-form.tsx:39`). Resultado: igual en todos los dispositivos.
+- **SD-1178 · Pendientes protegidos** (Claude) · Dep: SD-1176. Archivo parcial, antiguo o inválido no borra saldos sin
+  confirmación explícita. Resultado: por cobrar confiable.
+- **SD-1179 · Conciliar manual, iCal y CSV** (Claude) · Dep: SD-1172. Sugerencias por casa, fechas, canal, moneda e
+  importe; vincular o mantener separados (hoy el import v3 salta la fila). Resultado: cero duplicados, PEN/USD separados.
+- **SD-1180 · Hoy priorizado** (Codex) · Dep: SD-1170, SD-1173. Llegadas, salidas, comprobantes, saldos y problemas;
+  indicadores en segundo plano. Resultado: Hoy se entiende en 10 s.
+- **SD-1181 · Limpieza por salida real** (Claude BD + Codex) · Dep: SD-1169. Tarea con próxima entrada, responsable y
+  cierre en un toque; el personal solo ve lo operativo. Resultado: cero tareas por bloqueos.
+- **SD-1182 · Gasto rápido** (Codex) · Dep: —. Categoría, monto, foto opcional, estadía y recurrentes. Resultado: gasto en 20 s.
+- **SD-602 · Datos de llegada por enlace privado** (Claude + Codex) · Dep: SD-1173 (sustituye a SD-601). Grupo, hora y
+  pedidos, consentimiento Ley 29733. Resultado: el huésped completa lo que falta.
+- **SD-1183 · Mensajes por estadía** (Claude) · Dep: SD-1173. Confirmación, llegada, salida y reseña con plantillas,
+  guía, idioma y horario; sin duplicados y parados al cancelar.
+- **SD-1305 · Inventario al salir** (existente) · Dep: SD-1181. Opcional.
+- **SD-1184 · Portada móvil y Villa II sin precio** (Codex) · Dep: —. Urubamba, privacidad, piscina temperada,
+  hasta 22 personas; es/en.
+- **SD-1185 · Recomendar villa y fechas alternativas** (Claude) · Dep: SD-1168. Por capacidad, disponibilidad y precio.
+- **SD-1186 · Desglose y retención hasta el pago** (Codex) · Dep: SD-1185. Total, cargos, adelanto, saldo, condiciones.
+- **SD-1187 · Confianza en la web** (Codex) · Dep: —. Fotos, reseñas verificables, ubicación, FAQ y vista previa móvil.
+- **SD-1188 · Fechas para promocionar** (Claude) · Dep: SD-1169. Fines de semana, huecos y cancelaciones según estancia mínima.
+- **SD-1189 · Pieza para compartir** (Codex) · Dep: SD-1188, SD-1201. Texto, foto real, enlace con fechas; 9:16, 4:5,
+  1:1; oferta con aprobación y precio mínimo; disponibilidad revalidada al abrir.
+- **SD-1201 · Atribución hasta el cobro** (existente) · Visitas → cotización → reserva → cobro; origen desconocido permitido.
+- **SD-1190 · Caja, rentabilidad y previsión** (Claude) · Dep: SD-1172, SD-1179. Ocupación por noches únicas de la
+  propiedad, noches fuera de venta aparte, ADR, RevPAR y % directo; comisiones restadas una vez.
+- **SD-1205 · Canales por neto, gastos y publicidad** (existente) · Dep: SD-1190, SD-1201.
+- **SD-1206 · Sugerencias con historial** (existente) · Dep: SD-1190. Fechas a promocionar y cotizaciones por retomar.
+
+Aplazado hasta medir utilidad: CRM amplio (SD-601), app nativa, automatización de redes (SD-1203), precios
+autónomos y nuevas integraciones.

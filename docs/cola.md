@@ -107,12 +107,12 @@ Objetivo: el dueño sabe qué hacer hoy en 10 segundos y no ve falsos avisos.
 
 | Ticket | Qué | Quién | Estado |
 |---|---|---|---|
-| SD-1157 | Pantalla «Hoy» como portada del panel | Codex | implementado en este PR |
+| SD-1157 | Pantalla «Hoy» como portada del panel | Codex | hecho (#184) |
 | SD-1158 | Menú de 5 secciones sin borrar rutas | Codex | hecho (PR #185) |
-| SD-1159 | Estado del sistema con semáforos y acciones | Codex | implementado; PR sin merge |
-| SD-1160 | Reconocer espejos Airbnb entre unidades combinadas | Codex | implementado; PR en revisión |
-| SD-1161 | Importador único de Airbnb (pedido del dueño 2026-12-18) | Codex | implementado; pendiente de revisión y despliegue |
-| SD-1163 | Desbloquear Importar de Airbnb, explicar impedimentos y recordar casas | Codex | implementado; PR sin merge |
+| SD-1159 | Estado del sistema con semáforos y acciones | Codex | hecho (#187) |
+| SD-1160 | Reconocer espejos Airbnb entre unidades combinadas | Codex | hecho (#186) |
+| SD-1161 | Importador único de Airbnb (pedido del dueño 2026-12-18) | Codex | hecho (#188, #189) |
+| SD-1163 | Desbloquear Importar de Airbnb, explicar impedimentos y recordar casas | Codex | hecho (#191) |
 
 Congelado: no entran funciones nuevas hasta cerrar este lote.
 
@@ -122,9 +122,36 @@ Congelado: no entran funciones nuevas hasta cerrar este lote.
 |---|---|---|---|
 | SD-1106 | Manual del cliente: 26 guías por pantalla y plantilla de soporte | Codex | manual escrito; PDF y ayuda en panel pendientes para SD-1421 |
 | SD-1431 | Kit de entrega: checklist, acta, bienvenida, seguimiento y demo | Codex | documentación completa; acta como borrador sujeto a revisión legal |
-| SD-1303 | Hoja imprimible de inventario por espacio o unidad | Codex | implementado; PR sin merge |
-| SD-1165 | «Importar movimientos» reconoce un CSV de Airbnb y lo deriva al importador de Airbnb | Claude | hecho |
-| SD-1166 | Airbnb por cobrar persistente, pagado anual y entrada Importar única | Codex | implementado; PR sin merge |
+| SD-1303 | Hoja imprimible de inventario por espacio o unidad | Codex | hecho (#192) |
+| SD-1165 | «Importar movimientos» reconoce un CSV de Airbnb y lo deriva al importador de Airbnb | Claude | hecho (#196) |
+| SD-1166 | Airbnb por cobrar persistente, pagado anual y entrada Importar única | Codex | hecho (#198); migración desplegada; falta importar pendientes en producción |
+
+## Lote 17 · Calendario confiable y Hoy sin falsos avisos (propuesto 2026-12-28)
+
+Meta: ningún bloqueo genera llegadas ni cobros, y Hoy avisa de cada calendario atrasado. Demo: un «Not available» de
+Airbnb no aparece como llegada; un feed detenido 2 h muestra alerta con hora y botón. Detalle: roadmap, fase 15.
+
+| Ticket | Qué | Quién | Estado |
+|---|---|---|---|
+| SD-1167 | Plan de operación en lotes 17–24 | Claude | PR |
+| SD-1168 | Matriz de exclusividad y retraso de cada canal | Claude + dueño | pendiente |
+| SD-1169 | Clasificar bloques y contar cada estadía una vez | Claude | pendiente |
+| SD-1170 | Alertas accionables de sincronización y conflictos | Codex | pendiente (tras SD-1169) |
+| SD-1171 | Línea base de tiempos en móvil | Dueño + Claude | pendiente |
+
+## Lotes 18–24 · Operación de Saywa (títulos; se detallan al aprobar)
+
+| Lote | Meta verificable | Tickets |
+|---|---|---|
+| 18 | Una ficha por estadía; cada pago cuenta una vez | SD-1172 (Claude), SD-1173 (Codex), SD-1174 (Claude + Codex), SD-1175 (Claude) |
+| 19 | Airbnb en 2 min sin perder saldos | SD-1176 (Codex), SD-1177 (Claude + Codex), SD-1178 (Claude), SD-1179 (Claude) |
+| 20 | Operar desde el celular | SD-1180 (Codex), SD-1181 (Claude + Codex), SD-1182 (Codex), SD-1305 opcional |
+| 21 | Huésped informado sin escribirle a mano | SD-602 (Claude + Codex), SD-1183 (Claude) |
+| 22 | Web que convierte en móvil | SD-1184, SD-1186, SD-1187 (Codex), SD-1185 (Claude) |
+| 23 | Promocionar fechas libres y medir ventas | SD-1188 (Claude), SD-1189 (Codex), SD-1201 (Claude) |
+| 24 | Resultados para decidir | SD-1190 (Claude), SD-1205 (Codex), SD-1206 (Claude) |
+
+Mejoras comerciales de HostStay: siguen en los lotes 13–14; no compiten con estos lotes sin aprobación del dueño.
 
 ## Después (sin lote)
 
