@@ -2,7 +2,8 @@
 --  * calendar_blocks.block_reason: optional reason of a manual block (personal, maintenance). Existing rows keep null.
 --  * create_manual_calendar_block / update_manual_calendar_block: trailing optional p_reason. The old signatures are dropped so named
 --    calls stay unambiguous; callers that do not send p_reason behave exactly as before.
---  * cron_claim_owner_digest: dates the channel calls "Not available" (ical_blocked) are not arrivals or departures.
+--  * cron_claim_owner_digest: dates the channel calls "Not available" (ical_blocked) are not arrivals or departures,
+--    unless the owner wrote a guest name on them (a stay sold elsewhere).
 --  * list_ical_rentals_to_complete: nor do they ask for an income.
 -- Rollback: restore cron_claim_owner_digest from 20261212120000_owner_digest.sql and list_ical_rentals_to_complete from
 --   20261030201346_finance_booking_income.sql; drop the 6-argument create_manual_calendar_block and the 4-argument
@@ -136,9 +137,9 @@ begin
 
   -- One row per stay: a calendar block of a booking or of an imported iCal reservation. Manual blocks have no guest and are left out;
   -- a booking still waiting for its payment holds the dates but is not an arrival yet. Dates the channel calls "Not available"
-  -- (ical_blocked) are known blocks or mirrors: never an arrival or a departure, but a reminder the owner wrote on them is kept.
+  -- (ical_blocked) without a guest name are known blocks or mirrors: never an arrival or a departure, but a reminder the owner wrote on them is kept.
   with stays as (
-    select b.period, b.ical_blocked, un.name as unit, coalesce(sd.guest_name, bk.guest_name, g.name) as name,
+    select b.period, b.ical_blocked and nullif(btrim(sd.guest_name), '') is null as known_block, un.name as unit, coalesce(sd.guest_name, bk.guest_name, g.name) as name,
       coalesce(sd.guest_phone, bk.guest_phone) as phone, coalesce(sd.party_size, bk.guests)::integer as guests,
       case b.source when 'booking' then 'direct' else f.channel::text end as channel, sd.note, sd.remind_on
     from public.calendar_blocks b
@@ -154,9 +155,9 @@ begin
   )
   select
     coalesce((select jsonb_agg(jsonb_build_object('date', x.d, 'unit', x.unit, 'name', x.name, 'phone', x.phone, 'guests', x.guests, 'channel', x.channel) order by x.d, x.unit)
-      from (select lower(period) as d, * from stays where not ical_blocked and lower(period) between v_today and v_today + 1 order by 1, unit limit 25) x), '[]'::jsonb),
+      from (select lower(period) as d, * from stays where not known_block and lower(period) between v_today and v_today + 1 order by 1, unit limit 25) x), '[]'::jsonb),
     coalesce((select jsonb_agg(jsonb_build_object('date', x.d, 'unit', x.unit, 'name', x.name, 'phone', x.phone, 'guests', x.guests, 'channel', x.channel) order by x.d, x.unit)
-      from (select upper(period) as d, * from stays where not ical_blocked and upper(period) between v_today and v_today + 1 order by 1, unit limit 25) x), '[]'::jsonb),
+      from (select upper(period) as d, * from stays where not known_block and upper(period) between v_today and v_today + 1 order by 1, unit limit 25) x), '[]'::jsonb),
     coalesce((select jsonb_agg(jsonb_build_object('date', x.d, 'unit', x.unit, 'name', x.name, 'phone', x.phone, 'note', x.note) order by x.d, x.unit)
       from (select lower(period) as d, * from stays where remind_on = v_today order by 1, unit limit 25) x), '[]'::jsonb)
   into v_arrivals, v_departures, v_reminders;
@@ -220,7 +221,9 @@ begin
     left join public.finance_unit_settings s on s.unit_id = b.unit_id and s.org_id = b.org_id
    where b.org_id = p_org_id
      and b.source = 'ical'
-     and not b.ical_blocked
+     and (not b.ical_blocked or exists (
+       select 1 from public.stay_details sd where sd.org_id = b.org_id and sd.feed_id = b.feed_id
+         and sd.external_uid = b.external_uid and nullif(btrim(sd.guest_name), '') is not null))
      and f.channel in ('airbnb', 'booking')
      and lower(b.period) <= (now() at time zone 'America/Lima')::date
      and not exists (

@@ -12,7 +12,7 @@ export const isBlockReason = (value: unknown): value is BlockReason => BLOCK_REA
  * - reservation: a booking of ours, or an imported event with evidence of a guest.
  * - personal / maintenance: a manual block (personal unless the owner says maintenance).
  * - mirror: dates closed because of something else: the shadow of a combined unit, or an iCal event the channel itself calls
- *   "Not available" (`ical_blocked`). The stay behind it, if any, is counted where it was sold.
+ *   "Not available" (`ical_blocked`) and on which the owner has not written a guest name. The stay behind it, if any, is counted where it was sold.
  * - uncertain: an imported event that could be either. It is still treated as a stay (missing a guest is worse) until reviewed.
  */
 export type StayKind = "reservation" | "personal" | "maintenance" | "mirror" | "uncertain";
@@ -30,9 +30,11 @@ export function stayKind(block: StayKindInput): StayKind {
   if (block.derived) return "mirror";
   if (block.source === "booking") return "reservation";
   if (block.source === "manual") return block.reason === "maintenance" ? "maintenance" : "personal";
-  if (block.icalBlocked) return "mirror";
   const { name, refCode, phoneLast4 } = block.stay ?? {};
-  return name?.trim() || refCode || phoneLast4 ? "reservation" : "uncertain";
+  // The owner closed the dates on the channel for a guest and wrote who it is: a real stay sold elsewhere.
+  if (name?.trim()) return "reservation";
+  if (block.icalBlocked) return "mirror";
+  return refCode || phoneLast4 ? "reservation" : "uncertain";
 }
 
 /** Only these produce an arrival, a departure, an income to record or a cleaning. */

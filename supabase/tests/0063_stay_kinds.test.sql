@@ -28,13 +28,14 @@ select pg_temp.u(n), 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127
 from generate_series(1, 4) n;
 insert into public.ical_feeds (id, org_id, unit_id, channel, import_url)
 select pg_temp.u(20 + n), 'bf88f504-051f-4fdc-ab73-4fa12d715817', pg_temp.u(n), 'airbnb', 'https://www.airbnb.com/calendar/ical/1169.ics'
-from generate_series(1, 3) n;
+from generate_series(1, 4) n;
 insert into public.calendar_blocks (id, org_id, property_id, unit_id, period, source, feed_id, external_uid, ical_blocked)
 select pg_temp.u(30 + k.n), 'bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', pg_temp.u(k.unit),
   daterange(today + k.first, today + k.last, '[)'), 'ical', pg_temp.u(20 + k.unit), repeat(k.uid, 64), k.blocked
-from ctx, (values (1, 1, 0, 3, 'a', false), (2, 2, 0, 3, 'b', true), (3, 2, -2, 0, 'c', true), (4, 3, 0, 2, 'd', false)) k(n, unit, first, last, uid, blocked);
+from ctx, (values (1, 1, 0, 3, 'a', false), (2, 2, 0, 3, 'b', true), (3, 2, -2, 0, 'c', true), (4, 3, 0, 2, 'd', false), (5, 4, 0, 1, 'e', true)) k(n, unit, first, last, uid, blocked);
 insert into public.stay_details (org_id, feed_id, external_uid, guest_name)
-values ('bf88f504-051f-4fdc-ab73-4fa12d715817', pg_temp.u(21), repeat('a', 64), 'Ana Kinds');
+values ('bf88f504-051f-4fdc-ab73-4fa12d715817', pg_temp.u(21), repeat('a', 64), 'Ana Kinds'),
+  ('bf88f504-051f-4fdc-ab73-4fa12d715817', pg_temp.u(24), repeat('e', 64), 'Luis Kinds');
 insert into public.stay_details (org_id, feed_id, external_uid, note, remind_on)
 select 'bf88f504-051f-4fdc-ab73-4fa12d715817', pg_temp.u(22), repeat('b', 64), 'Pintar', today from ctx;
 
@@ -56,9 +57,9 @@ create function pg_temp.listed(p_section text) returns table(unit text, name tex
   select x ->> 'unit', x ->> 'name', x ->> 'note' from claimed c, jsonb_array_elements(c.v -> p_section) x
   where c.v ->> 'orgId' = 'bf88f504-051f-4fdc-ab73-4fa12d715817' and x ->> 'unit' like 'Kinds %' order by 1
 $$;
-select results_eq($$select unit, name from pg_temp.listed('arrivals')$$, $$values ('Kinds 1', 'Ana Kinds'), ('Kinds 3', null)$$,
+select results_eq($$select unit, name from pg_temp.listed('arrivals')$$, $$values ('Kinds 1', 'Ana Kinds'), ('Kinds 3', null), ('Kinds 4', 'Luis Kinds')$$,
   'the 3-night stay arrives once, its mirror does not, and an ambiguous event is not silently dropped');
-select is_empty($$select * from pg_temp.listed('departures')$$, 'the end of a known block is not a departure');
+select is_empty($$select * from pg_temp.listed('departures') where unit <> 'Kinds 4'$$, 'the end of a known block is not a departure');
 select results_eq($$select unit, note from pg_temp.listed('reminders')$$, $$values ('Kinds 2', 'Pintar')$$,
   'a reminder the owner wrote on a known block is still sent');
 
@@ -66,7 +67,7 @@ select results_eq($$select unit, note from pg_temp.listed('reminders')$$, $$valu
 select set_config('request.jwt.claims', '{"sub":"a3b45db1-7c15-4528-a4ba-be625665fb6d"}', true);
 set local role authenticated;
 select results_eq($$select unit_name from public.list_ical_rentals_to_complete('bf88f504-051f-4fdc-ab73-4fa12d715817')
-  where unit_name like 'Kinds %' order by 1$$, $$values ('Kinds 1'), ('Kinds 3')$$, 'known blocks never ask for an income or its cleaning');
+  where unit_name like 'Kinds %' order by 1$$, $$values ('Kinds 1'), ('Kinds 3'), ('Kinds 4')$$, 'known blocks never ask for an income or its cleaning');
 select throws_ok($$insert into public.calendar_blocks(org_id, property_id, unit_id, period, source, feed_id, external_uid)
   values ('bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', pg_temp.u(2), '[2061-01-01,2061-01-02)', 'ical', pg_temp.u(22), 'x')$$,
   '42501', null, 'members still cannot write blocks directly');

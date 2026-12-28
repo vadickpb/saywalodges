@@ -9,7 +9,7 @@ describe("stayKind", () => {
     ["a maintenance block", { source: "manual", reason: "maintenance" }, "maintenance"],
     ["the shadow of a combined unit", { source: "manual", derived: true }, "mirror"],
     ["dates the channel calls not available", { source: "ical", icalBlocked: true }, "mirror"],
-    ["blocked dates even with a name typed on them", { source: "ical", icalBlocked: true, stay: { name: "Ana" } }, "mirror"],
+    ["blocked dates on which the owner wrote a guest", { source: "ical", icalBlocked: true, stay: { name: "Ana" } }, "reservation"],
     ["an imported event with a reservation code", { source: "ical", stay: { refCode: "HMABC12345" } }, "reservation"],
     ["an imported event with phone digits", { source: "ical", stay: { phoneLast4: "0123" } }, "reservation"],
     ["an imported event the owner named", { source: "ical", stay: { name: "Ana" } }, "reservation"],

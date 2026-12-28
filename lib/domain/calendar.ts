@@ -119,7 +119,7 @@ export function calendarBlockLabel(block: CalendarBlock, unitName: string, {
     label = `Ocupada por ${block.origin?.unitName ?? "otra unidad"}${guest ? ` · ${guest}` : ""}`;
   } else {
     label = block.source === "manual" ? manualBlockLabel(block) : block.stay?.name?.trim() || blockStyle(block).label;
-    if (stayKind(block) === "mirror" && !block.stay?.name?.trim()) label += ` · ${kindText.unavailable}`;
+    if (stayKind(block) === "mirror") label += ` · ${kindText.unavailable}`;
     if (inviteGuestName && calendarNeedsGuestName(block)) label += " · añadir nombre";
   }
   return includeUnit ? `${unitName} · ${label}` : label;
