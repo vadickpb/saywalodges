@@ -5,7 +5,9 @@ import { z } from "zod";
 import { getCalendarContext, readCalendar, CALENDAR_ERROR } from "@/lib/dal/calendar";
 import { calendarMonth, calendarBlockPresentation, calendarBlockVisual, calendarShadowOriginName, calendarBlockLabel, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
 import { addDays, currentMonthInLima, isIsoMonth, todayInLima } from "@/lib/domain/dates";
-import { blockedDatesInMonth, rangeContains } from "@/lib/domain/availability";
+import { occupancyNights } from "@/lib/domain/stay-kind";
+import { stayKindDictionary } from "@/dictionaries/stay-kind";
+import { rangeContains } from "@/lib/domain/availability";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -107,8 +109,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         canRegister={activeOrg?.role === "owner"}
       /> : <div className="space-y-4">{units.map((unit) => {
         const unitBlocks = blocks.filter((block) => block.unitId === unit.id);
-        const occupied = blockedDatesInMonth(unitBlocks, month).length;
-        return <section key={unit.id} className="rounded-lg border p-3"><Link href={`/app/calendar?${new URLSearchParams({ month, unit: unit.id })}`} className="block truncate font-semibold underline" title={unit.name}>{unit.name}{unit.active ? "" : " (inactiva)"}</Link><p className="mb-2 text-xs text-muted-foreground">{occupied} de {bounds.days} noches ocupadas</p><div className="flex flex-wrap gap-1" aria-label={`Días de ${unit.name}`}>{bounds.dates.map((date) => {
+        const occupancy = occupancyNights(unitBlocks, month);
+        return <section key={unit.id} className="rounded-lg border p-3"><Link href={`/app/calendar?${new URLSearchParams({ month, unit: unit.id })}`} className="block truncate font-semibold underline" title={unit.name}>{unit.name}{unit.active ? "" : " (inactiva)"}</Link><p className="mb-2 text-xs text-muted-foreground">{stayKindDictionary.es.occupancy(occupancy.stays, bounds.days, occupancy.closed)}</p><div className="flex flex-wrap gap-1" aria-label={`Días de ${unit.name}`}>{bounds.dates.map((date) => {
           const block = unitBlocks.find((block) => rangeContains(block, date));
           const presentation = block ? calendarBlockPresentation(block) : null;
           const source = presentation?.style;

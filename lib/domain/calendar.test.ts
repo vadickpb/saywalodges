@@ -246,6 +246,13 @@ describe("unit and guest labels (SD-1153)", () => {
   it("always identifies a manual block, even if stale stay data is present", () => {
     expect(calendarBlockLabel({ ...named, source: "manual" }, "Unidad propia")).toBe("Unidad propia · Bloqueado");
   });
+  it("names the reason of a manual block and never invites a guest name on known blocks (SD-1169)", () => {
+    expect(calendarBlockLabel({ ...block, source: "manual", reason: "maintenance" }, "Suite")).toBe("Suite · Mantenimiento");
+    expect(calendarBlockPresentation({ ...block, source: "manual", reason: "personal" }).label).toBe("Uso personal");
+    const blocked: CalendarBlock = { ...block, source: "ical", channel: "airbnb", icalBlocked: true, stay: EMPTY_STAY };
+    expect(calendarNeedsGuestName(blocked)).toBe(false);
+    expect(calendarBlockLabel(blocked, "Suite", { inviteGuestName: true })).toBe("Suite · Airbnb · no disponible");
+  });
   it("explains shadows with the origin unit and its complete guest name", () => {
     expect(calendarBlockLabel(shadow, "Suite")).toBe("Suite · Ocupada por Casa del río · Ana María Pérez");
     expect(calendarBlockLabel(shadow, "Suite", { includeUnit: false })).toBe("Ocupada por Casa del río · Ana María Pérez");

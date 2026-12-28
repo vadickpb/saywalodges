@@ -14,8 +14,14 @@ import { bookingFailureMessage, bookingFieldErrors, type BookingFieldErrors } fr
 import { readText, type FormState } from "@/app/app/site/_lib/form-state";
 import { updateManualBlockNoteSchema, cancelBookingFromCalendarSchema } from "@/lib/domain/manage-calendar-blocks";
 
+/** Absent means "unchanged"; an empty value means "no reason". */
+function optionalReason(formData: FormData): { reason?: string } {
+  const reason = formData.get("reason");
+  return typeof reason === "string" ? { reason } : {};
+}
+
 export async function createManualBlockAction(_previous: FormState, formData: FormData): Promise<FormState> {
-  const values = readText(formData, ["unitId", "start", "end", "note"]);
+  const values = { ...readText(formData, ["unitId", "start", "end", "note"]), ...optionalReason(formData) };
   const ctx = await getCalendarContext();
   if (!ctx) return { ok: false, formError: "No tienes una propiedad activa.", values };
   const parsed = manualBlockSchema.safeParse(values);
@@ -97,7 +103,7 @@ async function saveCalendarBooking(formData: FormData, converting: boolean): Pro
 export async function updateManualBlockNoteAction(formData: FormData) {
   try {
     const ctx = await getCalendarContext();
-    const parsed = updateManualBlockNoteSchema.safeParse(readText(formData, ["id", "note"]));
+    const parsed = updateManualBlockNoteSchema.safeParse({ ...readText(formData, ["id", "note"]), ...optionalReason(formData) });
     if (!ctx || !parsed.success) return { ok: false, error: CALENDAR_ERROR } as const;
     const result = await updateManualBlockNote(ctx, parsed.data);
     if (result.ok) revalidatePath("/app/calendar");

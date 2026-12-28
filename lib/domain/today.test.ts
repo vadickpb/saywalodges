@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { allClear, groupByDay, outstandingBalances, pendingActions, sortStays, stayHref, stayName, todayTitle, type TodayStay } from "./today";
 import { todayInLima } from "./dates";
 
-const stay: TodayStay = { id: "1", bookingId: null, unit: "Villa A", name: null, channel: "airbnb", phone: null, guests: null, checkIn: "2026-12-31", checkOut: "2027-01-01", note: null, remindOn: null };
+const stay: TodayStay = { kind: "reservation", id: "1", bookingId: null, unit: "Villa A", name: null, channel: "airbnb", phone: null, guests: null, checkIn: "2026-12-31", checkOut: "2027-01-01", note: null, remindOn: null };
 describe("today", () => {
   it("only declares all clear after a successful read with no positive counts", () => {
     expect(allClear({ ok: true, data: [] })).toBe(true);

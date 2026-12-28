@@ -7,6 +7,7 @@ import { StayDetailsCard } from "@/components/dashboard/stay-details-card";
 import type { CalendarBlock } from "@/lib/domain/calendar";
 import type { HouseInfo, Template } from "@/lib/domain/message-templates";
 import { icalStayPanel } from "@/lib/domain/ical-stay-panel";
+import { isStay, stayKind } from "@/lib/domain/stay-kind";
 import { calendarPanelTarget } from "@/lib/domain/manage-calendar-blocks";
 import { ManualBlockControls } from "./manual-block-controls";
 import { CancelBookingControls } from "./cancel-booking-controls";
@@ -27,7 +28,7 @@ export function BlockDetail({ block, unitName, library, today, secrets, financeE
   const [, refresh] = useTransition();
   const target = calendarPanelTarget(block);
   const originName = block.derived ? block.origin?.unitName : undefined;
-  const canRecordIncome = financeEnabled && block.source === "ical"
+  const canRecordIncome = financeEnabled && block.source === "ical" && isStay(stayKind(block))
     && (block.channel === "airbnb" || block.channel === "booking") && today && block.start <= today;
   const messages = library && today ? {
     templates: library.templates, house: { ...library.house, ...(secrets?.byBlock[block.id] ?? {}) },
@@ -37,7 +38,7 @@ export function BlockDetail({ block, unitName, library, today, secrets, financeE
     {originName && <div className="space-y-2">
       <h3 className="text-xl font-semibold">Ocupada por {originName}</h3>
       <p className="text-sm">Estas fechas están bloqueadas porque {originName} tiene
-        {target?.source === "manual" ? " un bloqueo" : " una reserva"}.</p>
+        {target && !isStay(stayKind(target)) ? " un bloqueo" : " una reserva"}.</p>
       <Link className="text-sm underline" href={`/app/calendar?unit=${target?.unitId}&month=${target?.start.slice(0, 7)}`}>
         Ir al calendario de {originName}
       </Link>

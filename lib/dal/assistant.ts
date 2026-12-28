@@ -1,5 +1,6 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { isStay, stayKind } from "@/lib/domain/stay-kind";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import { requireModule } from "@/lib/modules";
@@ -87,7 +88,7 @@ async function stays(ctx: Context, raw: unknown): Promise<AssistantCard[]> {
   return blocks
     .filter((block) => {
       const unconfirmed = block.source === "booking" && block.booking?.status !== "confirmed";
-      if (block.derived || block.source === "manual" || unconfirmed) {
+      if (!isStay(stayKind(block)) || unconfirmed) {
         return false;
       }
       const key = `${block.unitId}:${block.start}:${block.end}`;

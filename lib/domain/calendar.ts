@@ -2,6 +2,12 @@ import { z } from "zod";
 import { parseDateRange, type DateRange } from "./availability";
 import { addDays, dayOfWeek, daysBetween, monthBounds, monthOf, type IsoMonth } from "./dates";
 import { firstName, type StayDetails, type StayKey } from "./stay-details";
+import { BLOCK_REASONS, stayKind, type BlockReason } from "./stay-kind";
+import { stayKindDictionary } from "@/dictionaries/stay-kind";
+
+const kindText = stayKindDictionary.es;
+/** An empty select means "no reason". */
+export const blockReasonSchema = z.preprocess((value) => value === "" ? null : value, z.enum(BLOCK_REASONS, "Selecciona un motivo válido.").nullable());
 
 export const MAX_MANUAL_NIGHTS = 366;
 export const manualBlockSchema = z.object({
@@ -9,6 +15,7 @@ export const manualBlockSchema = z.object({
   start: z.string(),
   end: z.string(),
   note: z.string().trim().max(500, "La nota admite hasta 500 caracteres."),
+  reason: blockReasonSchema.optional(),
 }).superRefine((input, ctx) => {
   const parsed = parseDateRange(input.start, input.end);
   if (!parsed.ok) ctx.addIssue({ code: "custom", path: ["end"], message: "Ingresa fechas válidas; la salida debe ser posterior al inicio." });
@@ -20,6 +27,8 @@ export type CalendarChannel = "airbnb" | "booking" | "vrbo" | "other";
 export type CalendarBlock = DateRange & {
   id: string; unitId: string; source: CalendarSource; note: string | null; derived: boolean; channel?: CalendarChannel | null;
   channelRef?: string | null;
+  /** SD-1169: the channel itself says "Not available" (iCal), and why the owner closed the dates (manual). See stayKind(). */
+  icalBlocked?: boolean; reason?: BlockReason | null;
   origin?: Omit<CalendarBlock, "origin"> & { unitName: string };
   /** SD-1129: identifies the stay (a web/manual booking, or an iCal reservation) and carries what the owner already saved. */
   stayKey?: StayKey | null; stay?: StayDetails | null;
@@ -55,12 +64,14 @@ export function blockStyle(block: Pick<CalendarBlock, "source" | "channel">) {
   return CALENDAR_SOURCES[block.source];
 }
 
+const manualBlockLabel = (block: Pick<CalendarBlock, "reason">) => block.reason ? kindText.reasons[block.reason] : kindText.blocked;
+
 /** Shadows are stored as manual blocks even when their origin is a reservation. Display the origin's current identity. */
 export function calendarBlockPresentation(block: CalendarBlock) {
   const origin = block.derived && block.origin ? block.origin : block;
   const style = blockStyle(origin);
   const guest = firstName(origin.stay?.name ?? null);
-  return { style, guest, label: guest ?? (origin.source === "manual" ? "Bloqueado" : origin.source === "booking" ? "Reserva" : style.label) };
+  return { style, guest, label: guest ?? (origin.source === "manual" ? manualBlockLabel(origin) : origin.source === "booking" ? "Reserva" : style.label) };
 }
 
 /** Shared by bars, month cells, compact overview and list. Fade backgrounds, never text. */
@@ -95,7 +106,7 @@ export function calendarBlockBarLabel(block: CalendarBlock): string {
 
 /** iCal never supplies a guest name; invite the owner to record it in the stay panel. */
 export function calendarNeedsGuestName(block: CalendarBlock): boolean {
-  return !block.derived && block.source === "ical" && block.channel === "airbnb" && !block.stay?.name?.trim();
+  return !block.derived && block.source === "ical" && !block.icalBlocked && block.channel === "airbnb" && !block.stay?.name?.trim();
 }
 
 /** Plain text only: render with React text children, including owner-defined unit and guest names. */
@@ -107,7 +118,8 @@ export function calendarBlockLabel(block: CalendarBlock, unitName: string, {
     const guest = block.origin?.stay?.name?.trim();
     label = `Ocupada por ${block.origin?.unitName ?? "otra unidad"}${guest ? ` · ${guest}` : ""}`;
   } else {
-    label = block.source === "manual" ? "Bloqueado" : block.stay?.name?.trim() || blockStyle(block).label;
+    label = block.source === "manual" ? manualBlockLabel(block) : block.stay?.name?.trim() || blockStyle(block).label;
+    if (stayKind(block) === "mirror") label += ` · ${kindText.unavailable}`;
     if (inviteGuestName && calendarNeedsGuestName(block)) label += " · añadir nombre";
   }
   return includeUnit ? `${unitName} · ${label}` : label;

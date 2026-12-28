@@ -44,9 +44,9 @@ select ok(not exists(select 1 from pg_proc where proname='create_calendar_bookin
   and pronamespace='public'::regnamespace and pronargs=20),'old 20-argument signature gone');
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc
   where proname='update_manual_calendar_block' and pronamespace='public'::regnamespace),'safe definer note function');
-select ok(not has_function_privilege('anon','public.update_manual_calendar_block(uuid,uuid,text)','EXECUTE'),
+select ok(not has_function_privilege('anon','public.update_manual_calendar_block(uuid,uuid,text,text)','EXECUTE'),
   'anon cannot edit notes');
-select ok(has_function_privilege('authenticated','public.update_manual_calendar_block(uuid,uuid,text)','EXECUTE'),
+select ok(has_function_privilege('authenticated','public.update_manual_calendar_block(uuid,uuid,text,text)','EXECUTE'),
   'members can invoke note function');
 select ok(not has_function_privilege('anon',(select oid from pg_proc where proname='create_calendar_booking'
   and pronamespace='public'::regnamespace),'EXECUTE'),'anon cannot convert');
