@@ -6,13 +6,15 @@ import { createClient } from "@/lib/supabase/server";
 import { log } from "@/lib/log";
 import { addDays, todayInLima } from "@/lib/domain/dates";
 import { parseCalendarPeriod } from "@/lib/domain/calendar";
+import { isStay, needsReview, stayKind } from "@/lib/domain/stay-kind";
+import { stayKindDictionary } from "@/dictionaries/stay-kind";
 import { outstandingBalances, pendingActions, sortStays, type Section, type TodayBalance, type TodayData, type TodayStay } from "@/lib/domain/today";
 
 type Client = SupabaseClient<Database>;
 type Context = { supabase: Client; orgId: string; isOwner: boolean };
-type Block = Pick<Database["public"]["Tables"]["calendar_blocks"]["Row"], "id" | "booking_id" | "feed_id" | "external_uid" | "unit_id" | "source" | "period">;
-const BLOCK_COLUMNS = "id, booking_id, feed_id, external_uid, unit_id, source, period";
-const DETAIL_COLUMNS = "booking_id, feed_id, external_uid, guest_name, guest_phone, party_size, note, remind_on";
+type Block = Pick<Database["public"]["Tables"]["calendar_blocks"]["Row"], "id" | "booking_id" | "feed_id" | "external_uid" | "unit_id" | "source" | "period" | "ical_blocked">;
+const BLOCK_COLUMNS = "id, booking_id, feed_id, external_uid, unit_id, source, period, ical_blocked";
+const DETAIL_COLUMNS = "booking_id, feed_id, external_uid, guest_name, guest_phone, party_size, note, remind_on, ref_code, phone_last4";
 
 class TodayReadError extends Error {
   constructor(readonly code: string) { super("Today query failed"); }
@@ -62,14 +64,16 @@ async function hydrate(ctx: Context, blocks: Block[]): Promise<TodayStay[]> {
   const guestById = new Map(guests.map((g) => [g.id, g.name]));
   const key = (b: { booking_id: string | null; feed_id: string | null; external_uid: string | null }) => b.booking_id ? `b:${b.booking_id}` : `i:${b.feed_id}:${b.external_uid}`;
   const detailByKey = new Map(details.map((d) => [key(d), d]));
-  // Identical stay semantics to public.cron_claim_owner_digest (20261212120000_owner_digest.sql):
+  // Identical stay semantics to public.cron_claim_owner_digest (last defined in *_stay_kinds.sql):
   // source <> manual excludes shadows/echoes; booking-linked stays require confirmed; name coalesces saved → booking → guest;
-  // booking channel is direct, otherwise the feed channel. One row per calendar block, including combined-unit parts.
+  // booking channel is direct, otherwise the feed channel. One row per calendar block. Dates the channel calls "Not available" come
+  // back as kind "mirror": never an arrival or a departure, but a reminder the owner wrote on them is still shown.
   return blocks.filter((b) => b.source !== "manual" && (!b.booking_id || bookingById.get(b.booking_id)?.status === "confirmed")).map((b) => {
     const booking = b.booking_id ? bookingById.get(b.booking_id) : undefined;
     const saved = detailByKey.get(key(b));
     const period = parseCalendarPeriod(b.period);
     return {
+      kind: stayKind({ source: b.source, icalBlocked: b.ical_blocked, stay: { name: saved?.guest_name, refCode: saved?.ref_code, phoneLast4: saved?.phone_last4 } }),
       id: b.id, bookingId: b.booking_id, unit: unitById.get(b.unit_id) ?? "—",
       name: saved?.guest_name ?? booking?.guest_name ?? (booking?.guest_id ? guestById.get(booking.guest_id) : null) ?? null,
       phone: saved?.guest_phone ?? booking?.guest_phone ?? null, guests: saved?.party_size ?? booking?.guests ?? null,
@@ -114,7 +118,7 @@ async function readBalances(ctx: Context, today: string) {
     paymentsByBooking.set(payment.booking_id, rows);
   }
   return outstandingBalances(bookings.map((b) => ({
-    id: b.id, bookingId: b.id, unit: b.units?.name ?? "—", name: nameByBooking.get(b.id) ?? b.guest_name ?? b.guest?.name ?? null,
+    kind: "reservation" as const, id: b.id, bookingId: b.id, unit: b.units?.name ?? "—", name: nameByBooking.get(b.id) ?? b.guest_name ?? b.guest?.name ?? null,
     phone: null, guests: null, channel: "direct", checkIn: b.check_in, checkOut: b.check_out, note: null, remindOn: null,
     currency: b.currency, totalCents: b.total_cents, payments: paymentsByBooking.get(b.id) ?? [],
   })));
@@ -136,12 +140,16 @@ async function readActions(ctx: Context, today: string, now: Date) {
     count(db.from("ical_feeds").select("id", { count: "exact", head: true }).eq("org_id", orgId).not("last_error", "is", null)),
     readStays(ctx, today, addDays(today, 30)),
   ]);
-  const unnamed = sortStays(upcoming.filter((s) => !s.bookingId && s.channel === "airbnb" && s.checkIn >= today && s.checkIn < addDays(today, 30) && !s.name));
+  const imported = sortStays(upcoming.filter((s) => !s.bookingId && s.checkIn >= today && s.checkIn < addDays(today, 30)));
+  // Each imported stay asks for one thing only: an ambiguous one is reviewed, a known reservation is named.
+  const unnamed = imported.filter((s) => s.kind === "reservation" && s.channel === "airbnb" && !s.name);
+  const review = imported.filter((s) => needsReview(s.kind, s.note));
   return pendingActions([
     ...(ctx.isOwner ? [{ id: "vouchers", count: vouchers, label: `${vouchers} comprobantes por revisar`, href: "/app/bookings?estado=needs_review" }] : []),
     { id: "waiting", count: waiting, label: `${waiting} reservas esperando pago`, href: "/app/bookings?estado=pending_payment" },
     { id: "conflicts", count: conflicts, label: `${conflicts} conflictos de calendario`, href: "/app/calendar/feeds" },
     { id: "unnamed", count: unnamed.length, label: `${unnamed.length} reservas de Airbnb sin nombre (próximos 30 días)`, href: `/app/calendar?month=${unnamed[0]?.checkIn.slice(0, 7) ?? today.slice(0, 7)}` },
+    { id: "review", count: review.length, label: stayKindDictionary.es.review(review.length), href: `/app/calendar?month=${review[0]?.checkIn.slice(0, 7) ?? today.slice(0, 7)}` },
     { id: "failing", count: failing, label: `${failing} calendarios con error de sincronización`, href: "/app/calendar/feeds" },
   ]);
 }
@@ -158,8 +166,8 @@ export async function readToday(ctx: Context, now: Date = new Date()): Promise<T
   ]);
   return {
     today, isOwner: ctx.isOwner, actions, reminders, balances,
-    arrivals: movements.ok ? { ok: true, data: sortStays(movements.data.filter((s) => s.checkIn === today || s.checkIn === tomorrow)) } : { ok: false },
-    departures: movements.ok ? { ok: true, data: sortStays(movements.data.filter((s) => s.checkOut === today || s.checkOut === tomorrow), "checkOut") } : { ok: false },
+    arrivals: movements.ok ? { ok: true, data: sortStays(movements.data.filter((s) => isStay(s.kind)).filter((s) => s.checkIn === today || s.checkIn === tomorrow)) } : { ok: false },
+    departures: movements.ok ? { ok: true, data: sortStays(movements.data.filter((s) => isStay(s.kind)).filter((s) => s.checkOut === today || s.checkOut === tomorrow), "checkOut") } : { ok: false },
   };
 }
 

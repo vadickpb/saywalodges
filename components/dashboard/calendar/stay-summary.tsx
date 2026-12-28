@@ -5,6 +5,7 @@ import { formatPrice } from "@/lib/domain/rates-management";
 import { blockStyle, BOOKING_STATUS_LABEL, BOOKING_CHANNEL_LABEL, shortDateLabel, type CalendarBlock } from "@/lib/domain/calendar";
 import { daysBetween } from "@/lib/domain/dates";
 import { airbnbReservationUrl, whatsappChatUrl } from "@/lib/domain/stay-details";
+import { stayKindDictionary } from "@/dictionaries/stay-kind";
 import { icalStayPanel } from "@/lib/domain/ical-stay-panel";
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -34,10 +35,11 @@ export function StaySummary({ block }: { block: CalendarBlock }) {
     </div>
     {booking && <p className="text-sm">Canal: {BOOKING_CHANNEL_LABEL[block.channel === "vrbo" ? "other" : block.channel ?? "direct"]}
       {block.channelRef ? ` · ${block.channelRef}` : ""}</p>}
-    <h3 className="break-words text-xl font-semibold">{panel?.title ?? name ?? (block.source === "manual" ? "Bloqueo" : "Sin nombre")}</h3>
+    <h3 className="break-words text-xl font-semibold">{panel?.title ?? name ?? (block.source === "manual" ? block.reason ? stayKindDictionary.es.reasons[block.reason] : "Bloqueo" : "Sin nombre")}</h3>
     {panel && <div className="space-y-2 text-sm">
       {panel.code && <p>Código de reserva: {panel.code}</p>}
       {panel.phone && <p>Teléfono: {panel.phone}</p>}
+      {panel.review && <p className="rounded-lg border p-2">{panel.review}</p>}
       <p className="text-muted-foreground">{panel.note}</p>
     </div>}
     <dl className="grid grid-cols-2 gap-3 rounded-xl border p-3 text-sm">

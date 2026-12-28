@@ -56,6 +56,30 @@ describe("managing manual notes during rollout", () => {
     expect(await updateManualBlockNote(fake([]).ctx, { id: "origin", note: "" })).toEqual({ ok: true });
   });
 });
+describe("block reasons during rollout (SD-1169)", () => {
+  const input = { unitId: "unit", start: "2027-02-01", end: "2027-02-04", note: "" };
+  it("reads the reason and the blocked flag of each block", async () => {
+    const f = fake([{ data: [unit], error: null }, { data: [{ ...row, block_reason: "maintenance", ical_blocked: false }], error: null }]);
+    expect((await readCalendar(f.ctx, "2027-02")).blocks[0]).toMatchObject({ reason: "maintenance", icalBlocked: false });
+  });
+  it("still shows occupied dates while the column does not exist", async () => {
+    const f = fake([{ data: [unit], error: null }, { data: null, error: { code: "42703" } }, { data: [row], error: null }]);
+    const { blocks } = await readCalendar(f.ctx, "2027-02");
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].reason).toBeUndefined();
+  });
+  it("sends the reason only when there is one, and explains a pending migration", async () => {
+    const plain = fake([], { data: "id", error: null });
+    await createManualBlock(plain.ctx, { ...input, reason: null });
+    expect(plain.rpc.mock.calls[0]).not.toHaveProperty("1.p_reason");
+    const missing = fake([], { data: null, error: { code: "PGRST202", message: "secret" } });
+    expect(await createManualBlock(missing.ctx, { ...input, reason: "personal" })).toMatchObject({ ok: false, error: expect.stringContaining("disponible") });
+    expect(missing.rpc).toHaveBeenCalledWith("create_manual_calendar_block", expect.objectContaining({ p_reason: "personal" }));
+    const clear = fake([]);
+    await updateManualBlockNote(clear.ctx, { id: "origin", note: "", reason: null });
+    expect(clear.rpc).toHaveBeenCalledWith("update_manual_calendar_block", expect.objectContaining({ p_reason: "" }));
+  });
+});
 describe("shadow origins", () => {
   const originId = "ee114400-0000-4000-8000-000000000001";
   const unitId = "ee114400-0000-4000-8000-000000000002";

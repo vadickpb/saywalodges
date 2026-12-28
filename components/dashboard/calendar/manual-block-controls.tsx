@@ -6,6 +6,7 @@ import { deleteManualBlockAction, updateManualBlockNoteAction } from "@/app/app/
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { CalendarBlock } from "@/lib/domain/calendar";
+import { BlockReasonField } from "@/components/dashboard/block-reason-field";
 import { BookingForm } from "./booking-form";
 import { showCalendarSuccess, showCalendarError } from "./feedback";
 
@@ -16,6 +17,7 @@ export function ManualBlockControls({ target, originName, currency, canRegister,
   const router = useRouter();
   const id = useId();
   const [note, setNote] = useState(target.note ?? "");
+  const [reason, setReason] = useState<string>(target.reason ?? "");
   const [editing, setEditing] = useState(!originName);
   const [converting, setConverting] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -28,6 +30,8 @@ export function ManualBlockControls({ target, originName, currency, canRegister,
       try {
         const data = new FormData();
         data.set("id", target.id); data.set("note", note);
+        // Only a change is sent, so notes keep saving while the migration is pending.
+        if (reason !== (target.reason ?? "")) data.set("reason", reason);
         const result = await (remove ? deleteManualBlockAction : updateManualBlockNoteAction)(data);
         if (!result.ok) setError(result.error);
         else if (remove) onDeleted();
@@ -56,6 +60,7 @@ export function ManualBlockControls({ target, originName, currency, canRegister,
       <label htmlFor={id} className="text-sm font-medium">Nota del bloqueo</label>
       <textarea id={id} value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={3}
         disabled={pending} className="w-full rounded-md border p-3 focus-visible:outline-ring" />
+      <BlockReasonField value={reason} onChange={setReason} disabled={pending} />
       <Button type="submit" variant="outline" disabled={pending} className="min-h-11 w-full">Guardar nota</Button>
     </form>}
     {message && <p role="status" className="text-sm">{message}</p>}

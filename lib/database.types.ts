@@ -370,6 +370,7 @@ isOneToOne: true
           derived_from: string | null;
           is_echo: boolean;
           ical_blocked: boolean;
+          block_reason: string | null;
           booking_id: string | null;
           created_at: string;
           expires_at: string | null;
@@ -389,6 +390,7 @@ isOneToOne: true
           derived_from?: string | null;
           is_echo?: boolean;
           ical_blocked?: boolean;
+          block_reason?: string | null;
           booking_id?: string | null;
           created_at?: string;
           expires_at?: string | null;
@@ -407,6 +409,7 @@ isOneToOne: true
           derived_from?: string | null;
           is_echo?: boolean;
           ical_blocked?: boolean;
+          block_reason?: string | null;
           booking_id?: string | null;
           created_at?: string;
           expires_at?: string | null;
@@ -2667,7 +2670,7 @@ isOneToOne: true
         Returns: Json;
       };
       update_manual_calendar_block: {
-        Args: { p_org_id: string; p_block_id: string; p_note: string };
+        Args: { p_org_id: string; p_block_id: string; p_note: string; p_reason?: string };
         Returns: undefined;
       };
       create_calendar_booking: {
@@ -2798,6 +2801,7 @@ isOneToOne: true
           p_end: string;
           p_note?: string;
           p_org_id: string;
+          p_reason?: string;
           p_start: string;
           p_unit_id: string;
         };

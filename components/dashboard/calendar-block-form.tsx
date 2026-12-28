@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BlockReasonField } from "@/components/dashboard/block-reason-field";
 import type { FormState } from "@/app/app/site/_lib/form-state";
 
 export function CalendarBlockForm({ units, unitId, start, end }: {
@@ -45,6 +46,7 @@ export function CalendarBlockForm({ units, unitId, start, end }: {
           </div>
         ))}
       </div>
+      <BlockReasonField defaultValue={value("reason", "")} errors={errors.reason} />
       <div className="space-y-2">
         <Label htmlFor="block-note">Nota (opcional)</Label>
         <Textarea id="block-note" name="note" maxLength={500} defaultValue={value("note", "")} aria-invalid={!!errors.note} />

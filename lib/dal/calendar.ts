@@ -5,10 +5,17 @@ import { parseCalendarPeriod, visiblePeriod, type CalendarBlock, type ManualBloc
 import { EMPTY_STAY, type StayDetails } from "@/lib/domain/stay-details";
 import { readStayDetails, stayMapKey } from "@/lib/dal/stay-details";
 
+import { isBlockReason, type BlockReason } from "@/lib/domain/stay-kind";
 import { MANAGE_UNAVAILABLE, mapCalendarOrigin } from "@/lib/domain/manage-calendar-blocks";
 
 export const CALENDAR_ERROR = "No se pudo completar la operación del calendario. Intenta de nuevo.";
 export const OVERLAP_ERROR = "Estas fechas ya están ocupadas. Elige otro rango.";
+
+// Expand/contract (SD-1169): the code ships before the migration, so a missing block_reason column (42703) is read without it.
+const BLOCK_COLUMNS = "id, unit_id, period, source, note, feed_id, derived_from, booking_id, external_uid, ical_blocked, block_reason";
+// Typed as the full list on purpose: block_reason is then undefined at run time, and reasonOf() checks the value.
+const BLOCK_COLUMNS_BEFORE_REASON = BLOCK_COLUMNS.replace(", block_reason", "") as typeof BLOCK_COLUMNS;
+const reasonOf = (value: unknown): BlockReason | undefined => (isBlockReason(value) ? value : undefined);
 
 export async function getCalendarContext() {
   const { activeOrg } = await requireActiveOrg();
@@ -38,17 +45,26 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string,
   const feedOfBlock = new Map<string, string>();
   const originOfBlock = new Map<string, string>();
   // PostgREST caps a response at 1000 rows. Read all pages; never silently show occupied days as free.
-  for (let offset = 0; ; offset += 1000) {
-    let query = supabase.from("calendar_blocks").select("id, unit_id, period, source, note, feed_id, derived_from, booking_id, external_uid")
+  let withReason = true;
+  const readPage = (offset: number) => {
+    let query = supabase.from("calendar_blocks").select(withReason ? BLOCK_COLUMNS : BLOCK_COLUMNS_BEFORE_REASON)
       .eq("org_id", orgId).eq("property_id", propertyId).overlaps("period", period).order("id").range(offset, offset + 999);
     if (unitId) query = query.eq("unit_id", unitId);
-    const { data, error: blockError } = await query;
+    return query;
+  };
+  for (let offset = 0; ; offset += 1000) {
+    let page = await readPage(offset);
+    if (page.error?.code === "42703" && withReason) {
+      withReason = false;
+      page = await readPage(offset);
+    }
+    const { data, error: blockError } = page;
     if (blockError) {
       console.error("readCalendar blocks failed:", blockError);
       throw new Error(CALENDAR_ERROR);
     }
     try {
-      blocks.push(...data.map((row) => ({ id: row.id, unitId: row.unit_id, ...parseCalendarPeriod(row.period), source: row.source, note: row.source === "manual" ? row.note : null, derived: row.derived_from !== null })));
+      blocks.push(...data.map((row) => ({ id: row.id, unitId: row.unit_id, ...parseCalendarPeriod(row.period), source: row.source, note: row.source === "manual" ? row.note : null, derived: row.derived_from !== null, icalBlocked: row.ical_blocked, reason: reasonOf(row.block_reason) })));
       for (const row of data) if (row.feed_id) feedOfBlock.set(row.id, row.feed_id);
       for (const row of data) if (row.derived_from) originOfBlock.set(row.id, row.derived_from);
       const byId = new Map(blocks.map((b) => [b.id, b]));
@@ -70,7 +86,7 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string,
   for (let offset = 0; offset < originIds.length; offset += 500) {
     try {
       const { data, error: originError } = await supabase.from("calendar_blocks")
-        .select("id, unit_id, period, source, note, booking_id, feed_id, external_uid, derived_from")
+        .select(withReason ? BLOCK_COLUMNS : BLOCK_COLUMNS_BEFORE_REASON)
         .eq("org_id", orgId).eq("property_id", propertyId).in("id", originIds.slice(offset, offset + 500));
       if (originError) { console.error("readCalendar origins failed:", originError.code); continue; }
       for (const row of data ?? []) {
@@ -109,7 +125,10 @@ export async function createManualBlock(ctx: Context, input: ManualBlockInput) {
   // No availability preflight: the exclusion constraint is the only overlap authority.
   const { data, error } = await ctx.supabase.rpc("create_manual_calendar_block", {
     p_org_id: ctx.orgId, p_unit_id: input.unitId, p_start: input.start, p_end: input.end, p_note: input.note || undefined,
+    ...(input.reason ? { p_reason: input.reason } : {}),
   });
+  // Only with a reason: the previous signature does not have it until the migration is deployed.
+  if (error && input.reason && ["PGRST202", "42883"].includes(error.code)) return { ok: false, error: MANAGE_UNAVAILABLE } as const;
   if (error?.code === "23P01") return { ok: false, error: OVERLAP_ERROR } as const;
   if (error || !data) {
     console.error("createManualBlock failed:", error ?? "Missing block id");
@@ -187,9 +206,11 @@ async function attachStayDetails(supabase: Context["supabase"], orgId: string, b
   }
 }
 
-export async function updateManualBlockNote(ctx: Context, input: { id: string; note: string }) {
+export async function updateManualBlockNote(ctx: Context, input: { id: string; note: string; reason?: BlockReason | null }) {
   const { error } = await ctx.supabase.rpc("update_manual_calendar_block", {
     p_org_id: ctx.orgId, p_block_id: input.id, p_note: input.note,
+    // Absent keeps the reason; an empty text clears it.
+    ...(input.reason === undefined ? {} : { p_reason: input.reason ?? "" }),
   });
   if (error) {
     console.error("updateManualBlockNote failed:", error.code);

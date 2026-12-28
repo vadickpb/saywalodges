@@ -133,7 +133,11 @@ describe("readToday", () => {
       { ...block, id: "direct", source: "booking", booking_id: "direct", period: "[2027-01-03,2027-01-04)" },
       { ...block, id: "arrival", source: "booking", booking_id: "arrival" },
     ],
-    stay_details: [{ booking_id: null, feed_id: "feed", external_uid: "named", guest_name: "Named guest" }],
+    stay_details: [
+      { booking_id: null, feed_id: "feed", external_uid: "named", guest_name: "Named guest" },
+      { booking_id: null, feed_id: "feed", external_uid: "first", ref_code: "HMABC12345" },
+      { booking_id: null, feed_id: "feed", external_uid: "later", phone_last4: "0123" },
+    ],
   });
   it("returns exact actionable counts, labels and destinations, excluding expired payments and named/non-Airbnb/non-iCal stays", async () => {
     const { supabase, calls } = client(false, true, actionFixtures());
@@ -143,6 +147,7 @@ describe("readToday", () => {
       { id: "waiting", count: 3, label: "3 reservas esperando pago", href: "/app/bookings?estado=pending_payment" },
       { id: "conflicts", count: 2, label: "2 conflictos de calendario", href: "/app/calendar/feeds" },
       { id: "unnamed", count: 2, label: "2 reservas de Airbnb sin nombre (próximos 30 días)", href: "/app/calendar?month=2027-01" },
+      { id: "review", count: 1, label: "1 fecha importada por revisar: ¿reserva o bloqueo? (próximos 30 días)", href: "/app/calendar?month=2027-01" },
       { id: "failing", count: 1, label: "1 calendarios con error de sincronización", href: "/app/calendar/feeds" },
     ] });
     const feedCalls = calls.filter((c) => c.table === "ical_feeds");
@@ -154,7 +159,7 @@ describe("readToday", () => {
   it("omits vouchers for staff even when a reviewable voucher exists", async () => {
     const { supabase, calls } = client(false, false, actionFixtures());
     const data = await readToday({ supabase, orgId: "org", isOwner: false }, new Date("2026-12-18T15:00:00Z"));
-    expect(data.actions.ok && data.actions.data.map((a) => a.id)).toEqual(["waiting", "conflicts", "unnamed", "failing"]);
+    expect(data.actions.ok && data.actions.data.map((a) => a.id)).toEqual(["waiting", "conflicts", "unnamed", "review", "failing"]);
     expect(calls.some((c) => c.table === "payments")).toBe(false);
   });
   it("isolates an actions failure and logs only its database code", async () => {
@@ -189,5 +194,45 @@ describe("readToday", () => {
     const { supabase } = client(false, true, fixtures);
     const data = await readToday({ supabase, orgId: "org", isOwner: true }, new Date("2026-12-18T15:00:00Z"));
     expect(data.balances.ok && data.balances.data.map((b) => [b.name, b.currency, b.balanceCents])).toEqual([["Saved", "PEN", 7000], ["Guest", "USD", 4500]]);
+  });
+
+  const now = new Date("2026-12-18T15:00:00Z");
+  const stay = { ...block, period: "[2026-12-18,2026-12-21)" };
+  it("counts a 3-night stay once even when it has a mirror and a shadow (SD-1169)", async () => {
+    const { supabase } = client(false, true, {
+      calendar_blocks: [
+        { ...stay, id: "real", external_uid: "real" },
+        { ...stay, id: "mirror", unit_id: "other", external_uid: "mirror", ical_blocked: true },
+        { ...stay, id: "shadow", unit_id: "other", source: "manual", feed_id: null, external_uid: null },
+      ],
+      stay_details: [{ booking_id: null, feed_id: "feed", external_uid: "real", ref_code: "HMABC12345", guest_name: "Ana" }],
+    });
+    const arriving = await readToday({ supabase, orgId: "org", isOwner: true }, now);
+    expect(arriving.arrivals.ok && arriving.arrivals.data.map((s) => s.id)).toEqual(["real"]);
+    expect(arriving.actions).toEqual({ ok: true, data: [] });
+    const leaving = await readToday({ supabase, orgId: "org", isOwner: true }, new Date("2026-12-21T15:00:00Z"));
+    expect(leaving.departures.ok && leaving.departures.data.map((s) => s.id)).toEqual(["real"]);
+  });
+  it("never lists a known block as an arrival, but keeps the reminder the owner wrote on it", async () => {
+    const { supabase } = client(false, true, {
+      calendar_blocks: [{ ...stay, ical_blocked: true }],
+      stay_details: [{ booking_id: null, feed_id: "feed", external_uid: "uid", note: "Pintar", remind_on: "2026-12-18" }],
+    });
+    const data = await readToday({ supabase, orgId: "org", isOwner: true }, now);
+    expect(data.arrivals).toEqual({ ok: true, data: [] });
+    expect(data.reminders).toMatchObject({ ok: true, data: [{ note: "Pintar", kind: "mirror" }] });
+    expect(data.actions).toEqual({ ok: true, data: [] });
+  });
+  it("asks to review an ambiguous event once, and stops after the owner names it or leaves a note", async () => {
+    const review = async (details: FixtureRow[]) => {
+      const { supabase } = client(false, true, { calendar_blocks: [stay], stay_details: details });
+      const data = await readToday({ supabase, orgId: "org", isOwner: true }, now);
+      expect(data.arrivals).toMatchObject({ ok: true, data: [{ id: "block" }] });
+      return data.actions.ok && data.actions.data.map((a) => [a.id, a.count]);
+    };
+    const saved = { booking_id: null, feed_id: "feed", external_uid: "uid" };
+    expect(await review([])).toEqual([["review", 1]]);
+    expect(await review([{ ...saved, note: "Es un bloqueo" }])).toEqual([]);
+    expect(await review([{ ...saved, guest_name: "Ana" }])).toEqual([]);
   });
 });

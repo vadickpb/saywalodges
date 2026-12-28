@@ -1,9 +1,10 @@
 import { addDays, assertIsoDate, dayOfWeek, monthOf, todayInLima } from "./dates";
 import { BOOKING_CHANNEL_LABEL } from "./calendar";
 import { ICAL_CHANNEL_LABELS } from "./ical-feeds";
+import type { StayKind } from "./stay-kind";
 
 export type TodayStay = {
-  id: string; bookingId: string | null; unit: string; name: string | null;
+  kind: StayKind; id: string; bookingId: string | null; unit: string; name: string | null;
   phone: string | null; guests: number | null; channel: "direct" | keyof typeof ICAL_CHANNEL_LABELS | null;
   checkIn: string; checkOut: string; note: string | null; remindOn: string | null;
 };

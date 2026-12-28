@@ -2,6 +2,7 @@
 
 import "@/lib/security/style-nonce";
 
+import { BlockReasonField } from "@/components/dashboard/block-reason-field";
 import { formatPrice } from "@/lib/domain/rates-management";
 import { useActionState, useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -318,13 +319,15 @@ function RangeForm({ unitId, start, end, onBack, onSaved }: { unitId: string; st
     } catch {
       showCalendarError("No se pudo guardar el bloqueo. Inténtalo de nuevo.");
       const note = formData.get("note");
-      return { ok: false, formError: "No se pudo guardar el bloqueo. Inténtalo de nuevo.", values: { note: typeof note === "string" ? note : "" } };
+      const reason = formData.get("reason");
+      return { ok: false, formError: "No se pudo guardar el bloqueo. Inténtalo de nuevo.", values: { note: typeof note === "string" ? note : "", reason: typeof reason === "string" ? reason : "" } };
     }
   }, { ok: false });
   return <form action={action} className="mt-5 space-y-4">
     <input type="hidden" name="unitId" value={unitId} />
     <input type="hidden" name="start" value={start} />
     <input type="hidden" name="end" value={end} />
+    <BlockReasonField defaultValue={state.values?.reason} />
     <label htmlFor={noteId} className="block text-sm font-medium">Nota (opcional)</label>
     <textarea id={noteId} name="note" defaultValue={state.values?.note} maxLength={500} rows={3} className={`w-full rounded-md border p-3 ${FOCUS}`} />
     {(state.formError || state.errors) && <div role="alert" className="text-sm text-destructive">{state.formError}{Object.values(state.errors ?? {}).flat().map((error, index) => <p key={index}>{error}</p>)}</div>}

@@ -18,7 +18,7 @@ select ok(exists (select 1 from pg_constraint where conname = 'calendar_blocks_n
 -- Catalog assertions catch accidental privilege/search_path regressions.
 select ok((select bool_and(prosecdef and proconfig @> array['search_path=""'])
   from pg_proc where oid in (
-    'public.create_manual_calendar_block(uuid,uuid,date,date,text)'::regprocedure,
+    'public.create_manual_calendar_block(uuid,uuid,date,date,text,text)'::regprocedure,
     'public.delete_manual_calendar_block(uuid,uuid)'::regprocedure)),
   'Both RPCs are SECURITY DEFINER with an empty search_path');
 select ok(not (select prosecdef from pg_proc
