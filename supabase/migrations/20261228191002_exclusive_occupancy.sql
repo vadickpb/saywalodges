@@ -175,6 +175,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
+set lock_timeout = '5s' -- Behind a long writer it gives up (and changes nothing) instead of queueing every new booking after it.
 as $$
 declare
   v_current boolean;
@@ -209,10 +210,16 @@ begin
   end if;
 
   begin -- Subtransaction: with conflicts, everything done here is undone.
+    -- A lapsed hold is not a stay, and the owner cannot delete it: same sweep as the cron. (null: per unit it would take the advisory lock.)
+    perform private.release_expired_holds(null);
     -- An Airbnb "Not available" fully covered by Airbnb blocks of the other units is a mirror, not a second guest (SD-1160): the owner
     -- cannot delete it and the next sync would drop it in this mode. One by one, so two mirrors never cover each other away.
+    -- With a guest name the owner says it IS a stay (SD-1169): it stays and is reported as a conflict.
     for v_mirror in select b.id from public.calendar_blocks b join public.ical_feeds f on f.id = b.feed_id
-       where b.property_id = p_property_id and b.ical_blocked and f.channel = 'airbnb' and upper(b.period) > v_today order by b.id loop
+       where b.property_id = p_property_id and b.ical_blocked and f.channel = 'airbnb' and upper(b.period) > v_today
+         and not exists (select 1 from public.stay_details sd where sd.feed_id = b.feed_id and sd.external_uid = b.external_uid
+           and nullif(btrim(sd.guest_name), '') is not null)
+       order by b.id loop
       delete from public.calendar_blocks m where m.id = v_mirror and not exists (
         select 1 from generate_series(lower(m.period)::timestamp, (upper(m.period) - 1)::timestamp, interval '1 day') n(night)
         where not exists (
@@ -250,8 +257,8 @@ $$;
 revoke all on function public.set_exclusive_occupancy(uuid, uuid, boolean) from public, anon;
 grant execute on function public.set_exclusive_occupancy(uuid, uuid, boolean) to authenticated;
 
--- Same body as 20261219004330_ical_airbnb_mirrors.sql; only v_related changes: in an exclusive property the mirrors of a stay can come from
--- any unit, not just from its combination.
+-- Same body as 20261219004330_ical_airbnb_mirrors.sql with two changes: v_related (in an exclusive property the mirrors of a stay can come
+-- from any unit, not just from its combination) and the sources of a conflict (there, the stay behind a shadow instead of 'manual').
 create or replace function private.finish_ical_sync_core(p_org_id uuid, p_feed_id uuid, p_token uuid, p_events jsonb, p_error text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare f public.ical_feeds%rowtype; e jsonb; s date; d date; prop uuid; sources public.calendar_block_source[];
@@ -348,8 +355,10 @@ begin
           phone_last4 = coalesce(excluded.phone_last4, public.stay_details.phone_last4);
       end if;
     exception when exclusion_violation then
-      select coalesce(array_agg(distinct b.source), '{}'::public.calendar_block_source[]) into sources
-        from public.calendar_blocks b where b.unit_id = f.unit_id and b.period && daterange(s,d,'[)');
+      select coalesce(array_agg(distinct coalesce(origin.source, b.source)), '{}'::public.calendar_block_source[]) into sources
+        from public.calendar_blocks b
+        left join public.calendar_blocks origin on origin.id = b.derived_from and private.unit_is_exclusive(f.unit_id)
+        where b.unit_id = f.unit_id and b.period && daterange(s,d,'[)');
       insert into public.sync_conflicts(org_id, feed_id, external_uid, period, blocking_sources)
       values (f.org_id, f.id, e->>'uid', daterange(s,d,'[)'), sources);
     end;

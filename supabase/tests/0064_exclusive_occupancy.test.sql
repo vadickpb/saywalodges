@@ -142,6 +142,7 @@ select is((select count(*)::int from public.sync_conflicts where org_id = 'ee119
 select is((select x.name from public.calendar_blocks b join u x on x.id = b.unit_id where b.derived_from is null and b.period = daterange(pg_temp.d(40), pg_temp.d(43))), 'A', 'and it is the one that remains');
 select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.event(40, 43))), 'a real reservation on the sibling, same nights');
 select is((select count(*)::int from public.sync_conflicts where org_id = 'ee119100-0000-4000-8000-000000000001'), 1, 'is a conflict, never a double booking');
+select is((select blocking_sources::text from public.sync_conflicts where org_id = 'ee119100-0000-4000-8000-000000000001'), '{ical}', 'and it names the reservation behind the shadow, not a manual block');
 
 -- A mirror longer than the stay is not redundant: undone with the rest.
 select is(pg_temp.switch(false) ->> 'ok', 'true', 'off again');
@@ -150,6 +151,12 @@ select pg_temp.sync('A', jsonb_build_array(pg_temp.event(30, 33), pg_temp.event(
 update saved set v = pg_temp.picture() where k = 'before';
 select is(pg_temp.switch(true) ->> 'total', '1', 'a mirror with an uncovered night is a conflict');
 select is(pg_temp.picture(), (select v from saved where k = 'before'), 'and the redundant mirror dropped on the way is back');
+
+-- The owner wrote a guest on a "Not available": it is a stay, not a mirror.
+insert into public.stay_details(org_id, feed_id, external_uid, guest_name)
+select 'ee119100-0000-4000-8000-000000000001', b.feed_id, b.external_uid, 'Juan' from public.calendar_blocks b join u x on x.feed = b.feed_id
+ where x.name = 'B' and b.period = daterange(pg_temp.d(30), pg_temp.d(33));
+select is(pg_temp.switch(true) ->> 'total', '2', 'a mirror with a guest name is reported, never deleted');
 
 select * from finish();
 rollback;
