@@ -50,7 +50,7 @@ export default async function CalendarFeedsPage() {
             const url = exportUrl(host, f.exportToken);
             const label = `${unitName.get(f.unitId) ?? "Casa"} · ${ICAL_CHANNEL_LABELS[f.channel]}`;
             return (
-              <li key={f.id}>
+              <li key={f.id} id={`feed-${f.id}`} className="scroll-mt-20">
                 <Card>
                   <CardContent className="flex flex-col gap-2 py-3">
                     <p className="font-medium text-foreground">{label}</p>

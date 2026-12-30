@@ -9,7 +9,7 @@ import { log } from "@/lib/log";
 const block = { id: "block", booking_id: null, source: "ical", feed_id: "feed", external_uid: "uid", unit_id: "unit", period: "[2026-12-18,2026-12-19)" };
 type FixtureRow = Record<string, unknown>;
 // Apply the filters to fixtures as well as recording them, so counts test which records qualify.
-function client(failReminders = false, owner = true, fixtures: Record<string, FixtureRow[]> = {}, failure?: "actions" | "balances") {
+function client(failReminders = false, owner = true, fixtures: Record<string, FixtureRow[]> = {}, failure?: "actions" | "balances" | "feeds" | "conflicts") {
   const calls: { table: string; method: string; args: unknown[] }[] = [];
   const from = (table: string) => {
     let head = false;
@@ -48,7 +48,9 @@ function client(failReminders = false, owner = true, fixtures: Record<string, Fi
         let data: FixtureRow[] = fixtures[table] ?? (table === "calendar_blocks" ? [block] : table === "units" ? [{ id: "unit", name: "Villa" }] : table === "ical_feeds" ? (owner ? [{ id: "feed", channel: "airbnb" }] : []) : []);
         data = data.filter((row) => filters.every((filter) => filter(row)));
         if (selection.includes("payments!inner")) data = data.filter((row) => fixtures.payments?.some((p) => p.booking_id === row.id && p.status === "pending_review"));
-        const failed = (failReminders && reminder) || (failure === "actions" && table === "sync_conflicts") || (failure === "balances" && table === "bookings" && selection.includes("units(name)"));
+        const failed = (failReminders && reminder) || (failure === "actions" && table === "bookings" && head)
+          || (failure === "feeds" && table === "ical_feeds" && selection.includes("last_synced_at"))
+          || (failure === "conflicts" && table === "sync_conflicts") || (failure === "balances" && table === "bookings" && selection.includes("units(name)"));
         return Promise.resolve({ data: head ? null : data.slice(start, end + 1), count: data.length, error: failed ? { code: "42501", message: "private database detail" } : null }).then(resolve);
       },
     };
@@ -74,6 +76,8 @@ describe("readToday", () => {
     const { supabase, calls } = client(false, false);
     const data = await readToday({ supabase, orgId: "org", isOwner: false }, new Date("2026-12-18T15:00:00Z"));
     expect(data.isOwner).toBe(false);
+    expect(data.calendarAlerts).toBeNull();
+    expect(calls.some((c) => c.table === "sync_conflicts")).toBe(false);
     expect(calls.some((c) => c.method === "select" && String(c.args[0]).includes("payments!inner"))).toBe(false);
     expect(calls.some((c) => c.table === "payments")).toBe(false);
     expect(calls.some((c) => c.method === "gte" && c.args[0] === "check_out")).toBe(false);
@@ -120,7 +124,6 @@ describe("readToday", () => {
       { id: "cancelled", status: "cancelled", expires_at: "2026-12-19T15:00:00Z" },
     ],
     payments: [{ booking_id: "review", status: "pending_review" }, { booking_id: "direct", status: "pending_review" }],
-    sync_conflicts: [{ id: "c1" }, { id: "c2" }],
     ical_feeds: [{ id: "feed", channel: "airbnb", last_error: "SYNC_FAILED" }, { id: "other", channel: "booking", last_error: null }],
     calendar_blocks: [
       { ...block, id: "later", external_uid: "later", period: "[2027-01-04,2027-01-06)" },
@@ -145,21 +148,17 @@ describe("readToday", () => {
     expect(data.actions).toEqual({ ok: true, data: [
       { id: "vouchers", count: 1, label: "1 comprobantes por revisar", href: "/app/bookings?estado=needs_review" },
       { id: "waiting", count: 3, label: "3 reservas esperando pago", href: "/app/bookings?estado=pending_payment" },
-      { id: "conflicts", count: 2, label: "2 conflictos de calendario", href: "/app/calendar/feeds" },
       { id: "unnamed", count: 2, label: "2 reservas de Airbnb sin nombre (próximos 30 días)", href: "/app/calendar?month=2027-01" },
       { id: "review", count: 1, label: "1 fecha importada por revisar: ¿reserva o bloqueo? (próximos 30 días)", href: "/app/calendar?month=2027-01" },
-      { id: "failing", count: 1, label: "1 calendarios con error de sincronización", href: "/app/calendar/feeds" },
     ] });
     const feedCalls = calls.filter((c) => c.table === "ical_feeds");
     expect(JSON.stringify(feedCalls)).not.toContain("failing_since");
-    expect(feedCalls).toContainEqual({ table: "ical_feeds", method: "not", args: ["last_error", "is", null] });
-    expect(feedCalls.filter((c) => c.method === "select").every((c) => ["id", "id, channel"].includes(String(c.args[0])))).toBe(true);
     expect(calls.filter((c) => c.method === "select").every((c) => !String(c.args[0]).includes("*"))).toBe(true);
   });
   it("omits vouchers for staff even when a reviewable voucher exists", async () => {
     const { supabase, calls } = client(false, false, actionFixtures());
     const data = await readToday({ supabase, orgId: "org", isOwner: false }, new Date("2026-12-18T15:00:00Z"));
-    expect(data.actions.ok && data.actions.data.map((a) => a.id)).toEqual(["waiting", "conflicts", "unnamed", "review", "failing"]);
+    expect(data.actions.ok && data.actions.data.map((a) => a.id)).toEqual(["waiting", "unnamed", "review"]);
     expect(calls.some((c) => c.table === "payments")).toBe(false);
   });
   it("isolates an actions failure and logs only its database code", async () => {
@@ -197,6 +196,72 @@ describe("readToday", () => {
   });
 
   const now = new Date("2026-12-18T15:00:00Z");
+  const feed = {
+    id: "feed", channel: "airbnb", units: { name: "Villa" }, import_url: "secret-url",
+    created_at: "2026-12-17T15:00:00Z", last_synced_at: "2026-12-18T12:59:59Z", last_error: null,
+  };
+  const conflict = { feed_id: "feed", ical_feeds: { unit_id: "unit" }, period: "[2027-01-02,2027-01-03)" };
+
+  it("flags imports strictly beyond two hours and preserves the last successful timestamp", async () => {
+    const { supabase, calls } = client(false, true, {
+      ical_feeds: [
+        feed,
+        { ...feed, id: "boundary", last_synced_at: "2026-12-18T13:00:00Z" },
+        { ...feed, id: "export", import_url: null },
+        { ...feed, id: "never", last_synced_at: null },
+        { ...feed, id: "new", created_at: "2026-12-18T14:00:00Z", last_synced_at: null },
+        { ...feed, id: "failed", last_synced_at: "2026-12-18T14:00:00Z", last_error: "NETWORK" },
+      ],
+    });
+    const { calendarAlerts } = await readToday({ supabase, orgId: "org", isOwner: true }, now);
+    expect(calendarAlerts?.feeds).toMatchObject({ ok: true, data: [
+      { id: "feed", isStale: true, lastSyncedAt: "2026-12-18T12:59:59Z", unitName: "Villa" },
+      { id: "boundary", isStale: false },
+      { id: "never", isStale: true, lastSyncedAt: null },
+      { id: "new", isStale: false, lastSyncedAt: null },
+      { id: "failed", isStale: false, errorCode: "NETWORK" },
+    ] });
+    expect(JSON.stringify(calendarAlerts)).not.toContain("secret-url");
+    expect(calls.filter((c) => c.table === "ical_feeds" && c.method === "select")
+      .every((c) => !String(c.args[0]).includes("import_url") && !String(c.args[0]).includes("export_token"))).toBe(true);
+  });
+
+  it("groups three conflicts into one notice per feed while keeping each distinct date", async () => {
+    const { supabase } = client(false, true, {
+      ical_feeds: [feed],
+      sync_conflicts: [
+        { ...conflict, id: "a" },
+        { ...conflict, id: "b", period: "[2026-12-31,2027-01-03)" },
+        { ...conflict, id: "c" },
+        { ...conflict, id: "d", feed_id: "other", ical_feeds: { unit_id: "other-unit" } },
+      ],
+    });
+    const { calendarAlerts } = await readToday({ supabase, orgId: "org", isOwner: true }, now);
+    expect(calendarAlerts?.conflicts).toEqual({ ok: true, data: [
+      { feedId: "feed", unitId: "unit", count: 3, dates: ["2026-12-31", "2027-01-02"] },
+      { feedId: "other", unitId: "other-unit", count: 1, dates: ["2027-01-02"] },
+    ] });
+  });
+
+  it("links to the first occupied night when a conflict starts in an earlier month", async () => {
+    const { supabase } = client(false, true, {
+      ical_feeds: [feed],
+      sync_conflicts: [{ ...conflict, period: "[2026-12-30,2027-01-04)" }],
+      calendar_blocks: [{ ...block, source: "manual", period: "[2027-01-02,2027-01-03)" }],
+    });
+    const { calendarAlerts } = await readToday({ supabase, orgId: "org", isOwner: true }, now);
+    expect(calendarAlerts?.conflicts).toMatchObject({ ok: true, data: [{ dates: ["2027-01-02"] }] });
+  });
+
+  it.each(["feeds", "conflicts"] as const)("reports a %s failure without hiding the other alert data", async (failure) => {
+    const { supabase } = client(false, true, { ical_feeds: [feed], sync_conflicts: [conflict] }, failure);
+    const data = await readToday({ supabase, orgId: "org", isOwner: true }, now);
+    expect(data.calendarAlerts?.[failure]).toEqual({ ok: false });
+    expect(data.calendarAlerts?.[failure === "feeds" ? "conflicts" : "feeds"]).toMatchObject({ ok: true, data: [expect.any(Object)] });
+    expect(data.actions.ok).toBe(true);
+    expect(log).toHaveBeenCalledWith("error", "today.read_failed", { outcome: failure, code: "42501" });
+  });
+
   const stay = { ...block, period: "[2026-12-18,2026-12-21)" };
   it("counts a 3-night stay once even when it has a mirror and a shadow (SD-1169)", async () => {
     const { supabase } = client(false, true, {

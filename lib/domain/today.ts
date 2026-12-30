@@ -11,7 +11,14 @@ export type TodayStay = {
 export type TodayBalance = TodayStay & { currency: "PEN" | "USD"; balanceCents: number };
 export type TodayAction = { id: string; count: number; label: string; href: string };
 export type Section<T> = { ok: true; data: T } | { ok: false };
+export type TodayFeed = {
+  id: string; unitName: string | null; channel: keyof typeof ICAL_CHANNEL_LABELS;
+  lastSyncedAt: string | null; errorCode: string | null; isStale: boolean;
+};
+export type TodayConflictGroup = { feedId: string; unitId: string; count: number; dates: string[] };
+export type TodayCalendarAlerts = { feeds: Section<TodayFeed[]>; conflicts: Section<TodayConflictGroup[]> };
 export type TodayData = {
+  calendarAlerts: TodayCalendarAlerts | null;
   today: string; isOwner: boolean; actions: Section<TodayAction[]>;
   arrivals: Section<TodayStay[]>; departures: Section<TodayStay[]>;
   reminders: Section<TodayStay[]>; balances: Section<TodayBalance[]>;
