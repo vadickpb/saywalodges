@@ -126,20 +126,20 @@ Congelado: no entran funciones nuevas hasta cerrar este lote.
 | SD-1165 | «Importar movimientos» reconoce un CSV de Airbnb y lo deriva al importador de Airbnb | Claude | hecho (#196) |
 | SD-1166 | Airbnb por cobrar persistente, pagado anual y entrada Importar única | Codex | hecho (#198); migración desplegada; falta importar pendientes en producción |
 
-## Lote 17 · Calendario confiable y Hoy sin falsos avisos (propuesto 2026-12-28)
+## Lote 17 · Calendario confiable y Hoy sin falsos avisos (cerrado 2026-12-30)
 
 Meta: ningún bloqueo genera llegadas ni cobros, y Hoy avisa de cada calendario atrasado. Demo: un «Not available» de
 Airbnb no aparece como llegada; un feed detenido 2 h muestra alerta con hora y botón. Detalle: roadmap, fase 15.
 
 | Ticket | Qué | Quién | Estado |
 |---|---|---|---|
-| SD-1167 | Plan de operación en lotes 17–24 | Claude | PR |
-| SD-1168 | Matriz de exclusividad y retraso de cada canal | Claude + dueño | pendiente |
-| SD-1191 | Alquiler exclusivo: cualquier unidad ocupa toda la propiedad | Claude | PR; tras el deploy, el dueño lo activa en Ajustes |
-| SD-1192 | Eco de cancelación en Airbnb y tramos de un «Not available» | Claude | PR |
-| SD-1169 | Clasificar bloques y contar cada estadía una vez | Claude | pendiente |
-| SD-1170 | Alertas accionables de sincronización y conflictos | Codex | pendiente (tras SD-1169) |
-| SD-1171 | Línea base de tiempos en móvil | Dueño + Claude | pendiente |
+| SD-1167 | Plan de operación en lotes 17–24 | Claude | hecho (#199) |
+| SD-1168 | Matriz de exclusividad y retraso de cada canal | Claude + dueño | hecho (#201); el dueño mide retrasos en `docs/operacion/canales.md` |
+| SD-1191 | Alquiler exclusivo: cualquier unidad ocupa toda la propiedad | Claude | hecho (#204); tras el deploy, el dueño lo activa en Ajustes |
+| SD-1192 | Eco de cancelación en Airbnb y tramos de un «Not available» | Claude | hecho (#205); falta probar si Booking reexporta lo importado |
+| SD-1169 | Clasificar bloques y contar cada estadía una vez | Claude | hecho (#202), desplegado y verificado por el dueño |
+| SD-1170 | Alertas accionables de sincronización y conflictos | Codex | hecho (#203) |
+| SD-1171 | Línea base de tiempos en móvil | Dueño + Claude | hecho (#200); el dueño completa la columna «Antes» |
 
 ## Lotes 18–24 · Operación de Saywa (títulos; se detallan al aprobar)
 
