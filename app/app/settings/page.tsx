@@ -1,4 +1,7 @@
 import { isActiveOrgOwner, listPaymentAccounts } from "@/lib/dal/payment-accounts";
+import { getExclusiveOccupancy } from "@/lib/dal/exclusive-occupancy";
+import { exclusiveOccupancyDictionary } from "@/dictionaries/exclusive-occupancy";
+import { ExclusiveOccupancy } from "@/components/dashboard/exclusive-occupancy";
 import { PaymentAccounts } from "@/components/dashboard/payment-accounts";
 import { SettingsHub } from "@/components/dashboard/settings-hub";
 import { disabledNavHrefs } from "@/lib/modules";
@@ -19,10 +22,11 @@ export default async function SettingsPage() {
       </div>
     );
   }
-  const accounts = await listPaymentAccounts();
+  const [accounts, exclusive] = await Promise.all([listPaymentAccounts(), getExclusiveOccupancy()]);
   return (
     <div className="space-y-6">
       <SettingsHub hiddenHrefs={disabledNavHrefs()} isOwner={true} />
+      <section id="exclusive-occupancy" className="scroll-mt-6"><ExclusiveOccupancy enabled={exclusive} text={exclusiveOccupancyDictionary.es} lang="es" /></section>
       <section id="payment-accounts" className="scroll-mt-6"><PaymentAccounts accounts={accounts} /></section>
     </div>
   );

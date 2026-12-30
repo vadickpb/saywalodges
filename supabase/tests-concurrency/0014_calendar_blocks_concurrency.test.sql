@@ -8,6 +8,7 @@
 --   -> variant: A rolls back instead: B wins, still one block.
 --   -> adjacent dates (check-out = check-in) do not wait at all.
 --   -> two simultaneous unsynchronised attempts: exactly one winner, one 23P01.
+--   -> SD-1191: the same between DIFFERENT units of an exclusive property, plus switching the mode on while somebody books.
 -- Both sessions run as the Saywa owner (role authenticated) through the real RPC.
 --
 -- Run with python3 scripts/test-calendar-concurrency.py (also a required CI step).
@@ -17,7 +18,7 @@
 -- The runner validates TAP, bounds runtime and cleans fixtures/extensions on failure.
 -- NEVER run against a remote database: the test commits real rows.
 set search_path = public, extensions;
-select plan(21);
+select plan(32);
 
 create temp table had_dblink as select exists (select 1 from pg_extension where extname = 'dblink') as had;
 create extension if not exists dblink with schema extensions;
@@ -178,6 +179,62 @@ select is((select count(*)::int from public.calendar_blocks
 select is((select source::text from public.calendar_blocks
   where unit_id = 'ee301002-0000-4000-8000-000000000001' and note = 'source race'),
   'booking', 'The privileged source change is preserved');
+
+-- ─── Scenario 6 (SD-1191): sibling units of an exclusive property ───────────
+-- Own organization: the runner deletes it as well if this file fails.
+delete from public.organizations where id = 'ee301002-0000-4000-8000-0000000000e0';
+insert into public.organizations (id, name) values ('ee301002-0000-4000-8000-0000000000e0', 'Concurrency exclusive');
+insert into public.memberships (org_id, user_id, role) values ('ee301002-0000-4000-8000-0000000000e0', 'a3b45db1-7c15-4528-a4ba-be625665fb6d', 'owner');
+insert into public.properties (id, org_id, slug, subdomain, name, whatsapp_number) values
+  ('ee301002-0000-4000-8000-0000000000e1', 'ee301002-0000-4000-8000-0000000000e0', 'concurrency-exclusive', 'concurrency-exclusive', 'Concurrency', '51999999999');
+insert into public.units (id, org_id, property_id, name, kind, max_guests, included_guests)
+select ('ee301002-0000-4000-8000-0000000000' || k)::uuid, 'ee301002-0000-4000-8000-0000000000e0', 'ee301002-0000-4000-8000-0000000000e1', k, 'entire_place', 2, 1
+  from unnest(array['e2', 'e3']) k;
+select extensions.dblink_exec('sess_a', 'set role authenticated');
+
+-- 6a. The mode is switched on while a booking of unit e2 is being written: it waits, then covers it.
+select extensions.dblink_exec('sess_a', 'begin');
+select extensions.dblink_exec('sess_a', $do$do $b$ begin perform public.create_manual_calendar_block(
+  'ee301002-0000-4000-8000-0000000000e0', 'ee301002-0000-4000-8000-0000000000e2', '2098-01-10', '2098-01-15', 'before the mode'); end $b$$do$);
+select extensions.dblink_send_query('sess_b', $$select public.set_exclusive_occupancy(
+  'ee301002-0000-4000-8000-0000000000e0', 'ee301002-0000-4000-8000-0000000000e1', true) ->> 'ok'$$);
+select ok(pg_temp.wait_until_b_blocked(), 'Switching the mode on waits for the block being written');
+select extensions.dblink_exec('sess_a', 'commit');
+select is((select ok from extensions.dblink_get_result('sess_b') as t(ok text)), 'true', 'Then it is switched on');
+select count(*) from extensions.dblink_get_result('sess_b', false) as t(ok text);
+select is((select count(*)::int from public.calendar_blocks where unit_id = 'ee301002-0000-4000-8000-0000000000e3' and period = '[2098-01-10,2098-01-15)'), 1,
+  'and that block occupies the sibling too');
+
+-- 6b. Overlapping blocks on two different units: the second waits and loses with 23P01.
+select extensions.dblink_exec('sess_a', 'begin');
+select extensions.dblink_exec('sess_a', $do$do $b$ begin perform public.create_manual_calendar_block(
+  'ee301002-0000-4000-8000-0000000000e0', 'ee301002-0000-4000-8000-0000000000e2', '2098-03-10', '2098-03-15', 'winner'); end $b$$do$);
+select extensions.dblink_send_query('sess_b', $$select public.create_manual_calendar_block(
+  'ee301002-0000-4000-8000-0000000000e0', 'ee301002-0000-4000-8000-0000000000e3', '2098-03-12', '2098-03-17', 'loser')$$);
+select ok(pg_temp.wait_until_b_blocked(), 'A block on the sibling waits for the uncommitted one');
+select extensions.dblink_exec('sess_a', 'commit');
+select throws_ok($$select * from extensions.dblink_get_result('sess_b') as t(id uuid)$$, '23P01', null, 'and fails with exclusion_violation');
+select count(*) from extensions.dblink_get_result('sess_b', false) as t(id uuid);
+select is((select count(*)::int from public.calendar_blocks where property_id = 'ee301002-0000-4000-8000-0000000000e1' and derived_from is null and period && '[2098-03-01,2098-04-01)'), 1,
+  'Exactly one stay exists in the whole property');
+
+-- 6c. Delete then insert, as an iCal sync does, against a block on the sibling over the freed dates: no deadlock.
+select extensions.dblink_exec('sess_a', 'reset role');
+select extensions.dblink_exec('sess_a', 'begin');
+select extensions.dblink_exec('sess_a', $$delete from public.calendar_blocks where note = 'winner' and unit_id = 'ee301002-0000-4000-8000-0000000000e2'$$);
+select extensions.dblink_send_query('sess_b', $$select public.create_manual_calendar_block(
+  'ee301002-0000-4000-8000-0000000000e0', 'ee301002-0000-4000-8000-0000000000e3', '2098-03-12', '2098-03-17', 'takes the freed dates')$$);
+select ok(pg_temp.wait_until_b_blocked(), 'The sibling waits for the delete');
+select is(extensions.dblink_exec('sess_a', $$insert into public.calendar_blocks (org_id, property_id, unit_id, period, source, note) values
+  ('ee301002-0000-4000-8000-0000000000e0', 'ee301002-0000-4000-8000-0000000000e1', 'ee301002-0000-4000-8000-0000000000e2', '[2098-05-10,2098-05-15)', 'manual', 'moved')$$),
+  'INSERT 0 1', 'The first session writes the new dates without a deadlock');
+select extensions.dblink_exec('sess_a', 'commit');
+select ok((select id is not null from extensions.dblink_get_result('sess_b') as t(id uuid)), 'and the sibling gets the freed ones');
+select count(*) from extensions.dblink_get_result('sess_b', false) as t(id uuid);
+select is((select count(*)::int from public.calendar_blocks where property_id = 'ee301002-0000-4000-8000-0000000000e1' and derived_from is not null), 3,
+  'Every stay has its shadow on the other unit');
+delete from public.organizations where id = 'ee301002-0000-4000-8000-0000000000e0';
+select is((select count(*)::int from public.calendar_blocks where property_id = 'ee301002-0000-4000-8000-0000000000e1'), 0, 'Exclusive fixture removed');
 
 -- ─── Cleanup ────────────────────────────────────────────────────────────────
 select extensions.dblink_disconnect('sess_a');
