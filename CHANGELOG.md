@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.2.0](https://github.com/vadickpb/saywalodges/compare/v1.1.0...v1.2.0) (2026-12-30)
+
+
+### Funciones
+
+* **finance:** persist Airbnb receivables and unify imports ([#198](https://github.com/vadickpb/saywalodges/issues/198)) ([f34fd5b](https://github.com/vadickpb/saywalodges/commit/f34fd5bcd4b315f3f8ad47c8fd7c85616fba0caf))
+* **today:** show actionable calendar sync alerts ([#203](https://github.com/vadickpb/saywalodges/issues/203)) ([7a818b6](https://github.com/vadickpb/saywalodges/commit/7a818b6725ddb0e8bff75e6103ac966ed5203f16))
+
+
+### Correcciones
+
+* **availability:** exclusive rental per property (SD-1191) ([#204](https://github.com/vadickpb/saywalodges/issues/204)) ([fbc67a0](https://github.com/vadickpb/saywalodges/commit/fbc67a08853423f67ef44bb98888cb06ea4a64d2))
+* **availability:** stop cancellation echoes and keep split events as one stay (SD-1192) ([#205](https://github.com/vadickpb/saywalodges/issues/205)) ([3370056](https://github.com/vadickpb/saywalodges/commit/3370056bf1c57962a8125e6c73bb0bf56834a42f))
+* **calendar:** classify blocks and count each stay once (SD-1169) ([#202](https://github.com/vadickpb/saywalodges/issues/202)) ([fa83b15](https://github.com/vadickpb/saywalodges/commit/fa83b1555f6a470d2c39575f9e3286befdfa3e7a))
+* **finance:** send Airbnb CSVs from the movements importer to the Airbnb importer ([#196](https://github.com/vadickpb/saywalodges/issues/196)) ([58d4bc0](https://github.com/vadickpb/saywalodges/commit/58d4bc04302be183d9ce021ccefa93cde24f41b8))
+
 ## [1.1.0](https://github.com/vadickpb/saywalodges/compare/v1.0.0...v1.1.0) (2026-12-22)
 
 
