@@ -205,11 +205,11 @@ export function AirbnbCalendar({
             const selected = !!highlighted && (date === highlighted.start || (highlighted.end !== null && date > highlighted.start && date <= highlighted.end));
             const departure = highlighted?.end === date;
             const label = block ? `${calendarBlockLabel(block, unit.name, { inviteGuestName: true })} · ${block.start} → ${block.end} (salida libre)` : `${unit.name} · Libre`;
-            return <button key={date} type="button" data-date={date} data-shadow={block?.derived ?? false} tabIndex={date === tabDate ? 0 : -1}
+            return <button key={date} id={`day-${date}`} type="button" data-date={date} data-shadow={block?.derived ?? false} tabIndex={date === tabDate ? 0 : -1}
               aria-pressed={selected}
               aria-label={`${date}: ${label}${block ? ". Ver detalle" : typeof prices[date] === "number" ? `, ${formatPrice(prices[date], currency)} por noche` : ""}${departure ? ". Salida libre del rango seleccionado" : ""}`}
               title={`${date}: ${label}`}
-              className={`relative flex min-h-24 min-w-11 flex-col items-stretch p-1.5 text-left text-sm sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"} ${FOCUS} ${selected ? "bg-foreground/10" : block?.derived ? calendarBlockVisual(block).cell : "bg-background hover:bg-muted/40"} ${selected && block?.derived ? "calendar-shadow" : ""} ${selected && (date === highlighted?.start || departure) ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
+              className={`relative flex min-h-24 min-w-11 scroll-mt-20 target:ring-2 target:ring-inset target:ring-foreground flex-col items-stretch p-1.5 text-left text-sm sm:min-h-28 ${weekIndex === m.weeks.length - 1 ? "" : "border-b"} ${col === 6 ? "" : "border-r"} ${FOCUS} ${selected ? "bg-foreground/10" : block?.derived ? calendarBlockVisual(block).cell : "bg-background hover:bg-muted/40"} ${selected && block?.derived ? "calendar-shadow" : ""} ${selected && (date === highlighted?.start || departure) ? "z-10 ring-2 ring-foreground ring-inset" : ""}`}
               onFocus={() => setFocused(date)}
               onKeyDown={(event) => {
                 const target = calendarKeyboardDate(date, event.key);

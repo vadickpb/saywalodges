@@ -2820,14 +2820,14 @@ Claude · Dep: — · 1 migración
   estadía de 3 noches cuenta una vez aunque tenga espejo · [ ] un evento ambiguo sigue bloqueando y pide revisión una sola vez.
 - **Regresión**: `lib/dal/today.test.ts`, pgTAP del resumen diario y de espejos (SD-1160).
 
-### [ ] SD-1170 · feat(today): alertas accionables de sincronización y conflictos
+### [x] SD-1170 · feat(today): alertas accionables de sincronización y conflictos
 Codex · Dep: SD-1169
 - **Problema**: Hoy cuenta feeds con `last_error` (`lib/dal/today.ts:136`) pero no detecta una lectura atrasada sin
   error, no dice cuándo fue la última correcta ni lleva al problema; los avisos repetidos no se agrupan.
 - **Alcance**: tarjeta de alertas con `last_synced_at` por calendario, atraso > 2 h, conflictos con enlace a la fecha
   en Calendario y «no pudimos leer X» si falla una consulta; avisos agrupados por causa.
-- **Criterios**: [ ] un feed sin lectura correcta > 2 h muestra hora y botón al problema · [ ] 3 conflictos del mismo
-  feed → 1 aviso · [ ] una consulta fallida muestra error, nunca «todo en orden».
+- **Criterios**: [x] un feed sin lectura correcta > 2 h muestra hora y botón al problema · [x] 3 conflictos del mismo
+  feed → 1 aviso · [x] una consulta fallida muestra error, nunca «todo en orden».
 - **Regresión**: `lib/dal/today.test.ts`, `lib/dal/system-status.test.ts`.
 
 ### [ ] SD-1171 · docs(ops): línea base de tiempos y pasos en móvil

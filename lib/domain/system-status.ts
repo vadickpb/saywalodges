@@ -1,3 +1,5 @@
+import { calendarImportError, calendarStatusDictionary } from "@/dictionaries/calendar-status";
+
 export type StatusTone = "green" | "amber" | "red" | "gray";
 export type StatusRow = { id: string; title: string; tone: StatusTone; meaning: string; steps: string[]; href?: string; unavailable?: boolean };
 export type Check<T> = { ok: true; data: T } | { ok: false };
@@ -23,10 +25,6 @@ const EMAIL_REASONS = {
   invalid_reply_to: "Tus huéspedes no reciben correos porque la dirección de respuesta no es válida.",
   simulate_in_production: "Tus huéspedes no reciben correos porque está activada la simulación en producción.",
 };
-const FEED_ERRORS: Record<string, string> = {
-  URL: "El enlace del calendario no está permitido.", NETWORK: "No se pudo descargar el calendario.",
-  SIZE: "El calendario supera el tamaño permitido.", FORMAT: "El formato del calendario no es válido.",
-};
 const FEED_STEPS = ["Revisa el enlace iCal en Ajustes → Canales.", "Si todos están viejos, el sincronizador automático no corre: revisa GitHub → Actions → Scheduled crons y los secrets CRON_URL / CRON_SECRET."];
 function unavailable(id: string, title: string): StatusRow {
   return { id, title, tone: "amber", unavailable: true, meaning: "No se pudo comprobar", steps: ["Actualiza esta página; si sigue igual, pide al administrador que revise Vercel → Logs."] };
@@ -40,7 +38,7 @@ export function evaluateSystemStatus(input: SystemStatusInput, now: number): Sta
     steps: email.data.mode === "resend" ? ["Si no llega un correo, revisa Resend → Logs y que el dominio esté Verified."] : [...EMAIL_STEPS, ...(email.data.mode === "simulate" || email.data.reason === "simulate_in_production" ? ["En esas variables cambia EMAIL_MODE a resend y vuelve a desplegar."] : []), ...(email.data.mode === "disabled" && email.data.reason === "invalid_reply_to" ? ["Corrige EMAIL_REPLY_TO con una dirección de correo válida y vuelve a desplegar."] : [])],
   });
   if (!input.feeds.ok) rows.push(unavailable("feeds", "Sincronización de calendarios (Airbnb/Booking)"));
-  else if (!input.feeds.data.length) rows.push({ id: "feeds", title: "Sincronización de calendarios (Airbnb/Booking)", tone: "gray", meaning: "No hay calendarios externos conectados para importar reservas.", steps: [FEED_STEPS[0]], href: "/app/calendar/feeds" });
+  else if (!input.feeds.data.length) rows.push({ id: "feeds", title: "Sincronización de calendarios (Airbnb/Booking)", tone: "gray", meaning: calendarStatusDictionary.es.noFeeds, steps: [FEED_STEPS[0]], href: "/app/calendar/feeds" });
   else input.feeds.data.forEach((feed) => {
     const age = feed.last_synced_at ? now - Date.parse(feed.last_synced_at) : Infinity;
     const hasError = feed.last_error !== null;
@@ -50,7 +48,7 @@ export function evaluateSystemStatus(input: SystemStatusInput, now: number): Sta
     const channels: Record<string, string> = { airbnb: "Airbnb", booking: "Booking", vrbo: "Vrbo" };
     const channel = Object.hasOwn(channels, feed.channel) ? channels[feed.channel] : "Canal externo";
     rows.push({ id: `feed-${feed.id}`, title: `Sincronización de calendarios · ${channel} · ${feed.unitName}`, tone,
-      meaning: hasError ? (Object.hasOwn(FEED_ERRORS, feed.last_error ?? "") ? FEED_ERRORS[feed.last_error ?? ""] : "No se pudo importar el calendario.") : awaitingFirstSync ? "Esperando la primera sincronización" : tone === "green" ? "Las reservas del canal se han actualizado en los últimos 40 minutos." : tone === "amber" ? "Las reservas del canal llevan más de 40 minutos sin actualizarse." : "Las reservas del canal no se están actualizando; podrías ofrecer noches ya ocupadas.",
+      meaning: hasError ? calendarImportError(feed.last_error ?? "", "es") : awaitingFirstSync ? "Esperando la primera sincronización" : tone === "green" ? "Las reservas del canal se han actualizado en los últimos 40 minutos." : tone === "amber" ? "Las reservas del canal llevan más de 40 minutos sin actualizarse." : "Las reservas del canal no se están actualizando; podrías ofrecer noches ya ocupadas.",
       steps: FEED_STEPS, href: "/app/calendar/feeds" });
   });
   rows.push(!input.conflicts.ok ? unavailable("conflicts", "Conflictos de calendario") : { id: "conflicts", title: "Conflictos de calendario", tone: input.conflicts.data > 0 ? "amber" : "green", meaning: input.conflicts.data > 0 ? `Hay ${input.conflicts.data} conflictos entre fechas ocupadas que debes revisar.` : "No hay conflictos pendientes entre los calendarios.", steps: ["Abre Ajustes → Canales y revisa las fechas de cada conflicto."], href: "/app/calendar/feeds" });

@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { CalendarAlerts } from "./calendar-alerts";
 import { SystemStatusBanner } from "./system-status-banner";
+import { calendarStatusDictionary } from "@/dictionaries/calendar-status";
 import { Suspense, type ReactNode } from "react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { BookingBadge } from "@/components/dashboard/booking-badge";
@@ -36,18 +38,23 @@ function Movements({ title, section, today, field, empty }: { title: string; sec
 }
 
 export function TodayDashboard({ data }: { data: TodayData }) {
+  const lang = "es";
+  const t = calendarStatusDictionary[lang];
   return <div className="space-y-6">
     <h1 className="text-2xl font-semibold tracking-tight">{todayTitle(data.today)}</h1>
     {data.isOwner && <Suspense fallback={null}><SystemStatusBanner /></Suspense>}
     <div className="grid items-start gap-6 md:grid-cols-2">
       <TodaySection title="Pendientes">
-        {!data.actions.ok ? <p className="text-sm text-muted-foreground">{ERROR}</p> : allClear(data.actions) ? <p className="text-sm">Todo al día ✓</p> :
+        {!data.actions.ok ? <p className="text-sm text-muted-foreground">{ERROR}</p> : allClear(data.actions) ? <p className="text-sm">{t.noPendingBookings}</p> :
           <ul className="space-y-3">{data.actions.data.map((action) => <li key={action.id}><Link className="flex min-h-11 items-center justify-between gap-3 rounded-lg border p-4 font-medium hover:bg-muted/50 focus-visible:outline-2" href={action.href}><span>{action.label}</span><span aria-hidden="true">→</span></Link></li>)}</ul>}
       </TodaySection>
       <div className="space-y-6">
         <Movements title="Llegadas" section={data.arrivals} today={data.today} field="checkIn" empty="Sin llegadas hoy ni mañana" />
         <Movements title="Salidas" section={data.departures} today={data.today} field="checkOut" empty="Sin salidas hoy ni mañana" />
       </div>
+      {data.calendarAlerts && <div className="md:col-span-2"><TodaySection title={t.title}>
+        <CalendarAlerts alerts={data.calendarAlerts} lang={lang} />
+      </TodaySection></div>}
       <div className="md:col-span-2"><TodaySection title="Recordatorios de hoy">
         {!data.reminders.ok ? <p className="text-sm text-muted-foreground">{ERROR}</p> : !data.reminders.data.length ? <p className="text-sm text-muted-foreground">Sin recordatorios hoy</p> :
           <ul>{data.reminders.data.map((stay) => <StayRow key={stay.id} stay={stay} note />)}</ul>}
