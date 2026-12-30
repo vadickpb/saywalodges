@@ -298,6 +298,10 @@ describe("informational rows and pieces (SD-1192)", () => {
     const otherUnit = { ...shadow, id: "other", unitId: "a" };
     expect(arrangeInformational([shadow, longer, otherUnit, info, { ...base, id: "real" }]).map((b) => b.id)).toEqual(["real", "info", "longer", "other"]);
   });
+  it("paints the note over a longer shadow", () => {
+    const week = monthWeeks("2027-01")[2]; // Mon 11 .. Sun 17
+    expect(weekBars([info, { ...shadow, id: "longer", end: "2027-01-16" }], week).map((bar) => bar.block.id)).toEqual(["longer", "info"]);
+  });
   it("asks for the guest name only once", () => {
     expect(calendarNeedsGuestName({ ...base, id: "1", channel: "airbnb" })).toBe(true);
     expect(calendarNeedsGuestName({ ...base, id: "2", channel: "airbnb", piece: true })).toBe(false);

@@ -205,7 +205,7 @@ export function monthWeeks(month: IsoMonth): (string | null)[][] {
 /**
  * SD-1192: an informational row shares its nights with the shadows that cover them, and the calendar shows the first block of a day. Real stays go
  * first, then the row that carries the note, then the shadows; a shadow entirely inside that row is left out, so two bars are not drawn on top of
- * each other. Without informational rows the list is returned as it is.
+ * each other (weekBars paints the note over a longer one). Without informational rows the list is returned as it is.
  */
 export function arrangeInformational(blocks: CalendarBlock[]): CalendarBlock[] {
   const notes = blocks.filter((block) => block.informational);
@@ -234,7 +234,8 @@ export function weekBars(blocks: readonly CalendarBlock[], week: readonly (strin
     const right = closesHere ? endCol + 0.5 : last + 1;
     if (right > left) bars.push({ block, left, right, opensHere, closesHere });
   }
-  return bars;
+  // Later bars are painted on top: the row that carries a note stays visible over a longer shadow.
+  return bars.sort((a, b) => Number(!!a.block.informational) - Number(!!b.block.informational));
 }
 
 export const BOOKING_STATUS_LABEL: Record<CalendarBooking["status"], string> = {

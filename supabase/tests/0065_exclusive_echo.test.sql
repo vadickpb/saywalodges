@@ -111,6 +111,18 @@ insert into public.stay_details(org_id, feed_id, external_uid, guest_name)
 select 'ee119200-0000-4000-8000-000000000001', feed, pg_temp.uid('m'), 'Juan' from u where name = 'B';
 select is(pg_temp.exported((select feed from u where name = 'A')), '[{"s": 10, "e": 14}]'::jsonb, 'with a guest name it is a stay and closes the other listings');
 select pg_temp.reset();
+select pg_temp.block('A', 12, 13);
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 16))), 'one in two pieces');
+select is(pg_temp.exported((select feed from u where name = 'C')), '[{"s": 12, "e": 13}]'::jsonb, 'without a name neither piece closes the other listings: the accepted price');
+insert into public.stay_details(org_id, feed_id, external_uid, guest_name)
+select 'ee119200-0000-4000-8000-000000000001', feed, pg_temp.uid('m'), 'Juan' from u where name = 'B';
+select is(pg_temp.exported((select feed from u where name = 'C')), '[{"s": 10, "e": 12}, {"s": 12, "e": 13}, {"s": 13, "e": 16}]'::jsonb, 'with a name both do');
+select pg_temp.reset();
+update public.ical_feeds set channel = 'other' where org_id = 'ee119200-0000-4000-8000-000000000001' and channel = 'airbnb';
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'a closure of another provider');
+select is(pg_temp.exported((select feed from u where name = 'A')), '[{"s": 10, "e": 14}]'::jsonb, 'is never our echo: it is exported');
+update public.ical_feeds set channel = 'airbnb' where org_id = 'ee119200-0000-4000-8000-000000000001' and channel = 'other';
+select pg_temp.reset();
 select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('r', 10, 14, false))), 'a reservation');
 select is(pg_temp.exported((select feed from u where name = 'A')), '[{"s": 10, "e": 14}]'::jsonb, 'closes them as always');
 update public.properties set exclusive_occupancy = false where id = 'ee119200-0000-4000-8000-000000000002';

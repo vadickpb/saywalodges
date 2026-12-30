@@ -1,8 +1,9 @@
 -- SD-1192: follow-up of SD-1191 (exclusive rental). Nothing changes for properties with exclusive_occupancy off.
 --  1. Echo after a cancellation. A web sale on A closes B on Airbnb, which returns it as "Not available" of B. Once the sale is cancelled,
 --     that late event is no longer covered, is stored on B and its shadows closed A and C on Airbnb again, which returned them in turn. The
---     shadow of an unnamed "Not available" is no longer exported to the channel it came from, so nothing new is closed there and each listing
---     opens the next time the channel reads us. Other channels still get it: it may be a real closure.
+--     shadow of an unnamed Airbnb "Not available" is no longer exported to Airbnb, so nothing new is closed there and each listing
+--     opens the next time Airbnb reads us. Other channels still get it: it may be a real closure. The price: dates closed by hand on Airbnb no
+--     longer close the other listings there; for that, write the guest's name or block them here (Ajustes says so).
 --  2. The piece that carries the plain uid is always there (the panel, the notes and the reminders hang from it).
 --  3. A "Not available" with a note or a reminder whose nights are all covered by others is kept as an informational row: ical, is_echo = true and
 --     derived_from null. It holds no date (the exclusion constraint ignores echoes), has no shadows and is not exported.
@@ -300,14 +301,14 @@ begin
        and exists (select 1 from public.ical_feeds f2 where f2.id = b.feed_id and f2.channel = v_feed.channel)
      )
      and not (b.is_echo and b.derived_from is null)
-     and not exists (
+     and not (v_feed.channel = 'airbnb' and exists (
        select 1 from public.calendar_blocks origin
          join public.ical_feeds f3 on f3.id = origin.feed_id and f3.channel = v_feed.channel
          join public.properties p on p.id = origin.property_id and p.exclusive_occupancy
         where origin.id = b.derived_from and origin.ical_blocked
           and not exists (select 1 from public.stay_details sd where sd.feed_id = origin.feed_id
             and sd.external_uid = split_part(origin.external_uid, '#', 1) and nullif(btrim(sd.guest_name), '') is not null)
-     );
+     ));
   return jsonb_build_object('unit', v_unit, 'channel', v_feed.channel, 'blocks', v_blocks);
 end;
 $$;

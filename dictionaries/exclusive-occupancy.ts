@@ -1,7 +1,7 @@
 export const exclusiveOccupancyDictionary = {
   es: {
     title: "Alquiler exclusivo",
-    description: "Si se ocupa una unidad, toda la propiedad queda ocupada esas noches. Vale para reservas, bloqueos y calendarios de Airbnb y Booking. Apagado, cada unidad se alquila por separado.",
+    description: "Si se ocupa una unidad, toda la propiedad queda ocupada esas noches. Vale para reservas, bloqueos y calendarios de Airbnb y Booking. Si cierras fechas a mano en Airbnb, Airbnb no cierra tus otros anuncios: bloquéalas en Calendario o escribe ahí el nombre del huésped. Apagado, cada unidad se alquila por separado.",
     label: "Alquilar a un solo grupo a la vez",
     on: "Activado",
     off: "Desactivado",
@@ -17,7 +17,7 @@ export const exclusiveOccupancyDictionary = {
   },
   en: {
     title: "Exclusive rental",
-    description: "When one unit is occupied, the whole property is occupied on those nights. Applies to bookings, blocks and the Airbnb and Booking calendars. When off, each unit is rented separately.",
+    description: "When one unit is occupied, the whole property is occupied on those nights. Applies to bookings, blocks and the Airbnb and Booking calendars. If you close dates by hand on Airbnb, Airbnb does not close your other listings: block them in Calendar or write the guest's name there. When off, each unit is rented separately.",
     label: "Rent to one group at a time",
     on: "On",
     off: "Off",
