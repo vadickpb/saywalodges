@@ -291,7 +291,12 @@ select is(pg_temp.exported('booking', 'Villa II', 'airbnb'), 'Villa Completa, Vi
 
 -- ─── 8. Exclusive property (SD-1191): any villa occupies the other two ───────
 -- The stays left by sections 4 and 5 are still there: the mode is switched on over a calendar in use.
-select is(pg_temp.exclusive(true), '{"ok": true, "enabled": true}'::jsonb, 'the owner switches the exclusive mode on');
+-- A lapsed hold nobody released yet, on the same nights as a stay of the sibling, does not count as a conflict.
+insert into res select 'lapsed', pg_temp.occupy('web', 'Villa II', pg_temp.d(90), pg_temp.d(92));
+select isnt(pg_temp.occupy('manual', 'Villa I', pg_temp.d(90), pg_temp.d(92)), 'REFUSED', 'a stay on Villa I next to a hold on Villa II');
+select is(pg_temp.exclusive(true) ->> 'total', '1', 'a live hold is a conflict');
+update public.bookings set expires_at = now() - interval '1 minute' where id = (select v::uuid from res where k = 'lapsed');
+select is(pg_temp.exclusive(true), '{"ok": true, "enabled": true}'::jsonb, 'once it lapses, the owner switches the exclusive mode on');
 select is(pg_temp.not_refused(o.origin, a.name, b.name), '', 'exclusive: ' || o.origin || ' on ' || a.name || ' blocks ' || b.name || ' from every origin')
   from origins o, villas a, villas b order by o.origin, a.name, b.name;
 select is(pg_temp.turnover(o.origin, v.name), '', 'exclusive: ' || o.origin || ' on ' || v.name || ' allows same-day turnover in any villa')
