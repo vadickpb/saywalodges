@@ -21,6 +21,7 @@ CONTAINER = "supabase_db_" + project[1]
 PSQL = ["docker", "exec", "-i", CONTAINER, "timeout", "90", "psql",
         "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-U", "supabase_admin", "-d", "postgres"]
 UNIT = "ee301002-0000-4000-8000-000000000001"
+EXCLUSIVE_ORG = "ee301002-0000-4000-8000-0000000000e0"  # SD-1191 fixture
 run_id = "sd301_" + uuid.uuid4().hex
 
 
@@ -55,6 +56,7 @@ finally:
       where application_name in ('{run_id}_a', '{run_id}_b');
       set lock_timeout = '5s';
       delete from public.units where id = '{UNIT}';
+      delete from public.organizations where id = '{EXCLUSIVE_ORG}';
     """)
     if not had_dblink:
         sql("drop extension if exists dblink;")

@@ -5,7 +5,10 @@ import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { paymentAccountSchema, paymentAccountIdSchema } from "@/lib/domain/payment-accounts";
 import { savePaymentAccount, setPaymentAccountActive, deletePaymentAccount, NotOwnerError, NOT_OWNER_MESSAGE } from "@/lib/dal/payment-accounts";
+import { setExclusiveOccupancy, type SetExclusiveOccupancyResult } from "@/lib/dal/exclusive-occupancy";
 import type { FormState } from "../site/_lib/form-state";
+
+export type ExclusiveOccupancyState = SetExclusiveOccupancyResult;
 
 export async function paymentAccountAction(_prev: FormState, form: FormData): Promise<FormState> {
   const operation = z.enum(["save", "toggle", "delete"]).safeParse(form.get("operation"));
@@ -28,4 +31,15 @@ export async function paymentAccountAction(_prev: FormState, form: FormData): Pr
   }
   revalidatePath("/app/settings");
   return { ok: true, savedAt: Date.now() };
+}
+
+export async function exclusiveOccupancyAction(_prev: ExclusiveOccupancyState | null, form: FormData): Promise<ExclusiveOccupancyState> {
+  const enabled = z.enum(["true", "false"]).safeParse(form.get("enabled"));
+  if (!enabled.success) return { ok: false, reason: "error" };
+  const result = await setExclusiveOccupancy(enabled.data === "true");
+  if (result.ok) {
+    revalidatePath("/app/settings");
+    revalidatePath("/app/calendar");
+  }
+  return result;
 }
