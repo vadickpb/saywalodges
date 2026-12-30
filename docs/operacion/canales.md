@@ -5,6 +5,9 @@ cuánto tarda cada uno. Cómo conectar un calendario: [`docs/ayuda/05-canales.md
 
 ## Qué bloquea qué hoy
 
+Con **Ajustes → Alquiler exclusivo** activado (SD-1191), cualquiera de las tres ocupa toda la propiedad: las nueve
+casillas quedan bloqueadas. Con el interruptor apagado (así viene):
+
 | Se ocupa | Villa I (13) | Villa II (9) | Villa Completa (22) |
 |---|---|---|---|
 | **Villa I** | bloqueada | **libre** ⚠️ | bloqueada |
@@ -14,9 +17,9 @@ cuánto tarda cada uno. Cómo conectar un calendario: [`docs/ayuda/05-canales.md
 Vale igual para web, cotización, reserva manual, bloqueo manual, Airbnb y Booking, siempre que Villa Completa tenga
 marcadas las dos villas en **Sitio → Unidades reservables → Villa Completa → Esta unidad se compone de…**.
 
-⚠️ **Decisión pendiente.** El plan (SD-1168) pide que cualquiera de las tres ocupe toda la propiedad, pero el sistema
-se construyó (SD-212) para poder alquilar Villa I y Villa II a la vez a dos grupos distintos. Mientras no se decida y
-se cambie, **si alquilas una villa y no quieres otro grupo, bloquea a mano la otra** en Calendario.
+⚠️ Apagado, Villa I y Villa II se pueden alquilar a la vez a dos grupos distintos. Si alquilas a un solo grupo, activa
+**Alquiler exclusivo**. Si alguna fecha futura ya tiene las dos villas ocupadas (por ejemplo, porque bloqueaste a mano la
+otra), no se activa y te muestra esas fechas: quita el bloqueo que sobra y vuelve a intentarlo.
 
 Además:
 
@@ -25,7 +28,7 @@ Además:
 - Un calendario externo avisa tarde. Si dos huéspedes reservan en canales distintos durante ese retraso, el sistema no
   puede impedirlo: conserva la primera que recibió y muestra la otra como **conflicto** en Canales.
 
-La prueba automática es `supabase/tests/0063_exclusivity_matrix.test.sql`; los casos ⚠️ figuran ahí como `TODO`.
+La prueba automática es `supabase/tests/0063_exclusivity_matrix.test.sql`, con el interruptor apagado y activado.
 
 ## Antes de empezar
 
@@ -70,8 +73,8 @@ original, el sistema no lo duplica (SD-1160).
    Anota la hora en que cada una se cierra.
 3. [ ] Para no esperar, usa la opción del canal para actualizar el calendario importado, si la ofrece. Anótalo como «forzado».
 4. [ ] Borra el bloqueo y anota cuándo se reabren las fechas.
-5. [ ] Repite con **Villa I**: deben cerrarse los anuncios de Villa I y Villa Completa.
-6. [ ] Repite con **Villa II**: deben cerrarse los anuncios de Villa II y Villa Completa.
+5. [ ] Repite con **Villa I**: deben cerrarse los anuncios de Villa I y Villa Completa (los tres, con Alquiler exclusivo).
+6. [ ] Repite con **Villa II**: deben cerrarse los anuncios de Villa II y Villa Completa (los tres, con Alquiler exclusivo).
 
 El enlace de exportación entrega siempre los datos del momento. El retraso en este sentido depende de cada cuánto lo
 lee el canal, y eso no se controla desde aquí.
@@ -98,6 +101,6 @@ Rellena una fila por medición. Haz al menos 3 por calendario y sentido, a disti
 
 ## Si algo falla
 
-- **Una villa relacionada sigue libre** (y no es un caso ⚠️): bloquéala a mano y avisa con la villa, las fechas y el canal.
+- **Una villa relacionada sigue libre** (y no es un caso ⚠️ con Alquiler exclusivo apagado): bloquéala a mano y avisa con la villa, las fechas y el canal.
 - **Aparece un conflicto**: compara las dos reservas en sus canales. Si son dos huéspedes distintos, contacta primero al
   más reciente. Usa **Ya lo revisé · ocultar** solo si es la misma reserva.

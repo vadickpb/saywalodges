@@ -2809,6 +2809,18 @@ Claude (+ dueño en Airbnb/Booking) · Dep: —
   mismo día se permite; dos solicitudes simultáneas → una sola gana · [ ] cada calendario externo tiene su feed y su retraso anotado.
 - **Regresión**: `supabase/tests` de `calendar_blocks`/unidades combinadas y el e2e de reserva.
 
+### [x] SD-1191 · fix(availability): alquiler exclusivo por propiedad
+Claude · Dep: SD-212, SD-1168 · 1 migración · Review: `R+S`
+- **Problema**: ocupar Villa I deja libre Villa II, y al revés (SD-212, a propósito); Saywa anuncia que cualquiera de las
+  tres modalidades ocupa toda la propiedad.
+- **Alcance**: `properties.exclusive_occupancy` (apagado por defecto). Activado, un bloque en cualquier unidad crea sombras
+  de SD-212 en todas las demás, bajo el constraint de `calendar_blocks`; la exportación iCal las incluye. El dueño lo cambia
+  en Ajustes con `set_exclusive_occupancy`, que no activa si hay solapes y devuelve las fechas. Las estadías ya terminadas
+  no cuentan como solape, y un «Not available» de Airbnb cubierto por otra unidad se trata como espejo (SD-1160).
+- **Criterios**: [x] activado, cada modalidad bloquea a las otras dos desde los 6 orígenes, también en concurrencia · [x]
+  apagado, el comportamiento no cambia · [x] activar con conflictos no cambia nada · [x] desactivar libera solo esas sombras.
+- **Regresión**: `0039`, `0060`, `0063`, `0064` (pgTAP) y `scripts/test-calendar-concurrency.py`.
+
 ### [ ] SD-1169 · fix(calendar): clasificar bloques y contar cada estadía una vez
 Claude · Dep: — · 1 migración
 - **Problema**: `lib/dal/today.ts:14` no lee `ical_blocked`; un «Not available» de Airbnb o un espejo aparece como

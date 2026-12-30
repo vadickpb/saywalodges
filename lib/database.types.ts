@@ -1336,6 +1336,7 @@ isOneToOne: true
           custom_domain: string | null;
           deposit_percent: number;
           email: string;
+          exclusive_occupancy: boolean;
           id: string;
           latitude: number | null;
           logo_path: string | null;
@@ -1374,6 +1375,7 @@ isOneToOne: true
           custom_domain?: string | null;
           deposit_percent?: number;
           email?: string;
+          exclusive_occupancy?: boolean;
           id?: string;
           latitude?: number | null;
           logo_path?: string | null;
@@ -1411,6 +1413,7 @@ isOneToOne: true
           custom_domain?: string | null;
           deposit_percent?: number;
           email?: string;
+          exclusive_occupancy?: boolean;
           id?: string;
           latitude?: number | null;
           logo_path?: string | null;
@@ -2927,6 +2930,10 @@ isOneToOne: true
       };
       import_finance_rows: {
         Args: { p_fx_rate_pen?: number; p_org_id: string; p_rows: Json };
+        Returns: Json;
+      };
+      set_exclusive_occupancy: {
+        Args: { p_enabled: boolean; p_org_id: string; p_property_id: string };
         Returns: Json;
       };
       set_unit_components: {

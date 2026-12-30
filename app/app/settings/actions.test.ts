@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ save: vi.fn(), toggle: vi.fn(), remove: vi.fn(), revalidate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ save: vi.fn(), toggle: vi.fn(), remove: vi.fn(), revalidate: vi.fn(), exclusive: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next/navigation", () => ({ unstable_rethrow: vi.fn() }));
 vi.mock("@/lib/dal/payment-accounts", () => {
   class NotOwnerError extends Error {}
   return { savePaymentAccount: mocks.save, setPaymentAccountActive: mocks.toggle, deletePaymentAccount: mocks.remove, NotOwnerError, NOT_OWNER_MESSAGE: "Solo el dueño puede gestionar las cuentas de cobro." };
 });
-import { paymentAccountAction } from "./actions";
+vi.mock("@/lib/dal/exclusive-occupancy", () => ({ setExclusiveOccupancy: mocks.exclusive }));
+import { exclusiveOccupancyAction, paymentAccountAction } from "./actions";
 import { NotOwnerError } from "@/lib/dal/payment-accounts";
 const id = "11111111-1111-4111-8111-111111111111";
 function form(over: Record<string, string> = {}) {
@@ -54,5 +55,23 @@ describe("payment account actions", () => {
     expect(state.ok).toBe(false);
     expect(JSON.stringify(state)).not.toContain("secret");
     expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+});
+
+describe("exclusive occupancy action", () => {
+  const toggle = (enabled?: string) => { const data = new FormData(); if (enabled !== undefined) data.set("enabled", enabled); return exclusiveOccupancyAction(null, data); };
+  it("rejects anything that is not true or false before writing", async () => {
+    for (const value of [undefined, "", "on", "1"]) expect(await toggle(value)).toEqual({ ok: false, reason: "error" });
+    expect(mocks.exclusive).not.toHaveBeenCalled();
+  });
+  it("refreshes settings and calendar only when the mode changed", async () => {
+    const refused = { ok: false, reason: "conflicts", total: 1, conflicts: [{ starts: "2027-03-12", ends: "2027-03-14", units: ["A", "B"] }] };
+    mocks.exclusive.mockResolvedValueOnce(refused);
+    expect(await toggle("true")).toEqual(refused);
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+    mocks.exclusive.mockResolvedValueOnce({ ok: true, enabled: false });
+    expect(await toggle("false")).toEqual({ ok: true, enabled: false });
+    expect(mocks.exclusive).toHaveBeenLastCalledWith(false);
+    expect(mocks.revalidate.mock.calls).toEqual([["/app/settings"], ["/app/calendar"]]);
   });
 });

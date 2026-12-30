@@ -135,6 +135,7 @@ Airbnb no aparece como llegada; un feed detenido 2 h muestra alerta con hora y b
 |---|---|---|---|
 | SD-1167 | Plan de operación en lotes 17–24 | Claude | PR |
 | SD-1168 | Matriz de exclusividad y retraso de cada canal | Claude + dueño | pendiente |
+| SD-1191 | Alquiler exclusivo: cualquier unidad ocupa toda la propiedad | Claude | PR; tras el deploy, el dueño lo activa en Ajustes |
 | SD-1169 | Clasificar bloques y contar cada estadía una vez | Claude | pendiente |
 | SD-1170 | Alertas accionables de sincronización y conflictos | Codex | pendiente (tras SD-1169) |
 | SD-1171 | Línea base de tiempos en móvil | Dueño + Claude | pendiente |

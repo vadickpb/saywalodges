@@ -6,8 +6,8 @@
 --   manual   create_calendar_booking (owner): a confirmed booking
 --   block    create_manual_calendar_block (owner)
 --   airbnb / booking   cron_begin_ical_sync -> cron_finish_ical_sync: an imported reservation
--- KNOWN GAP, marked TODO (reported, not fixed here): SD-1168 wants any of the three to occupy the whole property, but SD-212 leaves the
--- sibling villa free on purpose. When that is decided and changed, pg_prove lists those tests as "TODO passed": remove the TODO.
+-- Sections 0 to 7 run with properties.exclusive_occupancy off (SD-212: the sibling villa stays free on purpose); section 8 repeats them with
+-- it on (SD-1191: any of the three occupies the whole property).
 -- Real parallel transactions are covered by supabase/tests-concurrency; here two offers are open at once and only one is accepted.
 -- Ids from supabase/seed.sql: org Saywa bf88f504-..., property 131583b5-... (saywa-lodges, published), owner a3b45db1-...
 begin;
@@ -153,12 +153,12 @@ create function pg_temp.wrong(p_villa text, p_from date, p_to date, p_expected t
   select coalesce(string_agg(origin, ',' order by origin), '') from origins where pg_temp.probe(origin, p_villa, p_from, p_to) <> p_expected
 $$;
 -- Occupies p_first [10,14), tries p_second [13,16) (one shared night) from every origin, and undoes everything.
-create function pg_temp.not_refused(p_origin text, p_first text, p_second text) returns text language plpgsql as $$
+create function pg_temp.not_refused(p_origin text, p_first text, p_second text, p_expected text default 'refused') returns text language plpgsql as $$
 declare r text;
 begin
   begin
     if pg_temp.occupy(p_origin, p_first, pg_temp.d(10), pg_temp.d(14)) = 'REFUSED' then raise exception 'the first stay was refused'; end if;
-    r := pg_temp.wrong(p_second, pg_temp.d(13), pg_temp.d(16), 'refused');
+    r := pg_temp.wrong(p_second, pg_temp.d(13), pg_temp.d(16), p_expected);
     raise exception 'undo' using errcode = 'ZZ169';
   exception when sqlstate 'ZZ169' then null;
   end;
@@ -167,6 +167,15 @@ end; $$;
 
 select lives_ok($$select pg_temp.as_owner(), public.set_unit_components('bf88f504-051f-4fdc-ab73-4fa12d715817', pg_temp.unit('Villa Completa'),
   array[pg_temp.unit('Villa I'), pg_temp.unit('Villa II')]), pg_temp.as_table_owner()$$, 'Villa Completa is made of Villa I and Villa II');
+
+create function pg_temp.exclusive(p_on boolean) returns jsonb language plpgsql as $$
+declare r jsonb;
+begin
+  perform pg_temp.as_owner();
+  r := public.set_exclusive_occupancy('bf88f504-051f-4fdc-ab73-4fa12d715817', '131583b5-785e-4127-81f0-e097163c5654', p_on);
+  perform pg_temp.as_table_owner();
+  return r;
+end; $$;
 
 -- ─── 0. Control: with an empty calendar every origin can take every villa ────
 select is(pg_temp.wrong(name, pg_temp.d(10), pg_temp.d(14), 'accepted'), '', 'free calendar: every origin can take ' || name) from villas order by name;
@@ -177,12 +186,10 @@ select is(pg_temp.not_refused(o.origin, a.name, b.name), '', o.origin || ' on ' 
  where a.name = b.name or 'Villa Completa' in (a.name, b.name)
  order by o.origin, a.name, b.name;
 
-select todo_start('SD-1168: SD-212 leaves the sibling villa free; pending decision');
-select is(pg_temp.not_refused(o.origin, a.name, b.name), '', o.origin || ' on ' || a.name || ' blocks its sibling ' || b.name || ' from every origin')
+select is(pg_temp.not_refused(o.origin, a.name, b.name, 'accepted'), '', 'mode off: ' || o.origin || ' on ' || a.name || ' leaves its sibling ' || b.name || ' free from every origin')
   from origins o, villas a, villas b
  where a.name <> b.name and 'Villa Completa' not in (a.name, b.name)
  order by o.origin, a.name;
-select todo_end();
 
 -- ─── 2. Same-day turnover: check-out and check-in on one date, both sides ────
 create function pg_temp.turnover(p_origin text, p_first text) returns text language plpgsql as $$
@@ -209,7 +216,7 @@ begin
     if v_id = 'REFUSED' then raise exception 'the first stay was refused'; end if;
     perform pg_temp.release(p_origin, p_villa, v_id);
     select string_agg(pg_temp.wrong(v.name, pg_temp.d(10), pg_temp.d(14), 'accepted'), '')
-      || (select count(*) from public.calendar_blocks b join villas x using (unit_id)) into r from villas v;
+      || (select count(*) from public.calendar_blocks b join villas x using (unit_id) where b.period && daterange(pg_temp.d(10), pg_temp.d(14))) into r from villas v;
     raise exception 'undo' using errcode = 'ZZ169';
   exception when sqlstate 'ZZ169' then null;
   end;
@@ -257,10 +264,8 @@ begin
 end; $$;
 select is(pg_temp.race(a.name, b.name), 'won/refused', 'open offers for ' || a.name || ' and ' || b.name || ': the first to confirm wins, the other is refused')
   from villas a, villas b where a.name = b.name or 'Villa Completa' in (a.name, b.name) order by a.name, b.name;
-select todo_start('SD-1168: SD-212 leaves the sibling villa free; pending decision');
-select is(pg_temp.race(a.name, b.name), 'won/refused', 'open offers for the siblings ' || a.name || ' and ' || b.name || ': only one wins')
+select is(pg_temp.race(a.name, b.name), 'won/won', 'mode off: open offers for the siblings ' || a.name || ' and ' || b.name || ' are both accepted')
   from villas a, villas b where a.name <> b.name and 'Villa Completa' not in (a.name, b.name) order by a.name;
-select todo_end();
 
 -- ─── 7. The way out: what each villa's export link tells the channels ────────
 -- Villas (by name) whose export for the channel includes the stay, after occupying p_villa from p_origin.
@@ -283,6 +288,34 @@ select is(pg_temp.exported('booking', 'Villa Completa', 'booking'), 'Villa I, Vi
 select is(pg_temp.exported('airbnb', 'Villa Completa', 'airbnb'), 'Villa I, Villa II', 'an Airbnb stay on Villa Completa closes the other two there (its own is not echoed back)');
 select is(pg_temp.exported('manual', 'Villa I', 'airbnb'), 'Villa Completa, Villa I', 'a booking on Villa I closes Villa I and Villa Completa on Airbnb');
 select is(pg_temp.exported('booking', 'Villa II', 'airbnb'), 'Villa Completa, Villa II', 'a Booking stay on Villa II closes Villa II and Villa Completa on Airbnb');
+
+-- ─── 8. Exclusive property (SD-1191): any villa occupies the other two ───────
+-- The stays left by sections 4 and 5 are still there: the mode is switched on over a calendar in use.
+-- A lapsed hold nobody released yet, on the same nights as a stay of the sibling, does not count as a conflict.
+insert into res select 'lapsed', pg_temp.occupy('web', 'Villa II', pg_temp.d(90), pg_temp.d(92));
+select isnt(pg_temp.occupy('manual', 'Villa I', pg_temp.d(90), pg_temp.d(92)), 'REFUSED', 'a stay on Villa I next to a hold on Villa II');
+select is(pg_temp.exclusive(true) ->> 'total', '1', 'a live hold is a conflict');
+update public.bookings set expires_at = now() - interval '1 minute' where id = (select v::uuid from res where k = 'lapsed');
+select is(pg_temp.exclusive(true), '{"ok": true, "enabled": true}'::jsonb, 'once it lapses, the owner switches the exclusive mode on');
+select is(pg_temp.not_refused(o.origin, a.name, b.name), '', 'exclusive: ' || o.origin || ' on ' || a.name || ' blocks ' || b.name || ' from every origin')
+  from origins o, villas a, villas b order by o.origin, a.name, b.name;
+select is(pg_temp.turnover(o.origin, v.name), '', 'exclusive: ' || o.origin || ' on ' || v.name || ' allows same-day turnover in any villa')
+  from origins o, villas v order by o.origin, v.name;
+select is(pg_temp.cancelled(o.origin, v.name), '0', 'exclusive: ' || o.origin || ' cancelled on ' || v.name || ' frees the three villas, 0 rows left')
+  from origins o, villas v order by o.origin, v.name;
+select is(pg_temp.race(a.name, b.name), 'won/refused', 'exclusive: open offers for ' || a.name || ' and ' || b.name || ': only one wins')
+  from villas a, villas b order by a.name, b.name;
+select is(pg_temp.exported(o.origin, v.name, case o.origin when 'airbnb' then 'booking' else 'airbnb' end), 'Villa Completa, Villa I, Villa II',
+  'exclusive: ' || o.origin || ' on ' || v.name || ' closes the three listings of the other channel') from origins o, villas v order by o.origin, v.name;
+insert into res select 'hold2', pg_temp.occupy('web', 'Villa I', pg_temp.d(80), pg_temp.d(83));
+select is(pg_temp.wrong('Villa II', pg_temp.d(80), pg_temp.d(83), 'refused'), '', 'exclusive: a live hold on Villa I refuses Villa II');
+update public.bookings set expires_at = now() - interval '1 minute' where id = (select v::uuid from res where k = 'hold2');
+select is(pg_temp.probe('quote', 'Villa II', pg_temp.d(80), pg_temp.d(83)), 'accepted', 'exclusive: once it lapses, Villa II can be booked');
+select is(pg_temp.probe('manual', 'Villa II', pg_temp.d(80), pg_temp.d(83)), 'accepted', 'also by the owner');
+
+select is(pg_temp.exclusive(false), '{"ok": true, "enabled": false}'::jsonb, 'the owner switches it off');
+select is(pg_temp.not_refused(o.origin, 'Villa I', 'Villa II', 'accepted'), '', 'off again: ' || o.origin || ' on Villa I leaves Villa II free') from origins o order by o.origin;
+select is(pg_temp.not_refused(o.origin, 'Villa I', 'Villa Completa'), '', 'off again: ' || o.origin || ' on Villa I still blocks Villa Completa') from origins o order by o.origin;
 
 select * from finish();
 rollback;

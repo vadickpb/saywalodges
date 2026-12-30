@@ -60,7 +60,7 @@ export default async function UnitEditPage({ params }: { params: Promise<{ id: s
             ) : <>
               <div className="space-y-2">
                 <h2 id="unit-components-title" className="font-semibold">Esta unidad se compone de…</h2>
-                <p className="text-sm text-muted-foreground">Úsalo para la «Villa completa»: cuando se reserve la villa, las casas se bloquean solas, y cuando se reserve una casa, la villa aparece ocupada. Dos casas sí pueden reservarse a la vez.</p>
+                <p className="text-sm text-muted-foreground">Úsalo para la «Villa completa»: cuando se reserve la villa, las casas se bloquean solas, y cuando se reserve una casa, la villa aparece ocupada. Dos casas sí pueden reservarse a la vez, salvo con «Alquiler exclusivo» activado en Ajustes.</p>
               </div>
               <CombinedUnitForm unitId={unit.id} units={units.filter((candidate) => candidate.id !== unit.id && candidate.active)} selected={combination.childUnitIds} />
             </>}
