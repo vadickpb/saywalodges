@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { arrangeInformational, calendarBlockVisual, calendarShadowOriginName, calendarBlockBarLabel, calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
+import { arrangeInformational, canBlockOverMirror, calendarBlockVisual, calendarShadowOriginName, calendarBlockBarLabel, calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
 import { rangeContains } from "./availability";
 import { EMPTY_STAY } from "./stay-details";
 const input = { unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", start: "2027-12-31", end: "2028-01-02", note: "  Mantenimiento  " };
@@ -301,6 +301,16 @@ describe("informational rows and pieces (SD-1192)", () => {
   it("paints the note over a longer shadow", () => {
     const week = monthWeeks("2027-01")[2]; // Mon 11 .. Sun 17
     expect(weekBars([info, { ...shadow, id: "longer", end: "2027-01-16" }], week).map((bar) => bar.block.id)).toEqual(["longer", "info"]);
+  });
+  it("offers a Saywa block only over an unnamed Airbnb closure of an exclusive property", () => {
+    const mirror = { ...base, id: "m", channel: "airbnb" as const, icalBlocked: true };
+    expect(canBlockOverMirror(mirror, true, "2027-01-01")).toBe(true);
+    expect(canBlockOverMirror(mirror, false, "2027-01-01")).toBe(false);
+    expect(canBlockOverMirror(mirror, true, mirror.end)).toBe(false);
+    expect(canBlockOverMirror({ ...mirror, informational: true }, true, "2027-01-01")).toBe(false);
+    expect(canBlockOverMirror({ ...mirror, icalBlocked: false }, true, "2027-01-01")).toBe(false);
+    expect(canBlockOverMirror({ ...mirror, channel: "booking" }, true, "2027-01-01")).toBe(false);
+    expect(canBlockOverMirror({ ...mirror, stay: { ...EMPTY_STAY, name: "Ana" } }, true, "2027-01-01")).toBe(false);
   });
   it("asks for the guest name only once", () => {
     expect(calendarNeedsGuestName({ ...base, id: "1", channel: "airbnb" })).toBe(true);

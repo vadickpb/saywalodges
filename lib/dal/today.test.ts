@@ -116,6 +116,15 @@ describe("readToday", () => {
     expect(data.arrivals.ok && data.arrivals.data).toHaveLength(1);
     expect(data.reminders.ok && data.reminders.data.map((s) => s.id)).toEqual(["first"]);
   });
+  it("does not count a named row kept only for its note as another stay (SD-1192)", async () => {
+    const { supabase } = client(false, true, {
+      calendar_blocks: [{ ...block, id: "info", ical_blocked: true, is_echo: true }],
+      stay_details: [{ booking_id: null, feed_id: "feed", external_uid: "uid", guest_name: "Ana", remind_on: "2026-12-18", note: "Llamar" }],
+    });
+    const data = await readToday({ supabase, orgId: "org", isOwner: false }, new Date("2026-12-18T15:00:00Z"));
+    expect(data.arrivals).toEqual({ ok: true, data: [] });
+    expect(data.reminders).toMatchObject({ ok: true, data: [{ id: "info", note: "Llamar" }] });
+  });
   it("reads all pages instead of hiding stays beyond PostgREST's response cap", async () => {
     const { supabase } = client(false, true, { calendar_blocks: Array.from({ length: 501 }, (_, i) => ({ ...block, id: String(i) })) });
     const data = await readToday({ supabase, orgId: "org", isOwner: false }, new Date("2026-12-18T15:00:00Z"));

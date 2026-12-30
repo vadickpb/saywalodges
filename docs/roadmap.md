@@ -2829,7 +2829,10 @@ Claude · Dep: SD-1191 · 1 migración · Review: `R+S`
   del evento existe siempre; panel, notas y recordatorios usan ese uid; un aviso con nota o recordatorio y todas sus noches
   cubiertas queda como fila informativa que no ocupa fechas.
 - **Límites**: unas fechas cerradas a mano en Airbnb, sin nombre, ya no cierran los otros anuncios de Airbnb (sí Saywa y Booking);
-  para eso se bloquean en Calendario o se escribe el nombre. Una estadía partida muestra la salida de su primer tramo.
+  para eso, en Calendario se abren esas fechas y se pulsa «Bloquear también en Saywa» (el bloqueo desplaza el aviso), o se escribe el
+  nombre. Una reserva de cualquier canal también desplaza el aviso, incluso en la misma unidad; si
+  solo entra como conflicto, el aviso sí cierra Airbnb mientras dure. Al borrar ese bloqueo, las noches quedan libres en Saywa
+  hasta la siguiente sincronización. Una estadía partida muestra la salida de su primer tramo.
 - **Criterios**: [x] tras cancelar, el eco atrasado no cierra nada nuevo y las noches se liberan cuando Airbnb deja de enviarlo ·
   [x] nota y recordatorio sobreviven · [x] una reserva partida cuenta una vez en Hoy, resumen y cobros · [x] apagado, nada cambia.
 - **Regresión**: `0060`, `0063`, `0064`, `0065` (pgTAP) y `lib/dal/today.test.ts`.

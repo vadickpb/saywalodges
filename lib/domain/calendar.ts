@@ -216,6 +216,15 @@ export function arrangeInformational(blocks: CalendarBlock[]): CalendarBlock[] {
     .sort((a, b) => rank(a) - rank(b));
 }
 
+/**
+ * SD-1192: dates closed by hand on Airbnb do not close the other listings there. In an exclusive property the owner can put a Saywa block on them,
+ * which does. create_manual_calendar_block displaces exactly these blocks.
+ */
+export function canBlockOverMirror(block: CalendarBlock, exclusive: boolean, today: string): boolean {
+  return exclusive && block.source === "ical" && block.channel === "airbnb" && !!block.icalBlocked && !block.informational
+    && !block.stay?.name?.trim() && block.end > today;
+}
+
 /** Bars of one week, in column units (0..7). A bar that continues into another week or month stays open on that side. */
 export function weekBars(blocks: readonly CalendarBlock[], week: readonly (string | null)[]): WeekBar[] {
   const used = week.flatMap((d, i) => (d ? [i] : []));

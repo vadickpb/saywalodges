@@ -13,8 +13,8 @@ import { outstandingBalances, pendingActions, sortStays, type Section, type Toda
 
 type Client = SupabaseClient<Database>;
 type Context = { supabase: Client; orgId: string; isOwner: boolean };
-type Block = Pick<Database["public"]["Tables"]["calendar_blocks"]["Row"], "id" | "booking_id" | "feed_id" | "external_uid" | "unit_id" | "source" | "period" | "ical_blocked">;
-const BLOCK_COLUMNS = "id, booking_id, feed_id, external_uid, unit_id, source, period, ical_blocked";
+type Block = Pick<Database["public"]["Tables"]["calendar_blocks"]["Row"], "id" | "booking_id" | "feed_id" | "external_uid" | "unit_id" | "source" | "period" | "ical_blocked" | "is_echo">;
+const BLOCK_COLUMNS = "id, booking_id, feed_id, external_uid, unit_id, source, period, ical_blocked, is_echo";
 const DETAIL_COLUMNS = "booking_id, feed_id, external_uid, guest_name, guest_phone, party_size, note, remind_on, ref_code, phone_last4";
 
 class TodayReadError extends Error {
@@ -75,7 +75,7 @@ async function hydrate(ctx: Context, blocks: Block[]): Promise<TodayStay[]> {
     const saved = detailByKey.get(key(b));
     const period = parseCalendarPeriod(b.period);
     return {
-      kind: stayKind({ source: b.source, icalBlocked: b.ical_blocked, piece: b.external_uid !== null && icalEventUid(b.external_uid).piece, stay: { name: saved?.guest_name, refCode: saved?.ref_code, phoneLast4: saved?.phone_last4 } }),
+      kind: stayKind({ source: b.source, icalBlocked: b.ical_blocked, informational: b.is_echo, piece: b.external_uid !== null && icalEventUid(b.external_uid).piece, stay: { name: saved?.guest_name, refCode: saved?.ref_code, phoneLast4: saved?.phone_last4 } }),
       id: b.id, bookingId: b.booking_id, unit: unitById.get(b.unit_id) ?? "—",
       name: saved?.guest_name ?? booking?.guest_name ?? (booking?.guest_id ? guestById.get(booking.guest_id) : null) ?? null,
       phone: saved?.guest_phone ?? booking?.guest_phone ?? null, guests: saved?.party_size ?? booking?.guests ?? null,

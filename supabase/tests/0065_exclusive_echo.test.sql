@@ -28,8 +28,8 @@ create function pg_temp.ev(p_uid text, p_from integer, p_to integer, p_blocked b
   select jsonb_build_object('uid', pg_temp.uid(p_uid), 'start', pg_temp.d(p_from)::text, 'end', pg_temp.d(p_to)::text)
     || case when p_blocked then '{"blocked": true}'::jsonb else '{}'::jsonb end
 $$;
-create function pg_temp.sync(p_unit text, p_events jsonb) returns boolean language plpgsql as $$
-declare v_feed uuid := (select feed from u where name = p_unit); v_token uuid;
+create function pg_temp.sync(p_unit text, p_events jsonb, p_feed uuid default null) returns boolean language plpgsql as $$
+declare v_feed uuid := coalesce(p_feed, (select feed from u where name = p_unit)); v_token uuid;
 begin
   v_token := (public.cron_begin_ical_sync(v_feed) ->> 'token')::uuid;
   return public.cron_finish_ical_sync(v_feed, v_token, p_events, null);
@@ -37,7 +37,7 @@ end; $$;
 -- Real rows as "unit from-to", with * on the informational ones.
 create function pg_temp.reals() returns text language sql as $$
   select coalesce(string_agg(x.name || (lower(b.period) - pg_temp.d(0)) || '-' || (upper(b.period) - pg_temp.d(0)) || case when b.is_echo then '*' else '' end,
-    ' ' order by x.name, b.period), '') from public.calendar_blocks b join u x on x.id = b.unit_id where b.derived_from is null
+    ' ' order by x.name, b.period, b.is_echo), '') from public.calendar_blocks b join u x on x.id = b.unit_id where b.derived_from is null
 $$;
 create function pg_temp.conflicts() returns integer language sql as $$
   select count(*)::int from public.sync_conflicts where org_id = 'ee119200-0000-4000-8000-000000000001'
@@ -184,7 +184,7 @@ values ('ee119200-0000-4000-8000-0000000000a9', 'ee119200-0000-4000-8000-0000000
 select is((select count(*)::int from public.calendar_blocks where unit_id = 'ee119200-0000-4000-8000-0000000000a9'), 2, 'a new unit copies the stays, not the informational row');
 update public.stay_details set guest_name = 'Juan' where external_uid = pg_temp.uid('n');
 select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 14), pg_temp.ev('n', 20, 24))), 'if the owner names its guest');
-select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A20-24 B10-14/1', 'it is a stay, and a conflict');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A20-24 B10-14 B20-24*/1', 'it is a conflict, and the note keeps its row');
 update public.stay_details set guest_name = null where external_uid = pg_temp.uid('n');
 select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 14), pg_temp.ev('n', 20, 24))), 'without the name');
 select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A20-24 B10-14 B20-24*/0', 'it is informational again');
@@ -198,6 +198,122 @@ select is(public.set_exclusive_occupancy('ee119200-0000-4000-8000-000000000001',
 reset role;
 select is(pg_temp.reals(), 'A20-24', 'no informational row is left without the mode');
 update public.properties set exclusive_occupancy = true where id = 'ee119200-0000-4000-8000-000000000002';
+
+-- ─── What Airbnb must know wins over an unnamed "Not available" ──────────────
+-- Nights 10-14 as closed on Airbnb for units A, B and C.
+create function pg_temp.closed_on_airbnb() returns text language sql as $$
+  select coalesce(string_agg(name, ',' order by name), '') from u where pg_temp.exported(feed) @> '[{"s": 10, "e": 14}]'
+$$;
+insert into public.ical_feeds(id, org_id, unit_id, channel, import_url)
+select 'ee119200-0000-4000-8000-0000000000c3', 'ee119200-0000-4000-8000-000000000001', id, 'booking', 'https://admin.booking.com/ical/test.ics' from u where name = 'C';
+insert into public.ical_feeds(id, org_id, unit_id, channel, import_url)
+select 'ee119200-0000-4000-8000-0000000000c4', 'ee119200-0000-4000-8000-000000000001', id, 'vrbo', 'https://www.vrbo.com/icalendar/test.ics' from u where name = 'A';
+
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'a "Not available" on A');
+select is(pg_temp.closed_on_airbnb(), '', 'closes no other listing');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('r', 10, 14, false)), 'ee119200-0000-4000-8000-0000000000c1'), 'a Booking reservation of the same unit');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A10-14/0', 'takes its nights without a conflict');
+select is(pg_temp.closed_on_airbnb(), 'A,B,C', 'and closes every listing on Airbnb');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'Airbnb again');
+select is(pg_temp.reals() || pg_temp.closed_on_airbnb(), 'A10-14A,B,C', 'changes nothing');
+
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 8, 16))), 'a longer "Not available" on A');
+select ok(pg_temp.sync('C', jsonb_build_array(pg_temp.ev('r', 10, 14, false)), 'ee119200-0000-4000-8000-0000000000c3'), 'and a Booking reservation of C');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A8-10 A14-16 C10-14/0', 'takes only its nights');
+select is(pg_temp.closed_on_airbnb(), 'A,B,C', 'and closes every listing on Airbnb');
+
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'a "Not available" on A');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('v', 10, 14)), 'ee119200-0000-4000-8000-0000000000c4'), 'and a "Blocked" of Vrbo, maybe our own echo');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts() || pg_temp.closed_on_airbnb(), 'A10-14/1', 'does not displace it nor close Airbnb');
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'a "Not available" on A');
+select pg_temp.note('B', 'n', null);
+update public.stay_details set guest_name = 'Juan' where external_uid = pg_temp.uid('n');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('n', 10, 14))), 'and one on B with a guest name');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'B10-14/0', 'the stay wins');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('r', 10, 14, false)), 'ee119200-0000-4000-8000-0000000000c1'), 'a reservation over a named one');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'B10-14/1', 'is still a conflict');
+
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'a "Not available" on A');
+insert into public.stay_details(org_id, feed_id, external_uid, guest_name)
+values ('ee119200-0000-4000-8000-000000000001', 'ee119200-0000-4000-8000-0000000000c4', pg_temp.uid('v'), 'Ana');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('v', 10, 14)), 'ee119200-0000-4000-8000-0000000000c4'), 'and a "Blocked" of Vrbo with a guest name');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts() || pg_temp.closed_on_airbnb(), 'A10-14/0A,B,C', 'is a stay: it wins and closes Airbnb');
+
+-- A reservation that cannot be stored whole: its nights under a mirror must not stay open on Airbnb.
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'a "Not available" on A');
+select pg_temp.block('C', 14, 16);
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('r', 10, 16, false)), 'ee119200-0000-4000-8000-0000000000c1'), 'a Booking reservation over it and over another block');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A10-14 C14-16/1', 'is a conflict');
+select is(pg_temp.closed_on_airbnb(), 'B,C', 'and meanwhile the "Not available" of A closes the other listings');
+select ok(pg_temp.sync('A', '[]', 'ee119200-0000-4000-8000-0000000000c1'), 'the reservation is cancelled');
+select is(pg_temp.closed_on_airbnb(), '', 'and they open again');
+
+-- A block from the panel, as a staff member would write it.
+create function pg_temp.panel(p_unit text, p_from integer, p_to integer) returns uuid language plpgsql as $$
+declare v_unit uuid := (select id from u where name = p_unit); v_id uuid;
+begin
+  perform set_config('request.jwt.claims', '{"sub":"c5d77e30-4a6b-4e8c-9f21-7b3a1d2e6f40"}', true);
+  perform set_config('role', 'authenticated', true);
+  v_id := public.create_manual_calendar_block('ee119200-0000-4000-8000-000000000001', v_unit, pg_temp.d(p_from), pg_temp.d(p_to), 'Family', 'personal');
+  perform set_config('role', 'none', true);
+  return v_id;
+end; $$;
+insert into public.memberships(org_id, user_id, role) values ('ee119200-0000-4000-8000-000000000001', 'c5d77e30-4a6b-4e8c-9f21-7b3a1d2e6f40', 'staff');
+select ok(not has_function_privilege('anon', 'public.create_manual_calendar_block(uuid,uuid,date,date,text,text)', 'EXECUTE'), 'anon still cannot create blocks');
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'a "Not available" on A');
+select pg_temp.note('A', 'm', 'Paint');
+select isnt(pg_temp.panel('A', 10, 14), null, 'a block of the panel on the same dates');
+select is(pg_temp.reals(), 'A10-14 A10-14*', 'takes them, and the note keeps its row');
+select is(pg_temp.closed_on_airbnb(), 'A,B,C', 'and closes every listing on Airbnb');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'the next sync');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A10-14 A10-14*/0', 'changes nothing');
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 8, 16))), 'a longer one on A');
+select isnt(pg_temp.panel('B', 10, 14), null, 'a block of the panel on B');
+select is(pg_temp.reals() || pg_temp.closed_on_airbnb(), 'A8-10 A14-16 B10-14A,B,C', 'keeps the other nights of the "Not available"');
+select throws_ok($$select pg_temp.panel('C', 12, 15)$$, '23P01', null, 'over another block it is refused');
+select is(pg_temp.reals(), 'A8-10 A14-16 B10-14', 'and nothing changes, not even the mirror it also touched');
+select pg_temp.reset();
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('r', 10, 14, false))), 'a real reservation');
+select throws_ok($$select pg_temp.panel('A', 10, 14)$$, '23P01', null, 'is never displaced by a block');
+select pg_temp.reset();
+update public.properties set exclusive_occupancy = false where id = 'ee119200-0000-4000-8000-000000000002';
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('m', 10, 14))), 'with the mode off, a "Not available"');
+select throws_ok($$select pg_temp.panel('A', 10, 14)$$, '23P01', null, 'is not displaced by a block');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('r', 10, 14, false)), 'ee119200-0000-4000-8000-0000000000c1'), 'nor by a Booking reservation');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A10-14/1', 'as always');
+update public.properties set exclusive_occupancy = true where id = 'ee119200-0000-4000-8000-000000000002';
+
+-- ─── A named informational row is not a second stay ──────────────────────────
+select pg_temp.reset();
+select pg_temp.block('A', 0, 4);
+select pg_temp.note('B', 'n', 'Call', pg_temp.d(0));
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('n', 0, 4))), 'a covered "Not available" with a note, from today');
+update public.stay_details set guest_name = 'Juan' where external_uid = pg_temp.uid('n');
+delete from public.owner_digest_runs where org_id = 'ee119200-0000-4000-8000-000000000001';
+truncate claimed;
+do $$
+declare v jsonb;
+begin
+  for i in 1..20 loop
+    v := public.cron_claim_owner_digest(0);
+    exit when v is null;
+    insert into claimed values (v);
+  end loop;
+end $$;
+select is((select jsonb_array_length(v -> 'arrivals') || '/' || jsonb_array_length(v -> 'reminders') from claimed where v ->> 'orgId' = 'ee119200-0000-4000-8000-000000000001'),
+  '0/1', 'with a guest name it is not an arrival, and its reminder is sent');
+select set_config('request.jwt.claims', '{"sub":"a3b45db1-7c15-4528-a4ba-be625665fb6d"}', true);
+set local role authenticated;
+select is((select count(*)::int from public.list_ical_rentals_to_complete('ee119200-0000-4000-8000-000000000001')), 0, 'nor a rental to complete');
+reset role;
 
 -- ─── A split reservation is one stay ─────────────────────────────────────────
 select pg_temp.reset();

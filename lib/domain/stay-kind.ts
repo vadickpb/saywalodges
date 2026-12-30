@@ -24,6 +24,8 @@ export type StayKindInput = {
   reason?: BlockReason | null;
   /** SD-1192: a later piece of an iCal event stored in several. The stay, if it is one, is counted on the first piece. */
   piece?: boolean;
+  /** SD-1192: kept only for its note or reminder; other blocks occupy its nights, so it is never another stay, even with a name. */
+  informational?: boolean;
   /** What the feed or the owner saved about the stay. */
   stay?: { name?: string | null; refCode?: string | null; phoneLast4?: string | null } | null;
 };
@@ -32,7 +34,7 @@ export function stayKind(block: StayKindInput): StayKind {
   if (block.derived) return "mirror";
   if (block.source === "booking") return "reservation";
   if (block.source === "manual") return block.reason === "maintenance" ? "maintenance" : "personal";
-  if (block.piece) return "mirror";
+  if (block.piece || block.informational) return "mirror";
   const { name, refCode, phoneLast4 } = block.stay ?? {};
   // The owner closed the dates on the channel for a guest and wrote who it is: a real stay sold elsewhere.
   if (name?.trim()) return "reservation";

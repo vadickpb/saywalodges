@@ -15,6 +15,7 @@ describe("stayKind", () => {
     ["an imported event the owner named", { source: "ical", stay: { name: "Ana" } }, "reservation"],
     ["an imported event with no evidence", { source: "ical", stay: null }, "uncertain"],
     ["a later piece of an event stored in several", { source: "ical", piece: true, stay: { name: "Ana" } }, "mirror"],
+    ["a named row kept only for its note", { source: "ical", icalBlocked: true, informational: true, stay: { name: "Ana" } }, "mirror"],
     ["an imported event with a blank name", { source: "ical", stay: { name: "  " } }, "uncertain"],
   ])("classifies %s", (_, block, kind) => expect(stayKind(block)).toBe(kind));
 
