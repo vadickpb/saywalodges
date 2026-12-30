@@ -6,12 +6,14 @@
 --    impossible to switch the mode on, and nobody can fix the past.
 --  * The flag is written only by set_exclusive_occupancy (owner). There is no column grant, so a direct UPDATE is refused.
 --  * get_ical_export and the public availability read the rows of each unit, so they include these shadows with no change.
+--  * Airbnb's "Not available" events never conflict in this mode: only the nights nobody else covers are stored (private.place_ical_block).
 -- Lock order: property row -> calendar_blocks table (the RPC never takes the 'combined:' advisory lock; a writer may hold it while it waits
--- for the table) and property row -> advisory -> calendar_blocks rows (a new unit).
+-- for the table) and property row -> advisory -> calendar_blocks rows (a new unit;
+-- an iCal sync, which takes its feed row after the advisory lock because it may also rewrite mirrors of sibling feeds).
 -- Rollback: select public.set_exclusive_occupancy(...false) where it is on; drop triggers units_exclusive_shadows on public.units and
 -- calendar_blocks_exclusive_delete_lock on public.calendar_blocks; restore private.sync_block_shadows, private.calendar_block_shadow_lock and
 -- private.release_expired_holds from 20261108120000_combined_units.sql and private.finish_ical_sync_core from
--- 20261219004330_ical_airbnb_mirrors.sql; drop public.set_exclusive_occupancy, private.resync_property_shadows,
+-- 20261219004330_ical_airbnb_mirrors.sql; drop public.set_exclusive_occupancy, private.place_ical_block, private.resync_property_shadows,
 -- private.unit_exclusive_shadows, private.calendar_block_exclusive_delete_lock, private.related_units, private.unit_is_exclusive;
 -- alter table public.properties drop column exclusive_occupancy.
 begin;
@@ -214,11 +216,11 @@ begin
     perform private.release_expired_holds(null);
     -- An Airbnb "Not available" fully covered by Airbnb blocks of the other units is a mirror, not a second guest (SD-1160): the owner
     -- cannot delete it and the next sync would drop it in this mode. One by one, so two mirrors never cover each other away.
-    -- With a guest name the owner says it IS a stay (SD-1169): it stays and is reported as a conflict.
+    -- With a guest name the owner says it IS a stay (SD-1169), and a note or a reminder is the owner's work: those stay and are reported.
     for v_mirror in select b.id from public.calendar_blocks b join public.ical_feeds f on f.id = b.feed_id
        where b.property_id = p_property_id and b.ical_blocked and f.channel = 'airbnb' and upper(b.period) > v_today
-         and not exists (select 1 from public.stay_details sd where sd.feed_id = b.feed_id and sd.external_uid = b.external_uid
-           and nullif(btrim(sd.guest_name), '') is not null)
+         and not exists (select 1 from public.stay_details sd where sd.feed_id = b.feed_id and sd.external_uid = split_part(b.external_uid, '#', 1)
+           and (nullif(btrim(sd.guest_name), '') is not null or nullif(btrim(sd.note), '') is not null or sd.remind_on is not null))
        order by b.id loop
       delete from public.calendar_blocks m where m.id = v_mirror and not exists (
         select 1 from generate_series(lower(m.period)::timestamp, (upper(m.period) - 1)::timestamp, interval '1 day') n(night)
@@ -257,13 +259,56 @@ $$;
 revoke all on function public.set_exclusive_occupancy(uuid, uuid, boolean) from public, anon;
 grant execute on function public.set_exclusive_occupancy(uuid, uuid, boolean) to authenticated;
 
--- Same body as 20261219004330_ical_airbnb_mirrors.sql with two changes: v_related (in an exclusive property the mirrors of a stay can come
--- from any unit, not just from its combination) and the sources of a conflict (there, the stay behind a shadow instead of 'manual').
+-- Exclusive properties only: stores one imported event on the nights of p_nights that no other real block of the property covers. The first
+-- piece keeps the event's uid and the others add '#<first night>', so the next sync finds and replaces them all. Nothing is written when the
+-- pieces are already right. The caller holds the property's advisory lock, so the free nights cannot be taken in between.
+create function private.place_ical_block(p_feed_id uuid, p_uid text, p_nights datemultirange, p_blocked boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+declare v_org uuid; v_unit uuid; v_property uuid; v_free datemultirange;
+begin
+  select fd.org_id, fd.unit_id, u.property_id into strict v_org, v_unit, v_property
+    from public.ical_feeds fd join public.units u on u.id = fd.unit_id where fd.id = p_feed_id;
+  select p_nights - coalesce(range_agg(b.period), '{}'::datemultirange) into v_free from public.calendar_blocks b
+   where b.property_id = v_property and b.derived_from is null and b.period && p_nights
+     and not (b.feed_id is not distinct from p_feed_id and split_part(b.external_uid, '#', 1) = p_uid);
+  if v_free = (select coalesce(range_agg(b.period), '{}'::datemultirange) from public.calendar_blocks b
+                where b.feed_id = p_feed_id and split_part(b.external_uid, '#', 1) = p_uid)
+     and not exists (select 1 from public.calendar_blocks b
+                      where b.feed_id = p_feed_id and split_part(b.external_uid, '#', 1) = p_uid and b.ical_blocked <> p_blocked) then
+    return;
+  end if;
+  delete from public.calendar_blocks b where b.feed_id = p_feed_id and split_part(b.external_uid, '#', 1) = p_uid;
+  insert into public.calendar_blocks(org_id, property_id, unit_id, period, source, feed_id, external_uid, ical_blocked)
+  select v_org, v_property, v_unit, r.piece, 'ical', p_feed_id,
+         p_uid || case when row_number() over (order by r.piece) = 1 then '' else '#' || lower(r.piece) end, p_blocked
+    from unnest(v_free) r(piece);
+end;
+$$;
+revoke all on function private.place_ical_block(uuid, text, datemultirange, boolean) from public, anon, authenticated;
+
+-- Body of 20261219004330_ical_airbnb_mirrors.sql. Every difference depends on v_exclusive; with the mode off it does exactly the same:
+--  * An Airbnb "Not available" without a guest name is stored only on the nights nobody else covers, and is never a conflict. That includes
+--    our own export coming back: a web booking on Villa I closes Villa II on Airbnb, which returns it as "Not available" of Villa II.
+--  * A reservation that lands on such blocks keeps their other nights closed.
+--  * When an event cannot move to its new dates, its old nights are put back. After the loop and not per event: another event of the same feed
+--    may legitimately move onto them.
+--  * The sources of a conflict name the stay behind a shadow instead of 'manual'.
 create or replace function private.finish_ical_sync_core(p_org_id uuid, p_feed_id uuid, p_token uuid, p_events jsonb, p_error text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare f public.ical_feeds%rowtype; e jsonb; s date; d date; prop uuid; sources public.calendar_block_source[];
   v_channel text; v_related uuid[]; v_colliding uuid[];
+  v_exclusive boolean := false; v_mirrors text[] := '{}'; v_failed text[] := '{}'; v_old jsonb; v_trimmed jsonb; kept record;
 begin
+  if p_error is null then
+    -- Wait for a mode change in flight, then take the locks in the order of the header. FOR SHARE: other syncs do not wait here.
+    select p.id, p.exclusive_occupancy into prop, v_exclusive
+      from public.ical_feeds fd join public.units u on u.id = fd.unit_id join public.properties p on p.id = u.property_id
+     where fd.id = p_feed_id and fd.org_id = p_org_id for share of p;
+    v_exclusive := coalesce(v_exclusive, false);
+    if v_exclusive then
+      perform pg_advisory_xact_lock(hashtextextended('combined:' || prop::text, 0));
+    end if;
+  end if;
   select * into f from public.ical_feeds where id = p_feed_id and org_id = p_org_id for update;
   if not found then raise exception 'not allowed' using errcode = '42501'; end if;
   if p_token is null or f.sync_token is distinct from p_token then return false; end if;
@@ -295,19 +340,34 @@ begin
   select property_id into strict prop from public.units where id = f.unit_id and org_id = f.org_id;
   v_channel := f.channel;
   select coalesce(array_agg(r.unit_id), '{}'::uuid[]) into v_related from private.related_units(f.unit_id) r;
+  if v_exclusive then
+    if v_channel = 'airbnb' then
+      select coalesce(array_agg(j->>'uid'), '{}') into v_mirrors from jsonb_array_elements(p_events) j
+       where j->'blocked' = 'true'::jsonb and not exists (select 1 from public.stay_details sd
+         where sd.feed_id = f.id and sd.external_uid = j->>'uid' and nullif(btrim(sd.guest_name), '') is not null);
+    end if;
+    select jsonb_agg(o) into v_old from (
+      select split_part(b.external_uid, '#', 1) as uid, range_agg(b.period)::text as nights, bool_and(b.ical_blocked) as blocked
+        from public.calendar_blocks b where b.feed_id = f.id group by 1) o;
+  end if;
   delete from public.calendar_blocks b where b.feed_id = f.id and not exists (
-    select 1 from jsonb_array_elements(p_events) j where j->>'uid' = b.external_uid
-      and b.period = daterange((j->>'start')::date, (j->>'end')::date, '[)'));
+    select 1 from jsonb_array_elements(p_events) j where j->>'uid' = split_part(b.external_uid, '#', 1)
+      and case when j->>'uid' = any(v_mirrors) then b.period <@ daterange((j->>'start')::date, (j->>'end')::date, '[)')
+          else b.external_uid = j->>'uid' and b.period = daterange((j->>'start')::date, (j->>'end')::date, '[)') end);
   -- A reservation that left the feed (cancelled) takes its guest details with it. Not on an empty snapshot (see the header).
   if jsonb_array_length(p_events) > 0 then
     delete from public.stay_details sd where sd.feed_id = f.id and not exists (
       select 1 from jsonb_array_elements(p_events) j where j->>'uid' = sd.external_uid);
   end if;
   delete from public.sync_conflicts where feed_id = f.id;
-  for e in select value from jsonb_array_elements(p_events) order by value->>'uid' loop
+  for e in select value from jsonb_array_elements(p_events) order by (value->>'uid' = any(v_mirrors)), value->>'uid' loop
     s := (e->>'start')::date; d := (e->>'end')::date;
+    if e->>'uid' = any(v_mirrors) then
+      perform private.place_ical_block(f.id, e->>'uid', datemultirange(daterange(s,d,'[)')), true);
+      continue;
+    end if;
     -- A mirror is redundant only when related Airbnb blocks cover EVERY night through their shadows.
-    if v_channel = 'airbnb' and e->'blocked' = 'true'::jsonb and cardinality(v_related) > 0
+    if not v_exclusive and v_channel = 'airbnb' and e->'blocked' = 'true'::jsonb and cardinality(v_related) > 0
        and not exists (
          select 1 from generate_series(s::timestamp, (d - 1)::timestamp, interval '1 day') n(night)
          where not exists (
@@ -336,15 +396,30 @@ begin
         if coalesce(cardinality(v_colliding), 0) = 0 or exists (
           select 1 from public.calendar_blocks b left join public.ical_feeds feed on feed.id = b.feed_id
           where b.id = any(v_colliding) and not coalesce(
-            b.derived_from is null and b.source = 'ical' and b.ical_blocked and b.feed_id <> f.id
-            and feed.channel = 'airbnb' and feed.unit_id = any(v_related), false)
+            b.derived_from is null and b.source = 'ical' and b.ical_blocked and feed.channel = 'airbnb'
+            and ((b.feed_id <> f.id and feed.unit_id = any(v_related))
+              or (b.feed_id = f.id and split_part(b.external_uid, '#', 1) = any(v_mirrors)))
+            and not (v_exclusive and exists (select 1 from public.stay_details sd where sd.feed_id = b.feed_id
+              and sd.external_uid = split_part(b.external_uid, '#', 1) and nullif(btrim(sd.guest_name), '') is not null)), false)
         ) then raise; end if;
+        v_trimmed := null;
+        if v_exclusive then
+          select jsonb_agg(o) into v_trimmed from (
+            select b.feed_id, split_part(b.external_uid, '#', 1) as uid, range_agg(b.period)::text as nights
+              from public.calendar_blocks b
+             where b.feed_id <> f.id and (b.feed_id, split_part(b.external_uid, '#', 1)) in (
+               select c.feed_id, split_part(c.external_uid, '#', 1) from public.calendar_blocks c where c.id = any(v_colliding))
+             group by 1, 2) o;
+        end if;
         -- One retry only. If it fails, the enclosing exception rolls these deletes back as well.
         delete from public.calendar_blocks where id = any(v_colliding);
         insert into public.calendar_blocks(org_id, property_id, unit_id, period, source, feed_id, external_uid, ical_blocked)
         values (f.org_id, prop, f.unit_id, daterange(s,d,'[)'), 'ical', f.id, e->>'uid', coalesce((e->>'blocked')::boolean, false))
         on conflict (feed_id, external_uid) where feed_id is not null do update set
           period = excluded.period, ical_blocked = excluded.ical_blocked;
+        for kept in select * from jsonb_to_recordset(coalesce(v_trimmed, '[]')) as t(feed_id uuid, uid text, nights text) loop
+          perform private.place_ical_block(kept.feed_id, kept.uid, kept.nights::datemultirange, true);
+        end loop;
       end;
       -- Only the two values the feed provides; whatever the owner typed is never overwritten.
       if e ? 'code' or e ? 'last4' then
@@ -357,12 +432,18 @@ begin
     exception when exclusion_violation then
       select coalesce(array_agg(distinct coalesce(origin.source, b.source)), '{}'::public.calendar_block_source[]) into sources
         from public.calendar_blocks b
-        left join public.calendar_blocks origin on origin.id = b.derived_from and private.unit_is_exclusive(f.unit_id)
+        left join public.calendar_blocks origin on origin.id = b.derived_from and v_exclusive
         where b.unit_id = f.unit_id and b.period && daterange(s,d,'[)');
       insert into public.sync_conflicts(org_id, feed_id, external_uid, period, blocking_sources)
       values (f.org_id, f.id, e->>'uid', daterange(s,d,'[)'), sources);
+      v_failed := v_failed || (e->>'uid');
     end;
   end loop;
+  if v_exclusive then
+    for kept in select * from jsonb_to_recordset(coalesce(v_old, '[]')) as t(uid text, nights text, blocked boolean) where t.uid = any(v_failed) loop
+      perform private.place_ical_block(f.id, kept.uid, kept.nights::datemultirange, kept.blocked);
+    end loop;
+  end if;
   update public.ical_feeds set last_synced_at = clock_timestamp(), last_error = null, failing_since = null,
     sync_token = null, sync_started_at = null where id = f.id;
   return true;

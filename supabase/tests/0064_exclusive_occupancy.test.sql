@@ -65,7 +65,7 @@ select ok(not has_column_privilege('authenticated', 'public.properties', 'exclus
 select ok((select prosecdef and proconfig @> array['search_path=""'] from pg_proc where oid = 'public.set_exclusive_occupancy(uuid,uuid,boolean)'::regprocedure),
   'the RPC is SECURITY DEFINER with an empty search_path');
 select is((select string_agg(proname, ',') from pg_proc where pronamespace = 'private'::regnamespace
-  and proname in ('unit_is_exclusive', 'related_units', 'resync_property_shadows', 'unit_exclusive_shadows', 'calendar_block_exclusive_delete_lock',
+  and proname in ('unit_is_exclusive', 'related_units', 'place_ical_block', 'resync_property_shadows', 'unit_exclusive_shadows', 'calendar_block_exclusive_delete_lock',
     'sync_block_shadows', 'calendar_block_shadow_lock', 'release_expired_holds', 'finish_ical_sync_core')
   and (has_function_privilege('authenticated', oid, 'EXECUTE') or has_function_privilege('anon', oid, 'EXECUTE'))), null, 'the private helpers stay private');
 select throws_ok($$select pg_temp.switch(true, 'c5d77e30-4a6b-4e8c-9f21-7b3a1d2e6f40')$$, '42501', 'not allowed', 'staff cannot switch it');
@@ -157,6 +157,101 @@ insert into public.stay_details(org_id, feed_id, external_uid, guest_name)
 select 'ee119100-0000-4000-8000-000000000001', b.feed_id, b.external_uid, 'Juan' from public.calendar_blocks b join u x on x.feed = b.feed_id
  where x.name = 'B' and b.period = daterange(pg_temp.d(30), pg_temp.d(33));
 select is(pg_temp.switch(true) ->> 'total', '2', 'a mirror with a guest name is reported, never deleted');
+update public.stay_details set guest_name = null, note = 'Call Airbnb' where org_id = 'ee119100-0000-4000-8000-000000000001';
+select is(pg_temp.switch(true) ->> 'total', '2', 'nor one with a note');
+update public.stay_details set note = null, remind_on = pg_temp.d(29) where org_id = 'ee119100-0000-4000-8000-000000000001';
+select is(pg_temp.switch(true) ->> 'total', '2', 'nor one with a reminder');
+
+-- ─── "Not available" that overlaps only in part: no night is lost ────────────
+create function pg_temp.ev(p_uid text, p_from integer, p_to integer, p_blocked boolean default true) returns jsonb language sql stable as $$
+  select jsonb_build_object('uid', md5(p_uid) || md5(p_uid), 'start', pg_temp.d(p_from)::text, 'end', pg_temp.d(p_to)::text)
+    || case when p_blocked then '{"blocked": true}'::jsonb else '{}'::jsonb end
+$$;
+-- Real blocks, as "unit from-to", where from and to are days from today.
+create function pg_temp.reals() returns text language sql as $$
+  select coalesce(string_agg(x.name || (lower(b.period) - pg_temp.d(0)) || '-' || (upper(b.period) - pg_temp.d(0)), ' ' order by x.name, b.period), '')
+    from public.calendar_blocks b join u x on x.id = b.unit_id where b.derived_from is null
+$$;
+create function pg_temp.conflicts() returns integer language sql as $$
+  select count(*)::int from public.sync_conflicts where org_id = 'ee119100-0000-4000-8000-000000000001'
+$$;
+-- Nights of [p_from, p_to) free in at least one unit.
+create function pg_temp.free(p_from integer, p_to integer) returns text language sql as $$
+  select coalesce(string_agg(distinct n::text, ','), '') from generate_series(p_from, p_to - 1) n, u x
+   where not exists (select 1 from public.calendar_blocks b where b.unit_id = x.id and b.period @> pg_temp.d(n))
+$$;
+create function pg_temp.ids() returns text language sql as $$ select string_agg(id::text, ',' order by id) from public.calendar_blocks where org_id = 'ee119100-0000-4000-8000-000000000001' $$;
+create function pg_temp.reset() returns void language sql as $$
+  delete from public.stay_details where org_id = 'ee119100-0000-4000-8000-000000000001';
+  delete from public.calendar_blocks where org_id = 'ee119100-0000-4000-8000-000000000001';
+  delete from public.sync_conflicts where org_id = 'ee119100-0000-4000-8000-000000000001';
+$$;
+select pg_temp.reset();
+select is(pg_temp.switch(true) ->> 'ok', 'true', 'exclusive over an empty calendar');
+
+select pg_temp.block('A', 12, 14, 'stay A');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 20))), 'a "Not available" on B around the stay of A');
+select is(pg_temp.reals(), 'A12-14 B10-12 B14-20', 'only the uncovered nights are stored');
+select is(pg_temp.free(10, 20), '', 'and no unit has a free night');
+select is(pg_temp.conflicts(), 0, 'without a conflict');
+select is((select count(distinct split_part(external_uid, '#', 1))::int from public.calendar_blocks where feed_id is not null), 1, 'both pieces belong to the same event');
+update saved set v = pg_temp.ids() where k = 'before';
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 20))), 'the same feed again');
+select is(pg_temp.ids(), (select v from saved where k = 'before'), 'does not touch a single row');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 11, 16))), 'the event gets shorter');
+select is(pg_temp.reals(), 'A12-14 B11-12 B14-16', 'and so do its pieces');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 12))), 'shorter still');
+select is(pg_temp.reals(), 'A12-14 B10-12', 'one piece left');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 20))), 'then it is extended over the stay');
+select is(pg_temp.reals() || '/' || pg_temp.free(10, 20), 'A12-14 B10-12 B14-20/', 'no night is lost');
+select is(pg_temp.conflicts(), 0, 'and still no conflict');
+delete from public.calendar_blocks where note = 'stay A';
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 20))), 'the stay of A is cancelled and the event is still there');
+select is(pg_temp.reals(), 'B10-20', 'the pieces become one block again');
+select ok(pg_temp.sync('B', '[]'), 'the event disappears');
+select is(pg_temp.reals() || pg_temp.occupied(0, 100), '', 'with every piece and shadow');
+
+-- A reservation that lands in the middle of a "Not available" keeps the other nights closed, before the other feed syncs again.
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 20))), 'first the "Not available" of B');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('r', 12, 14, false))), 'then the reservation of A');
+select is(pg_temp.reals() || '/' || pg_temp.free(10, 20), 'A12-14 B10-12 B14-20/', 'it takes its nights and nothing else opens');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('r', 15, 17, false))), 'the reservation moves inside a piece');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 20))), 'and B syncs');
+select is(pg_temp.reals() || '/' || pg_temp.free(10, 20), 'A15-17 B10-15 B17-20/', 'the pieces follow');
+select is(pg_temp.conflicts(), 0, 'without conflicts');
+
+-- A real reservation that cannot be extended is a conflict, and keeps the nights it had.
+select pg_temp.reset();
+select pg_temp.block('A', 12, 14, 'stay A');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('r', 10, 12, false))), 'a reservation on B');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('r', 10, 13, false))), 'is extended over the stay of A');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A12-14 B10-12/1', 'a conflict, and its old nights stay closed');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('r', 10, 13, false))), 'the same again');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A12-14 B10-12/1', 'nothing is duplicated');
+-- Another event of the feed may take the dates it leaves.
+select pg_temp.reset();
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('x', 10, 12, false), pg_temp.ev('y', 14, 16, false))), 'two reservations on B');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('x', 14, 16, false), pg_temp.ev('y', 10, 12, false))), 'swap their dates');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'B10-12 B14-16/0', 'and both moves are accepted');
+
+-- A "Not available" with a guest name is a stay: never split, and never replaced.
+select pg_temp.reset();
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('m', 10, 12))), 'a "Not available" on B');
+insert into public.stay_details(org_id, feed_id, external_uid, guest_name)
+select org_id, feed_id, external_uid, 'Juan' from public.calendar_blocks where feed_id is not null;
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('r', 11, 13, false))), 'gets a name before a reservation on A');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'B10-12/1', 'two stays: a conflict');
+
+-- ─── Our own export coming back from Airbnb ──────────────────────────────────
+select pg_temp.reset();
+insert into saved select 'web', pg_temp.block('A', 10, 14, 'sold here');
+select ok((select public.get_ical_export(f.export_token) -> 'blocks' @> jsonb_build_array(jsonb_build_object('starts', pg_temp.d(10), 'ends', pg_temp.d(14)))
+  from public.ical_feeds f where f.id = (select feed from u where name = 'B')), 'a stay sold here on A closes B on Airbnb');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('echo', 10, 14))), 'Airbnb returns it as "Not available" of B');
+select ok(pg_temp.sync('A', jsonb_build_array(pg_temp.ev('echo', 10, 14))), 'and of A itself');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A10-14/0', 'both are recognised as mirrors: no block, no conflict');
+select ok(pg_temp.sync('B', jsonb_build_array(pg_temp.ev('echo', 10, 14))), 'on every sync');
+select is(pg_temp.reals() || '/' || pg_temp.conflicts(), 'A10-14/0', 'the same');
 
 select * from finish();
 rollback;
