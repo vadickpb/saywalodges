@@ -34,7 +34,7 @@ const INVALID_END = "Elige una salida posterior, sin noches ocupadas y de hasta 
 
 export function AirbnbCalendar({
   month, unit, blocks, prices = {}, currency = "PEN", library = null, today = "", secrets = null,
-  canRegister = false, financeEnabled = false,
+  canRegister = false, financeEnabled = false, exclusive = false,
 }: {
   /** First visible month. SD-1135: the calendar shows it and the next one, and `blocks`/`prices` cover both. */
   month: string; unit: { id: string; name: string; active: boolean }; blocks: CalendarBlock[];
@@ -45,6 +45,8 @@ export function AirbnbCalendar({
   secrets?: { byBlock: Record<string, Pick<HouseInfo, "wifiPassword" | "doorCode">>; configured: { wifi_clave: boolean; codigo_puerta: boolean } } | null;
   /** SD-1137: only the owner can register a booking from the calendar (the database enforces it too). */
   canRegister?: boolean; financeEnabled?: boolean;
+  /** SD-1192: the property is rented to one group at a time. */
+  exclusive?: boolean;
 }) {
   const router = useRouter();
   const [navigating, navigate] = useTransition();
@@ -54,6 +56,8 @@ export function AirbnbCalendar({
   const detail = blocks.find((block) => block.id === detailId) ?? null;
   const [rangeAction, setRangeAction] = useState<RangeTab | null>(null);
   const [open, setOpen] = useState(false);
+  /** Dates closed on Airbnb that the owner is about to block here as well. */
+  const [blockOver, setBlockOver] = useState<{ start: string; end: string } | null>(null);
   const [message, setMessage] = useState("");
   // A refreshed calendar can remove an imported block while its detail panel is open.
   if (detailId && !detail) {
@@ -118,6 +122,7 @@ export function AirbnbCalendar({
     const block = blocks.find((item) => rangeContains(item, date));
     if (block) {
       setDetail(block.id);
+      setBlockOver(null);
       setSelection(null);
       setRangeAction(null);
       setMessage("");
@@ -135,6 +140,7 @@ export function AirbnbCalendar({
   function closeDialog() {
     setOpen(false);
     setDetail(null);
+    setBlockOver(null);
     setRangeAction(null);
     setPreview(null);
   }
@@ -290,7 +296,11 @@ export function AirbnbCalendar({
           className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-xl sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:max-h-dvh sm:w-96 sm:rounded-none sm:p-6">
           <Dialog.Title ref={dialogTitle} tabIndex={-1} className="text-lg font-semibold outline-none">{detail ? "Detalle de la estadía" : selection?.end ? `${shortDateLabel(selection.start)} → ${shortDateLabel(selection.end)}` : "Fechas"}</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-muted-foreground">{unit.name}{!detail && selection?.end ? ` · ${nights} ${nights === 1 ? "noche" : "noches"} · salida libre` : ""}</Dialog.Description>
-          {detail ? <BlockDetail
+          {detail && blockOver ? <>
+            <p className="mt-5 text-sm">{shortDateLabel(blockOver.start)} → {shortDateLabel(blockOver.end)}</p>
+            <RangeForm unitId={unit.id} start={blockOver.start} end={blockOver.end} onBack={closeDialog} onSaved={() => finish("Bloqueo creado.")} />
+          </> : detail ? <BlockDetail
+            exclusive={exclusive} onBlockOver={({ start, end }) => setBlockOver({ start, end })}
             key={detail.id} canRegister={canRegister} currency={currency} onSaved={finish}
             financeEnabled={financeEnabled} block={detail} unitName={unit.name} library={library}
             today={today} secrets={secrets} onDeleted={() => finish("Bloqueo eliminado.")}

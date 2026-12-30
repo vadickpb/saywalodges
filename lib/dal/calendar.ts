@@ -1,8 +1,8 @@
 import "server-only";
 import { requireActiveOrg } from "./organizations";
 import { createClient } from "@/lib/supabase/server";
-import { parseCalendarPeriod, visiblePeriod, type CalendarBlock, type ManualBlockInput } from "@/lib/domain/calendar";
-import { EMPTY_STAY, type StayDetails } from "@/lib/domain/stay-details";
+import { arrangeInformational, parseCalendarPeriod, visiblePeriod, type CalendarBlock, type ManualBlockInput } from "@/lib/domain/calendar";
+import { EMPTY_STAY, icalEventUid, icalStayKey, type StayDetails } from "@/lib/domain/stay-details";
 import { readStayDetails, stayMapKey } from "@/lib/dal/stay-details";
 
 import { isBlockReason, type BlockReason } from "@/lib/domain/stay-kind";
@@ -12,7 +12,7 @@ export const CALENDAR_ERROR = "No se pudo completar la operación del calendario
 export const OVERLAP_ERROR = "Estas fechas ya están ocupadas. Elige otro rango.";
 
 // Expand/contract (SD-1169): the code ships before the migration, so a missing block_reason column (42703) is read without it.
-const BLOCK_COLUMNS = "id, unit_id, period, source, note, feed_id, derived_from, booking_id, external_uid, ical_blocked, block_reason";
+const BLOCK_COLUMNS = "id, unit_id, period, source, note, feed_id, derived_from, booking_id, external_uid, ical_blocked, is_echo, block_reason";
 // Typed as the full list on purpose: block_reason is then undefined at run time, and reasonOf() checks the value.
 const BLOCK_COLUMNS_BEFORE_REASON = BLOCK_COLUMNS.replace(", block_reason", "") as typeof BLOCK_COLUMNS;
 const reasonOf = (value: unknown): BlockReason | undefined => (isBlockReason(value) ? value : undefined);
@@ -72,7 +72,12 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string,
         const block = byId.get(row.id);
         if (!block) continue;
         if (row.source === "booking" && row.booking_id) block.stayKey = { kind: "booking", bookingId: row.booking_id };
-        else if (row.source === "ical" && row.feed_id && row.external_uid && /^[a-f0-9]{64}$/.test(row.external_uid)) block.stayKey = { kind: "ical", feedId: row.feed_id, externalUid: row.external_uid };
+        else if (row.source === "ical") {
+          const key = icalStayKey(row.feed_id, row.external_uid);
+          if (key) block.stayKey = key;
+          if (row.external_uid && icalEventUid(row.external_uid).piece) block.piece = true;
+          if (row.is_echo) block.informational = true;
+        }
       }
     } catch (error) {
       console.error("readCalendar invalid period:", error);
@@ -118,7 +123,7 @@ export async function readCalendar(ctx: Context, month: string, unitId?: string,
     const originId = originOfBlock.get(block.id);
     if (originId) block.origin = origins.get(originId);
   }
-  return { units, blocks, invalidUnit: false };
+  return { units, blocks: arrangeInformational(blocks), invalidUnit: false };
 }
 
 export async function createManualBlock(ctx: Context, input: ManualBlockInput) {

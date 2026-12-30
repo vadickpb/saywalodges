@@ -6,14 +6,15 @@ import { createClient } from "@/lib/supabase/server";
 import { log } from "@/lib/log";
 import { addDays, todayInLima } from "@/lib/domain/dates";
 import { parseCalendarPeriod } from "@/lib/domain/calendar";
+import { icalEventUid } from "@/lib/domain/stay-details";
 import { isStay, needsReview, stayKind } from "@/lib/domain/stay-kind";
 import { stayKindDictionary } from "@/dictionaries/stay-kind";
 import { outstandingBalances, pendingActions, sortStays, type Section, type TodayBalance, type TodayCalendarAlerts, type TodayData, type TodayFeed, type TodayStay } from "@/lib/domain/today";
 
 type Client = SupabaseClient<Database>;
 type Context = { supabase: Client; orgId: string; isOwner: boolean };
-type Block = Pick<Database["public"]["Tables"]["calendar_blocks"]["Row"], "id" | "booking_id" | "feed_id" | "external_uid" | "unit_id" | "source" | "period" | "ical_blocked">;
-const BLOCK_COLUMNS = "id, booking_id, feed_id, external_uid, unit_id, source, period, ical_blocked";
+type Block = Pick<Database["public"]["Tables"]["calendar_blocks"]["Row"], "id" | "booking_id" | "feed_id" | "external_uid" | "unit_id" | "source" | "period" | "ical_blocked" | "is_echo">;
+const BLOCK_COLUMNS = "id, booking_id, feed_id, external_uid, unit_id, source, period, ical_blocked, is_echo";
 const DETAIL_COLUMNS = "booking_id, feed_id, external_uid, guest_name, guest_phone, party_size, note, remind_on, ref_code, phone_last4";
 
 class TodayReadError extends Error {
@@ -45,7 +46,7 @@ async function hydrate(ctx: Context, blocks: Block[]): Promise<TodayStay[]> {
   if (!blocks.length) return [];
   const { supabase: db, orgId } = ctx;
   const bookingIds = [...new Set(blocks.flatMap((b) => b.booking_id ? [b.booking_id] : []))];
-  const uids = [...new Set(blocks.flatMap((b) => b.external_uid ? [b.external_uid] : []))];
+  const uids = [...new Set(blocks.flatMap((b) => b.external_uid ? [icalEventUid(b.external_uid).uid] : []))];
   const unitIds = [...new Set(blocks.map((b) => b.unit_id))];
   const feedIds = [...new Set(blocks.flatMap((b) => b.feed_id ? [b.feed_id] : []))];
   const [bookings, units, feeds, details] = await Promise.all([
@@ -63,7 +64,7 @@ async function hydrate(ctx: Context, blocks: Block[]): Promise<TodayStay[]> {
   const unitById = new Map(units.map((u) => [u.id, u.name]));
   const feedById = new Map(feeds.map((f) => [f.id, f.channel]));
   const guestById = new Map(guests.map((g) => [g.id, g.name]));
-  const key = (b: { booking_id: string | null; feed_id: string | null; external_uid: string | null }) => b.booking_id ? `b:${b.booking_id}` : `i:${b.feed_id}:${b.external_uid}`;
+  const key = (b: { booking_id: string | null; feed_id: string | null; external_uid: string | null }) => b.booking_id ? `b:${b.booking_id}` : `i:${b.feed_id}:${b.external_uid && icalEventUid(b.external_uid).uid}`;
   const detailByKey = new Map(details.map((d) => [key(d), d]));
   // Identical stay semantics to public.cron_claim_owner_digest (last defined in *_stay_kinds.sql):
   // source <> manual excludes shadows/echoes; booking-linked stays require confirmed; name coalesces saved → booking → guest;
@@ -74,7 +75,7 @@ async function hydrate(ctx: Context, blocks: Block[]): Promise<TodayStay[]> {
     const saved = detailByKey.get(key(b));
     const period = parseCalendarPeriod(b.period);
     return {
-      kind: stayKind({ source: b.source, icalBlocked: b.ical_blocked, stay: { name: saved?.guest_name, refCode: saved?.ref_code, phoneLast4: saved?.phone_last4 } }),
+      kind: stayKind({ source: b.source, icalBlocked: b.ical_blocked, informational: b.is_echo, piece: b.external_uid !== null && icalEventUid(b.external_uid).piece, stay: { name: saved?.guest_name, refCode: saved?.ref_code, phoneLast4: saved?.phone_last4 } }),
       id: b.id, bookingId: b.booking_id, unit: unitById.get(b.unit_id) ?? "—",
       name: saved?.guest_name ?? booking?.guest_name ?? (booking?.guest_id ? guestById.get(booking.guest_id) : null) ?? null,
       phone: saved?.guest_phone ?? booking?.guest_phone ?? null, guests: saved?.party_size ?? booking?.guests ?? null,

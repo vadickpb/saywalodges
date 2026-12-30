@@ -28,6 +28,22 @@ export const stayKeySchema = z.union([
 ]);
 export type StayKey = z.output<typeof stayKeySchema>;
 
+/**
+ * SD-1192: in an exclusive property one iCal event can be stored in several pieces, `<uid>` and `<uid>#<first night>` (private.place_ical_block).
+ * They are one stay: details hang from the event's uid, and only the first piece counts as a stay.
+ */
+export function icalEventUid(externalUid: string): { uid: string; piece: boolean } {
+  const uid = externalUid.replace(/#\d{4}-\d{2}-\d{2}$/, "");
+  return { uid, piece: uid !== externalUid };
+}
+
+/** Identifies the stay of an iCal row, or null when its uid is not one of ours (64 hex characters). */
+export function icalStayKey(feedId: string | null, externalUid: string | null): Extract<StayKey, { kind: "ical" }> | null {
+  if (!feedId || !externalUid) return null;
+  const { uid } = icalEventUid(externalUid);
+  return /^[a-f0-9]{64}$/.test(uid) ? { kind: "ical", feedId, externalUid: uid } : null;
+}
+
 export const stayDetailsSchema = z.object({
   name: z.preprocess(blankToNull, z.string().trim().max(200).refine((v) => !CONTROL.test(v), "Sin caracteres de control.").nullable()),
   phone: z.preprocess(blankToNull, z.string().trim().min(5).max(30).regex(/^[0-9+() -]+$/, "Solo números, espacios, +, paréntesis o guiones.").nullable()),

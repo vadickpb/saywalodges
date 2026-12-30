@@ -42,6 +42,16 @@ describe("manage calendar blocks", () => {
     const origin = mapCalendarOrigin({ ...row, source: "booking", booking_id: id }, new Map([[unitId, "Villa"]]));
     expect(origin).toMatchObject({ note: null, stayKey: { kind: "booking", bookingId: id } });
   });
+  it("ties every piece of an iCal event to the event's own uid (SD-1192)", () => {
+    const uid = "a".repeat(64);
+    const ical = { ...row, source: "ical", feed_id: id, note: null };
+    const units = new Map([[unitId, "Villa"]]);
+    const stayKey = { kind: "ical", feedId: id, externalUid: uid };
+    expect(mapCalendarOrigin({ ...ical, external_uid: uid }, units)).toMatchObject({ stayKey });
+    expect(mapCalendarOrigin({ ...ical, external_uid: uid }, units)?.piece).toBeUndefined();
+    expect(mapCalendarOrigin({ ...ical, external_uid: `${uid}#2027-01-02` }, units)).toMatchObject({ stayKey, piece: true });
+    expect(mapCalendarOrigin({ ...ical, external_uid: `${uid}#x` }, units)?.stayKey).toBeNull();
+  });
   it("targets real manual/booking/ical origins and fails closed without an origin", () => {
     const shadow: CalendarBlock = { id, unitId, start: "2027-01-02", end: "2027-01-05",
       source: "manual", derived: true, note: "Ocupada por Villa" };

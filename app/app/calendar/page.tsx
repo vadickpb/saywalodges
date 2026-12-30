@@ -2,6 +2,7 @@ import Link from "next/link";
 import { moduleEnabled } from "@/lib/modules";
 import { requireActiveOrg } from "@/lib/dal/organizations";
 import { z } from "zod";
+import { getExclusiveOccupancy } from "@/lib/dal/exclusive-occupancy";
 import { getCalendarContext, readCalendar, CALENDAR_ERROR } from "@/lib/dal/calendar";
 import { calendarMonth, calendarBlockPresentation, calendarBlockVisual, calendarShadowOriginName, calendarBlockLabel, CALENDAR_SOURCES, monthLabel, visibleMonths, VISIBLE_MONTHS } from "@/lib/domain/calendar";
 import { addDays, currentMonthInLima, isIsoMonth, todayInLima } from "@/lib/domain/dates";
@@ -65,6 +66,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     byBlock: Object.fromEntries(blocks.filter((b) => b.stayKey && inSensitiveWindow({ checkIn: b.start, checkOut: b.end }, today)).map((b) => [b.id, split.secrets])),
     configured: split.configured,
   } : null;
+  // Only shows a shortcut; the database decides on its own.
+  const exclusive = selected ? (await getExclusiveOccupancy().catch(() => null)) === true : false;
   const href = (target: string) => `/app/calendar?${new URLSearchParams({ month: target, unit: selected?.id ?? "all" })}`;
   return <div className="min-w-0 space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -106,7 +109,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </p> : selected ? <AirbnbCalendar
         financeEnabled={moduleEnabled("finance") && activeOrg?.role === "owner"} key={selected.id} month={month} unit={selected} blocks={blocks}
         prices={prices} currency={currency} library={library} today={today} secrets={secrets}
-        canRegister={activeOrg?.role === "owner"}
+        canRegister={activeOrg?.role === "owner"} exclusive={exclusive}
       /> : <div className="space-y-4">{units.map((unit) => {
         const unitBlocks = blocks.filter((block) => block.unitId === unit.id);
         const occupancy = occupancyNights(unitBlocks, month);

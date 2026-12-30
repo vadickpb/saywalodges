@@ -1839,6 +1839,7 @@ isOneToOne: true
           created_at: string;
           external_uid: string;
           feed_id: string;
+          ical_blocked: boolean;
           id: string;
           org_id: string;
           period: unknown;
@@ -1849,6 +1850,7 @@ isOneToOne: true
           created_at?: string;
           external_uid: string;
           feed_id: string;
+          ical_blocked?: boolean;
           id?: string;
           org_id: string;
           period: unknown;
@@ -1858,6 +1860,7 @@ isOneToOne: true
           created_at?: string;
           external_uid?: string;
           feed_id?: string;
+          ical_blocked?: boolean;
           id?: string;
           org_id?: string;
           period?: unknown;

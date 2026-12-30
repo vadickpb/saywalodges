@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { blockReasonSchema, parseCalendarPeriod, type CalendarBlock } from "./calendar";
+import { icalEventUid, icalStayKey } from "./stay-details";
 import { BLOCK_REASONS } from "./stay-kind";
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
@@ -24,9 +25,9 @@ export function mapCalendarOrigin(value: unknown, unitNames: Map<string, string>
     id: row.id, unitId: row.unit_id, unitName, source: row.source, ...parseCalendarPeriod(row.period),
     note: row.source === "manual" ? row.note : null, derived: false,
     icalBlocked: row.ical_blocked, reason: row.block_reason ?? undefined,
+    ...(row.source === "ical" && row.external_uid && icalEventUid(row.external_uid).piece ? { piece: true } : {}),
     stayKey: row.source === "booking" && row.booking_id ? { kind: "booking", bookingId: row.booking_id }
-      : row.source === "ical" && row.feed_id && row.external_uid && /^[a-f0-9]{64}$/.test(row.external_uid)
-        ? { kind: "ical", feedId: row.feed_id, externalUid: row.external_uid } : null,
+      : row.source === "ical" ? icalStayKey(row.feed_id, row.external_uid) : null,
   };
 }
 

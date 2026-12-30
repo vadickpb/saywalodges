@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { StayDetailsCard } from "@/components/dashboard/stay-details-card";
-import type { CalendarBlock } from "@/lib/domain/calendar";
+import { Button } from "@/components/ui/button";
+import { exclusiveOccupancyDictionary } from "@/dictionaries/exclusive-occupancy";
+import { canBlockOverMirror, type CalendarBlock } from "@/lib/domain/calendar";
 import type { HouseInfo, Template } from "@/lib/domain/message-templates";
 import { icalStayPanel } from "@/lib/domain/ical-stay-panel";
 import { isStay, stayKind } from "@/lib/domain/stay-kind";
@@ -14,7 +16,8 @@ import { CancelBookingControls } from "./cancel-booking-controls";
 import { StaySummary } from "./stay-summary";
 import { showCalendarSuccess, showCalendarError } from "./feedback";
 
-export function BlockDetail({ block, unitName, library, today, secrets, financeEnabled, onDeleted, canRegister, currency, onSaved }: {
+export function BlockDetail({ block, unitName, library, today, secrets, financeEnabled, onDeleted, canRegister, currency, onSaved, exclusive, onBlockOver }: {
+  exclusive: boolean; onBlockOver: (block: CalendarBlock) => void;
   canRegister: boolean; currency: "PEN" | "USD"; onSaved: (message: string) => void;
   financeEnabled: boolean; block: CalendarBlock; unitName: string;
   library: { templates: Template[]; house: HouseInfo } | null; today: string;
@@ -63,6 +66,10 @@ export function BlockDetail({ block, unitName, library, today, secrets, financeE
       {originName ? `Viene de ${target.channel === "airbnb" ? "Airbnb" : target.channel === "booking" ? "Booking"
         : target.channel === "vrbo" ? "Vrbo" : "iCal"} en ${originName}.` : icalStayPanel(target)?.readOnly}
     </p>}
+    {target && canBlockOverMirror(target, exclusive, today) && <div className="space-y-2">
+      <p className="text-sm">{exclusiveOccupancyDictionary.es.coverMirrorHint}</p>
+      <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => onBlockOver(target)}>{exclusiveOccupancyDictionary.es.coverMirror}</Button>
+    </div>}
     {!target && <p className="text-sm text-muted-foreground">
       Se libera sola al eliminar el bloqueo o cancelar la reserva en la unidad de origen.
     </p>}

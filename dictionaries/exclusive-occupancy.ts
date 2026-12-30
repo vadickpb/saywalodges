@@ -1,7 +1,9 @@
 export const exclusiveOccupancyDictionary = {
   es: {
     title: "Alquiler exclusivo",
-    description: "Si se ocupa una unidad, toda la propiedad queda ocupada esas noches. Vale para reservas, bloqueos y calendarios de Airbnb y Booking. Apagado, cada unidad se alquila por separado.",
+    description: "Si se ocupa una unidad, toda la propiedad queda ocupada esas noches. Vale para reservas, bloqueos y calendarios de Airbnb y Booking. Si cierras fechas a mano en Airbnb, Airbnb no cierra tus otros anuncios: en Calendario, abre esas fechas y pulsa «Bloquear también en Saywa», o escribe el nombre del huésped. Apagado, cada unidad se alquila por separado.",
+    coverMirror: "Bloquear también en Saywa",
+    coverMirrorHint: "Airbnb cerró estas fechas solo en este anuncio. Bloquéalas en Saywa para cerrar también tus otros anuncios.",
     label: "Alquilar a un solo grupo a la vez",
     on: "Activado",
     off: "Desactivado",
@@ -17,7 +19,9 @@ export const exclusiveOccupancyDictionary = {
   },
   en: {
     title: "Exclusive rental",
-    description: "When one unit is occupied, the whole property is occupied on those nights. Applies to bookings, blocks and the Airbnb and Booking calendars. When off, each unit is rented separately.",
+    description: "When one unit is occupied, the whole property is occupied on those nights. Applies to bookings, blocks and the Airbnb and Booking calendars. If you close dates by hand on Airbnb, Airbnb does not close your other listings: in Calendar, open those dates and press “Block in Saywa too”, or write the guest's name. When off, each unit is rented separately.",
+    coverMirror: "Block in Saywa too",
+    coverMirrorHint: "Airbnb closed these dates on this listing only. Block them in Saywa to close your other listings too.",
     label: "Rent to one group at a time",
     on: "On",
     off: "Off",
