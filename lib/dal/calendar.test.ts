@@ -264,6 +264,23 @@ describe("authenticated calendar reads", () => {
       channel: "airbnb",
     });
   });
+  it("ties the pieces of an event to its uid and shows the row that keeps a note before its shadow (SD-1192)", async () => {
+    const uid = "a".repeat(64);
+    const ical = { ...row, source: "ical", feed_id: "f1", note: null, ical_blocked: true };
+    const f = fake([
+      { data: [unit], error: null },
+      { data: [{ ...row, id: "s", derived_from: "origin" }, { ...ical, id: "note", external_uid: uid, is_echo: true },
+        { ...ical, id: "piece", external_uid: `${uid}#2027-02-05`, period: "[2027-02-05,2027-02-07)" }], error: null },
+      { data: [], error: null },
+      { data: [{ id: "f1", channel: "airbnb" }], error: null },
+      { data: [], error: null },
+    ]);
+    const { blocks } = await readCalendar(f.ctx, "2027-02");
+    const stayKey = { kind: "ical", feedId: "f1", externalUid: uid };
+    expect(blocks.map((b) => b.id)).toEqual(["piece", "note"]);
+    expect(blocks[0]).toMatchObject({ stayKey, piece: true });
+    expect(blocks[1]).toMatchObject({ stayKey, informational: true });
+  });
   it("marks generated combination rows as derived", async () => {
     const f = fake([
       { data: [unit], error: null },

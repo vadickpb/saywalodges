@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { calendarBlockVisual, calendarShadowOriginName, calendarBlockBarLabel, calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
+import { arrangeInformational, calendarBlockVisual, calendarShadowOriginName, calendarBlockBarLabel, calendarBlockLabel, calendarNeedsGuestName, calendarMonth, manualBlockSchema, parseCalendarPeriod, blockStyle, calendarBlockPresentation, CALENDAR_SOURCES, visibleMonths, visiblePeriod, monthLabel, shortDateLabel, rangeTotal, monthWeeks, weekBars, compactPrice, type CalendarBlock } from "./calendar";
 import { rangeContains } from "./availability";
 import { EMPTY_STAY } from "./stay-details";
 const input = { unitId: "2c19ef14-e784-4a6b-aafd-82af02488d42", start: "2027-12-31", end: "2028-01-02", note: "  Mantenimiento  " };
@@ -282,5 +282,24 @@ describe("unit and guest labels (SD-1153)", () => {
     expect(html).toContain("&lt;norte&gt;");
     expect(html).toContain("&amp;");
     expect(html).not.toContain("<img");
+  });
+});
+
+describe("informational rows and pieces (SD-1192)", () => {
+  const base = { unitId: "b", source: "ical" as const, note: null, derived: false, start: "2027-01-10", end: "2027-01-14" };
+  const shadow = { ...base, id: "shadow", source: "manual" as const, derived: true };
+  const info = { ...base, id: "info", icalBlocked: true, informational: true };
+  it("returns the same list when there is none", () => {
+    const blocks = [shadow, { ...base, id: "real" }];
+    expect(arrangeInformational(blocks)).toBe(blocks);
+  });
+  it("shows the real stay first, then the note, and only the shadows that go beyond it", () => {
+    const longer = { ...shadow, id: "longer", end: "2027-01-16" };
+    const otherUnit = { ...shadow, id: "other", unitId: "a" };
+    expect(arrangeInformational([shadow, longer, otherUnit, info, { ...base, id: "real" }]).map((b) => b.id)).toEqual(["real", "info", "longer", "other"]);
+  });
+  it("asks for the guest name only once", () => {
+    expect(calendarNeedsGuestName({ ...base, id: "1", channel: "airbnb" })).toBe(true);
+    expect(calendarNeedsGuestName({ ...base, id: "2", channel: "airbnb", piece: true })).toBe(false);
   });
 });

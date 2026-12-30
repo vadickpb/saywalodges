@@ -22,6 +22,8 @@ export type StayKindInput = {
   derived?: boolean;
   icalBlocked?: boolean;
   reason?: BlockReason | null;
+  /** SD-1192: a later piece of an iCal event stored in several. The stay, if it is one, is counted on the first piece. */
+  piece?: boolean;
   /** What the feed or the owner saved about the stay. */
   stay?: { name?: string | null; refCode?: string | null; phoneLast4?: string | null } | null;
 };
@@ -30,6 +32,7 @@ export function stayKind(block: StayKindInput): StayKind {
   if (block.derived) return "mirror";
   if (block.source === "booking") return "reservation";
   if (block.source === "manual") return block.reason === "maintenance" ? "maintenance" : "personal";
+  if (block.piece) return "mirror";
   const { name, refCode, phoneLast4 } = block.stay ?? {};
   // The owner closed the dates on the channel for a guest and wrote who it is: a real stay sold elsewhere.
   if (name?.trim()) return "reservation";
@@ -45,6 +48,7 @@ export const needsReview = (kind: StayKind, note: string | null | undefined): bo
 
 /** Nights of a unit's month sold as a stay, and nights closed for any other reason. A night is never in both. */
 export function occupancyNights(blocks: readonly (StayKindInput & DateRange)[], month: IsoMonth): { stays: number; closed: number } {
-  const stays = blockedDatesInMonth(blocks.filter((block) => isStay(stayKind(block))), month).length;
+  // Nights, not stays: every piece of a sold event is sold.
+  const stays = blockedDatesInMonth(blocks.filter((block) => isStay(stayKind({ ...block, piece: false }))), month).length;
   return { stays, closed: blockedDatesInMonth(blocks, month).length - stays };
 }

@@ -28,7 +28,9 @@ export type CalendarBlock = DateRange & {
   id: string; unitId: string; source: CalendarSource; note: string | null; derived: boolean; channel?: CalendarChannel | null;
   channelRef?: string | null;
   /** SD-1169: the channel itself says "Not available" (iCal), and why the owner closed the dates (manual). See stayKind(). */
-  icalBlocked?: boolean; reason?: BlockReason | null;
+  icalBlocked?: boolean; reason?: BlockReason | null; piece?: boolean;
+  /** SD-1192: a "Not available" kept only for its note or reminder: other blocks already occupy its nights. */
+  informational?: boolean;
   origin?: Omit<CalendarBlock, "origin"> & { unitName: string };
   /** SD-1129: identifies the stay (a web/manual booking, or an iCal reservation) and carries what the owner already saved. */
   stayKey?: StayKey | null; stay?: StayDetails | null;
@@ -106,7 +108,7 @@ export function calendarBlockBarLabel(block: CalendarBlock): string {
 
 /** iCal never supplies a guest name; invite the owner to record it in the stay panel. */
 export function calendarNeedsGuestName(block: CalendarBlock): boolean {
-  return !block.derived && block.source === "ical" && !block.icalBlocked && block.channel === "airbnb" && !block.stay?.name?.trim();
+  return !block.derived && block.source === "ical" && !block.icalBlocked && !block.piece && block.channel === "airbnb" && !block.stay?.name?.trim();
 }
 
 /** Plain text only: render with React text children, including owner-defined unit and guest names. */
@@ -198,6 +200,20 @@ export function monthWeeks(month: IsoMonth): (string | null)[][] {
   const cells: (string | null)[] = [...Array<null>(m.offset).fill(null), ...m.dates];
   while (cells.length % 7 !== 0) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+}
+
+/**
+ * SD-1192: an informational row shares its nights with the shadows that cover them, and the calendar shows the first block of a day. Real stays go
+ * first, then the row that carries the note, then the shadows; a shadow entirely inside that row is left out, so two bars are not drawn on top of
+ * each other. Without informational rows the list is returned as it is.
+ */
+export function arrangeInformational(blocks: CalendarBlock[]): CalendarBlock[] {
+  const notes = blocks.filter((block) => block.informational);
+  if (notes.length === 0) return blocks;
+  const rank = (block: CalendarBlock) => block.informational ? 1 : block.derived ? 2 : 0;
+  return blocks
+    .filter((block) => !block.derived || !notes.some((n) => n.unitId === block.unitId && n.start <= block.start && block.end <= n.end))
+    .sort((a, b) => rank(a) - rank(b));
 }
 
 /** Bars of one week, in column units (0..7). A bar that continues into another week or month stays open on that side. */

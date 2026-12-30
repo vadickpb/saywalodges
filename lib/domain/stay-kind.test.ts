@@ -14,6 +14,7 @@ describe("stayKind", () => {
     ["an imported event with phone digits", { source: "ical", stay: { phoneLast4: "0123" } }, "reservation"],
     ["an imported event the owner named", { source: "ical", stay: { name: "Ana" } }, "reservation"],
     ["an imported event with no evidence", { source: "ical", stay: null }, "uncertain"],
+    ["a later piece of an event stored in several", { source: "ical", piece: true, stay: { name: "Ana" } }, "mirror"],
     ["an imported event with a blank name", { source: "ical", stay: { name: "  " } }, "uncertain"],
   ])("classifies %s", (_, block, kind) => expect(stayKind(block)).toBe(kind));
 
@@ -40,6 +41,10 @@ describe("occupancyNights", () => {
   it("counts a 3-night stay once when its mirror covers the same dates", () => {
     expect(occupancyNights([stay, { ...stay, source: "ical", icalBlocked: true }, { ...stay, source: "manual", derived: true }], "2026-12"))
       .toEqual({ stays: 3, closed: 0 });
+  });
+  it("counts the nights of every piece of a sold event (SD-1192)", () => {
+    expect(occupancyNights([{ ...stay, source: "ical" }, { source: "ical", piece: true, start: "2026-12-15", end: "2026-12-17" }], "2026-12"))
+      .toEqual({ stays: 5, closed: 0 });
   });
   it("keeps closed nights apart, clips to the month and excludes the checkout day", () => {
     expect(occupancyNights([

@@ -2821,6 +2821,17 @@ Claude · Dep: SD-212, SD-1168 · 1 migración · Review: `R+S`
   apagado, el comportamiento no cambia · [x] activar con conflictos no cambia nada · [x] desactivar libera solo esas sombras.
 - **Regresión**: `0039`, `0060`, `0063`, `0064` (pgTAP) y `scripts/test-calendar-concurrency.py`.
 
+### [x] SD-1192 · fix(availability): eco de cancelación y tramos de espejo
+Claude · Dep: SD-1191 · 1 migración · Review: `R+S`
+- **Problema**: en modo exclusivo, el «Not available» que Airbnb devuelve tarde tras cancelar se guardaba y cerraba de nuevo los
+  otros anuncios; además, los tramos de un evento partido perdían su nota y el segundo podía contar como otra estadía.
+- **Alcance**: la sombra de un «Not available» sin nombre no se exporta al canal del que vino (a los demás sí); el tramo con el uid
+  del evento existe siempre; panel, notas y recordatorios usan ese uid; un aviso con nota o recordatorio y todas sus noches
+  cubiertas queda como fila informativa que no ocupa fechas.
+- **Criterios**: [x] tras cancelar, el eco atrasado no cierra nada nuevo y las noches se liberan cuando Airbnb deja de enviarlo ·
+  [x] nota y recordatorio sobreviven · [x] una reserva partida cuenta una vez en Hoy, resumen y cobros · [x] apagado, nada cambia.
+- **Regresión**: `0060`, `0063`, `0064`, `0065` (pgTAP) y `lib/dal/today.test.ts`.
+
 ### [ ] SD-1169 · fix(calendar): clasificar bloques y contar cada estadía una vez
 Claude · Dep: — · 1 migración
 - **Problema**: `lib/dal/today.ts:14` no lee `ical_blocked`; un «Not available» de Airbnb o un espejo aparece como
